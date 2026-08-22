@@ -9,6 +9,7 @@ __pycache__/
 # Environment variables
 .env
 .env.*
+!.env.example
 
 # Jupyter
 .ipynb_checkpoints/
@@ -42,3 +43,27 @@ htmlcov/
 # Temporary files
 *.tmp
 *.temp
+
+# --- StentGuard Phase 1 additions ---
+
+# Frontend (also covered by the generic rules above; explicit for clarity)
+frontend/node_modules/
+frontend/dist/
+
+# Generated / downloaded data - regenerable via scripts + experiment manifests
+# (Sections 14-15). Directories are kept via .gitkeep; contents are not tracked.
+data/raw/*
+data/processed/*
+data/generated/*
+!data/raw/.gitkeep
+!data/processed/.gitkeep
+!data/generated/.gitkeep
+
+# Trained model artifacts - regenerable via the training pipeline (Section 20).
+# Directory is kept via .gitkeep; contents are not tracked.
+models/*
+!models/.gitkeep
+
+# experiments/ is intentionally NOT ignored: small reproducibility manifests
+# (manifest.json, metrics.json) are meant to be committed (Section 30). Only
+# large generated artifacts belong outside experiments/, in data/ or models/.
