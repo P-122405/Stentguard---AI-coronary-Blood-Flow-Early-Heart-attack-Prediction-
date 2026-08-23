@@ -234,6 +234,15 @@ The online path only ever *loads* a model artifact produced by the offline path 
 
 ## 10. Simulation architecture
 
+> **⚠ SUPERSEDED (Phase 2, 2026-08-23).** Sections 10–13 below describe the
+> originally approved 3-node RC-network / pressure-ODE model. For this
+> final-year academic project, that model has been **replaced** by a
+> simpler, purely algebraic "physics-inspired reduced-order" model — no
+> ODE, no compliance elements, no numerical solver. This section is kept
+> for historical record only; it does not describe what is implemented.
+> The current, authoritative specification is
+> [`docs/mathematical_model.md`](mathematical_model.md).
+
 Approach comparison (unchanged from the approved draft, restated for completeness):
 
 | Approach | Scientific credibility | Compute cost | Explainability | Real-time fit | Training-data generation |

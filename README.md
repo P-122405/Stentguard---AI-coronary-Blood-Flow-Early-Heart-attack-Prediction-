@@ -13,18 +13,25 @@ stenosed, and stented scenarios.
 
 ## Status
 
-Phase 1 — repository scaffolding. No simulation, ML, API, or dashboard
-functionality exists yet.
+Phase 2 — physics-inspired reduced-order coronary blood-flow simulator.
+No ML, API, or dashboard functionality exists yet.
 
-The full architecture — mathematical model, ML design, API design,
-repository structure, and phased implementation plan — is documented in
+The simulator implements a deliberately simplified, deterministic,
+algebraic (no ODE, no numerical solver) model — see
+[`docs/mathematical_model.md`](docs/mathematical_model.md) for the full
+specification, equations, parameter provenance, and validation plan. This
+supersedes the originally drafted 3-node RC-network/pressure-ODE model
+described in `docs/STENTGUARD_ARCHITECTURE_DRAFT.md` Sections 10–13.
+
+The broader architecture — ML design, API design, repository structure,
+and phased implementation plan — remains documented in
 [`docs/STENTGUARD_ARCHITECTURE_DRAFT.md`](docs/STENTGUARD_ARCHITECTURE_DRAFT.md).
 
 ## Repository layout
 
 | Directory | Purpose |
 |---|---|
-| `simulation/` | 0D lumped-parameter hemodynamic simulation engine |
+| `simulation/` | Physics-inspired reduced-order coronary blood-flow simulator |
 | `ml/` | Flow-state / stenosis-severity classification pipeline |
 | `backend/` | FastAPI application (REST + WebSocket) |
 | `frontend/` | React + TypeScript + Vite dashboard |
