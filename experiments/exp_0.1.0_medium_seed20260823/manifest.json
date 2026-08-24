@@ -1,0 +1,35 @@
+{
+  "experiment_id": "exp_0.1.0_medium_seed20260823",
+  "created_at": "2026-08-23T11:08:20.604908+00:00",
+  "description": "Phase 3 'medium' dataset generation, seed=20260823",
+  "sim_engine_version": "phase2-physics-inspired-0.1.0",
+  "generator_version": "stentguard-datasets-0.1.0",
+  "dataset_version": "0.1.0",
+  "seed": 20260823,
+  "size": "medium",
+  "counts": {
+    "total_runs": 280,
+    "standalone_runs": 200,
+    "pre_stent_runs": 40,
+    "post_stent_runs": 40,
+    "unique_cases": 240,
+    "raw_rows": 280280,
+    "feature_rows": 2758
+  },
+  "severity_distribution": {
+    "severe": 70,
+    "healthy": 69,
+    "moderate": 66,
+    "mild": 75
+  },
+  "split_case_counts": {
+    "train": 167,
+    "val": 37,
+    "test": 36
+  },
+  "artifacts": {
+    "raw_parquet": "data/generated/0.1.0/medium_seed20260823/raw.parquet",
+    "features_parquet": "data/processed/0.1.0/medium_seed20260823/features.parquet",
+    "metadata_json": "data/processed/0.1.0/medium_seed20260823/metadata.json"
+  }
+}
