@@ -1,0 +1,69 @@
+{
+  "selection_metric": "macro_f1",
+  "tie_break_metric": "accuracy",
+  "selected_candidate": "random_forest",
+  "candidates_val_metrics": {
+    "logistic_regression": {
+      "accuracy": 0.5542725173210161,
+      "macro_precision": 0.6099313186813187,
+      "macro_recall": 0.5589181036428743,
+      "macro_f1": 0.5727248187672958
+    },
+    "random_forest": {
+      "accuracy": 0.859122401847575,
+      "macro_precision": 0.8822616257322845,
+      "macro_recall": 0.8612729862729863,
+      "macro_f1": 0.859682047223445
+    },
+    "gradient_boosting": {
+      "accuracy": 0.8521939953810623,
+      "macro_precision": 0.8681624504633354,
+      "macro_recall": 0.8549678744632873,
+      "macro_f1": 0.8538874873084187
+    }
+  },
+  "final_test_metrics": {
+    "accuracy": 0.9224806201550387,
+    "macro_precision": 0.9279556650246306,
+    "macro_recall": 0.9236778846153846,
+    "macro_f1": 0.9242424242424243,
+    "confusion_matrix": [
+      [
+        75,
+        21,
+        0,
+        0
+      ],
+      [
+        9,
+        95,
+        0,
+        0
+      ],
+      [
+        0,
+        0,
+        93,
+        0
+      ],
+      [
+        0,
+        0,
+        0,
+        94
+      ]
+    ],
+    "class_labels": [
+      "healthy",
+      "mild",
+      "moderate",
+      "severe"
+    ],
+    "n_samples": 387
+  },
+  "split_counts": {
+    "n_train": 1938,
+    "n_val": 433,
+    "n_test": 387
+  }
+}

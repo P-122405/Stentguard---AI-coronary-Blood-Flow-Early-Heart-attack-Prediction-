@@ -1,0 +1,29 @@
+{
+  "experiment_id": "exp_0.1.0_random_forest_v1",
+  "experiment_kind": "ml_model_training",
+  "created_at": "2026-08-28T14:01:18.048794+00:00",
+  "description": "Phase 4 ML baseline training + validation-based model selection (logistic_regression, random_forest, gradient_boosting); random_forest selected by validation macro F1, refit on train+val, persisted as random_forest_v1.",
+  "dataset_experiment_ref": {
+    "experiment_id": "exp_0.1.0_medium_seed20260823",
+    "manifest_path": "experiments/exp_0.1.0_medium_seed20260823/manifest.json",
+    "manifest_sha256": "c7f3283fb828c6279f58ed4e5019f3e5e98383d85ebbea36bc60a8dc46d79440"
+  },
+  "model_artifact_ref": {
+    "model_version": "random_forest_v1",
+    "model_path": "models/random_forest_v1/model.joblib",
+    "model_sha256": "24f73474f71afc8187b67a19b96b5c04a0c155441bbde2636ea137f0aa96a173",
+    "model_manifest_path": "models/random_forest_v1/manifest.json",
+    "model_manifest_sha256": "5ae7f3f390be8cda9010c80b5d61acaaba9b6ec386c888dfe4c54fb837a614cf"
+  },
+  "dataset_version": "0.1.0",
+  "sim_engine_version": "phase2-physics-inspired-0.1.0",
+  "generator_version": "stentguard-datasets-0.1.0",
+  "random_seed": 0,
+  "model_version": "random_forest_v1",
+  "software_versions": {
+    "python": "3.12.3",
+    "numpy": "2.5.2",
+    "scikit_learn": "1.9.0",
+    "joblib": "1.5.3"
+  }
+}
