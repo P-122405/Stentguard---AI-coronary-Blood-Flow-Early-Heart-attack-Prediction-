@@ -1,0 +1,25 @@
+# Phase 5 Step 6A canonical scenario (Section 12).
+#
+# Value provenance (no fabricated numbers -- see the Step 6A report):
+#   vessel.radius_mm    -> ScenarioParams.baseline_radius_mm default (2.0)
+#   vessel.length_mm    -> ScenarioParams.vessel_length_mm default (40.0)
+#   stenosis.severity_pct -> simulation.stentguard_sim.scenarios.presets
+#                          .PRESET_STENOSIS_PERCENTAGE["mild"] (25.0) --
+#                          the project's own documented "representative
+#                          interior point" of the mild class (10-49%).
+#   stenosis.length_mm  -> ScenarioParams.stenosis_length_mm default (6.0)
+#   heart_rate_bpm      -> ScenarioParams.heart_rate_bpm default (75.0)
+#   duration_s          -> ScenarioParams.duration_s default (10.0)
+id: mild
+label: "Mild stenosis"
+vessel:
+  radius_mm: 2.0
+  length_mm: 40.0
+stenosis:
+  severity_pct: 25.0
+  length_mm: 6.0
+stent:
+  present: false
+heart_rate_bpm: 75.0
+duration_s: 10.0
+tags: [stenosis, mild]

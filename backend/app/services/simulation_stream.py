@@ -1,0 +1,336 @@
+"""Simulation WebSocket streaming (Phase 5 Step 7; Section 24:
+``WS /simulation/{id}/stream``).
+
+CORE DESIGN DECISION (see ``backend.app.schemas.simulation``'s module
+docstring for the full architecture-vs-implementation gap this
+responds to): the real Phase 2 engine computes a scenario's complete
+trajectory synchronously at ``POST /simulation/start`` time (Step 6B)
+-- there is no incremental solver state to advance. This module
+therefore *replays* that already-cached, already-complete trajectory
+over the connected socket, paced at a 1:1 sim-time:wall-clock ratio,
+throttled to Section 23/37's own explicit ``~20-30 Hz`` backend emit
+rate (``BACKEND_EMIT_HZ`` below, fixed at the range's midpoint). This
+is the only pacing ratio consistent with Section 9's "steps forward in
+real time" framing and the scenario's own physiologically-scaled
+``heart_rate_bpm`` -- any other fixed ratio would be an arbitrary
+invented number with no textual support. Once the full trajectory has
+been played out, the session is stopped too (reusing
+``store.stop()``) -- there is nothing left to stream, so "the stream
+ended" and "the session ended" are the same event here.
+
+Backpressure (Section 24: "the backend drops intermediate states
+rather than queuing") falls out of this design for free: each tick
+computes "which already-cached trajectory sample corresponds to right
+now" by elapsed wall-clock time, not by iterating trajectory points
+one at a time -- there is no internal queue to build a backlog in, so
+a slow send loop simply skips over interior samples on its next tick
+rather than needing an explicit drop mechanism.
+
+Reuses, never duplicates: ``datasets.stentguard_datasets.features
+.extract_features_from_result`` (Phase 3's own trajectory -> feature
+-window pipeline, unmodified) for the periodic ``ml_prediction``, and
+``backend.app.services.inference.get_inference_service`` (Step 1's
+singleton, unmodified) to score each completed window. No new physics,
+windowing, or ML logic exists in this module.
+
+Pause/resume/stop (Section 24's WS control messages) and disconnect
+-timeout cleanup are scoped entirely to this module's own per-session
+connection state (``_ConnectionState``) -- Step 6B's
+``SimulationSession``/``SimulationSessionStore`` is read (``.get()``)
+and, for ``stop``, called (``.stop()``) but never otherwise modified,
+per "extend the existing session model/store only as necessary."
+Timeout-cleanup covers "connected, then disconnected, and didn't
+reconnect within the timeout" only -- not "never connected after
+``/start``", since covering that would require modifying Step 6B's
+already-tested ``/start`` handler, which this step deliberately leaves
+untouched.
+
+Known, bounded latency: the loop checks ``session.status`` once at the
+top of each tick, before waiting up to ``BACKEND_EMIT_INTERVAL_S`` for
+a control message. A stop issued externally (via
+``POST /simulation/{id}/stop`` on a *different* connection, or the
+disconnect-timeout cleanup) while a tick is already waiting is only
+noticed on the *next* tick -- at most one already-in-flight frame may
+still be delivered after such an external stop. This is inherent to
+any tick-based poll and is bounded by ``BACKEND_EMIT_INTERVAL_S``
+(~40 ms); a stop issued via this same connection's own WS "stop"
+control message has no such delay, since it's handled inline.
+"""
+from __future__ import annotations
+
+import asyncio
+import bisect
+from dataclasses import dataclass, field
+from typing import Any
+
+from fastapi import WebSocket, WebSocketDisconnect
+from pydantic import ValidationError
+
+from backend.app.schemas.simulation import (
+    FlowReading,
+    GeometrySummary,
+    MLPredictionFrame,
+    PressureReading,
+    SessionStatus,
+    StreamControlMessage,
+    StreamFrame,
+)
+from backend.app.schemas.inference import CANONICAL_CLASS_LABELS, InferenceRequest
+from backend.app.services.inference import InferenceService, get_inference_service
+from backend.app.services.simulation_session import (
+    SessionNotFoundError,
+    SimulationSession,
+    SimulationSessionStore,
+)
+from datasets.stentguard_datasets.features import extract_features_from_result
+from ml.stentguard_ml.features.loader import MODEL_FEATURE_COLUMNS
+from simulation.stentguard_sim.units import m_to_mm
+
+# Section 23/37's own explicit range ("~20-30 Hz", "Backend emit rate |
+# ~20-30 Hz, independent of solver step rate"). Fixed at the range's
+# midpoint -- a documented default, not an arbitrary invention.
+BACKEND_EMIT_HZ = 25.0
+BACKEND_EMIT_INTERVAL_S = 1.0 / BACKEND_EMIT_HZ
+
+# Section 24: "a session with no connected client for a configurable
+# timeout is stopped automatically". 30s is a considered default;
+# genuinely configurable via this module constant.
+DISCONNECT_TIMEOUT_S = 30.0
+
+# WS close codes (application-defined range 4000-4999, since standard
+# codes have no direct "not found"/"already ended" analog).
+WS_CLOSE_SESSION_NOT_FOUND = 4404
+WS_CLOSE_SESSION_ALREADY_STOPPED = 4409
+
+
+@dataclass
+class _ConnectionState:
+    """Per-session WS-runtime state -- deliberately separate from
+    Step 6B's ``SimulationSession`` (see module docstring)."""
+
+    paused: asyncio.Event = field(default_factory=asyncio.Event)
+    connected: bool = False
+    cleanup_task: asyncio.Task | None = None
+
+    def __post_init__(self) -> None:
+        self.paused.set()  # not paused by default
+
+
+_connection_states: dict[str, _ConnectionState] = {}
+
+
+def _get_connection_state(session_id: str) -> _ConnectionState:
+    state = _connection_states.get(session_id)
+    if state is None:
+        state = _ConnectionState()
+        _connection_states[session_id] = state
+    return state
+
+
+def reset_stream_state() -> None:
+    """Test-only hook: drop all per-session WS-runtime state and
+    cancel any pending cleanup tasks. Never called from production
+    code."""
+    for state in _connection_states.values():
+        if state.cleanup_task is not None:
+            state.cleanup_task.cancel()
+    _connection_states.clear()
+
+
+def _trajectory_index_at(elapsed_s: float, time: list[float]) -> int:
+    """Pure function: given elapsed real seconds since playback start
+    (1:1 pacing) and the trajectory's own time grid, return the index
+    of the last already-computed sample at or before `elapsed_s`.
+    Clamped to the first/last index outside the trajectory's span.
+    Binary search -- correct regardless of whether the grid happens to
+    be uniformly spaced.
+    """
+    if not time:
+        raise ValueError("time grid must not be empty")
+    if elapsed_s <= time[0]:
+        return 0
+    if elapsed_s >= time[-1]:
+        return len(time) - 1
+    idx = bisect.bisect_right(time, elapsed_s) - 1
+    return max(0, idx)
+
+
+def _compute_windows(session: SimulationSession) -> list[dict[str, Any]]:
+    """Phase 3's own feature-window pipeline, run once per session
+    (idempotent, pure, deterministic) against the already-cached
+    complete trajectory. A session too short for even one post-warmup
+    window (Phase 3's own `ValueError`) simply never has an
+    `ml_prediction` -- not a bug, not fabricated data."""
+    try:
+        return extract_features_from_result(session.result, run_id=session.session_id)
+    except ValueError:
+        return []
+
+
+def _latest_ml_prediction(
+    windows: list[dict[str, Any]], elapsed_s: float, service: InferenceService
+) -> MLPredictionFrame | None:
+    """The most recently *completed* window at or before `elapsed_s`
+    (a window in progress can't be scored yet) -- `None` if no window
+    has completed. Reuses `InferenceService.predict()` unmodified;
+    feature values come directly from Phase 3's own window dict, in
+    `MODEL_FEATURE_COLUMNS` order -- never re-derived."""
+    completed = [w for w in windows if w["window_end_s"] <= elapsed_s]
+    if not completed:
+        return None
+    latest = completed[-1]
+    feature_values = tuple(float(latest[name]) for name in MODEL_FEATURE_COLUMNS)
+    request = InferenceRequest(features=feature_values)
+    result = service.predict(request)
+    if result.flow_state not in CANONICAL_CLASS_LABELS:
+        raise ValueError(f"unexpected flow_state from inference service: {result.flow_state!r}")
+    return MLPredictionFrame(flow_state=result.flow_state, confidence=result.confidence)
+
+
+def _build_frame(
+    session: SimulationSession,
+    idx: int,
+    windows: list[dict[str, Any]],
+    elapsed_s: float,
+    inference_service: InferenceService,
+) -> StreamFrame:
+    result = session.result
+    scenario = result.scenario
+    return StreamFrame(
+        t=result.time[idx],
+        pressure=PressureReading(
+            proximal=result.pressure[idx], distal=scenario.reference_pressure_mmhg
+        ),
+        flow=FlowReading(proximal=result.flow[idx], distal=result.flow[idx]),
+        geometry=GeometrySummary(
+            baseline_radius_mm=scenario.baseline_radius_mm,
+            effective_radius_mm=m_to_mm(result.parameters.effective_radius_m),
+            vessel_length_mm=scenario.vessel_length_mm,
+            stenosis_length_mm=scenario.stenosis_length_mm,
+        ),
+        ml_prediction=_latest_ml_prediction(windows, elapsed_s, inference_service),
+    )
+
+
+async def _schedule_cleanup(session_id: str, store: SimulationSessionStore, state: _ConnectionState) -> None:
+    """Section 24's disconnect-timeout: if no client has reconnected
+    within `DISCONNECT_TIMEOUT_S`, stop the session (reusing Step 6B's
+    own idempotent `store.stop()` -- never a second stop mechanism)."""
+    try:
+        await asyncio.sleep(DISCONNECT_TIMEOUT_S)
+    except asyncio.CancelledError:
+        return
+    if not state.connected:
+        try:
+            store.stop(session_id)
+        except SessionNotFoundError:
+            pass
+
+
+async def stream_session(websocket: WebSocket, session_id: str, store: SimulationSessionStore) -> None:
+    """Accept the connection (if the session exists and isn't already
+    stopped) and replay its cached trajectory at the paced rate until
+    the trajectory ends, the session is stopped (via REST or a WS
+    "stop" control message), or the client disconnects. Never
+    recomputes the simulation, never touches a dataset split, never
+    trains/refits/selects a model.
+    """
+    try:
+        session = store.get(session_id)
+    except SessionNotFoundError:
+        await websocket.close(code=WS_CLOSE_SESSION_NOT_FOUND, reason=f"unknown session id: {session_id!r}")
+        return
+
+    if session.status == SessionStatus.STOPPED:
+        await websocket.accept()
+        await websocket.close(code=WS_CLOSE_SESSION_ALREADY_STOPPED, reason="session already stopped")
+        return
+
+    await websocket.accept()
+
+    state = _get_connection_state(session_id)
+    state.connected = True
+    state.paused.set()
+    if state.cleanup_task is not None:
+        state.cleanup_task.cancel()
+        state.cleanup_task = None
+
+    windows = _compute_windows(session)
+    inference_service = get_inference_service()
+    time_grid = session.result.time
+
+    loop = asyncio.get_event_loop()
+    start = loop.time()
+    paused_duration = 0.0
+    pause_started_at: float | None = None
+
+    try:
+        while True:
+            try:
+                current = store.get(session_id)
+            except SessionNotFoundError:
+                break
+            if current.status == SessionStatus.STOPPED:
+                break
+
+            try:
+                message = await asyncio.wait_for(
+                    websocket.receive_json(), timeout=BACKEND_EMIT_INTERVAL_S
+                )
+            except asyncio.TimeoutError:
+                message = None
+
+            if message is not None:
+                try:
+                    control = StreamControlMessage.model_validate(message)
+                except ValidationError:
+                    # Malformed/unknown control message: safely ignored,
+                    # never crashes the connection -- Section 24 defines
+                    # exactly three actions and nothing else.
+                    continue
+
+                if control.action == "pause":
+                    if state.paused.is_set():
+                        state.paused.clear()
+                        pause_started_at = loop.time()
+                elif control.action == "resume":
+                    if not state.paused.is_set():
+                        assert pause_started_at is not None
+                        paused_duration += loop.time() - pause_started_at
+                        pause_started_at = None
+                        state.paused.set()
+                elif control.action == "stop":
+                    store.stop(session_id)
+                    break
+                continue
+
+            if not state.paused.is_set():
+                continue
+
+            elapsed = loop.time() - start - paused_duration
+            idx = _trajectory_index_at(elapsed, time_grid)
+            frame = _build_frame(session, idx, windows, elapsed, inference_service)
+            await websocket.send_json(frame.model_dump())
+
+            if idx >= len(time_grid) - 1:
+                # Full trajectory played out -- nothing left to stream,
+                # so the session ends too (reuses store.stop(), the
+                # same idempotent method the REST endpoint and the WS
+                # "stop" control message both already use).
+                try:
+                    store.stop(session_id)
+                except SessionNotFoundError:
+                    pass
+                break
+    except WebSocketDisconnect:
+        pass
+    else:
+        # Loop ended without a client disconnect (trajectory finished,
+        # or the session was stopped via REST or a WS "stop" message)
+        # -- the socket is still open and must be closed explicitly, or
+        # the client is left waiting indefinitely for a close frame
+        # that never arrives.
+        await websocket.close()
+    finally:
+        state.connected = False
+        state.cleanup_task = asyncio.create_task(_schedule_cleanup(session_id, store, state))

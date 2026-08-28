@@ -1,0 +1,156 @@
+"""Simulation session request/response contract (Phase 5 Steps 6B-7;
+Section 26: ``POST /simulation/start`` "Begin a session, returns
+session_id + ws_url", ``POST /simulation/{id}/stop`` "End a session",
+``WS /simulation/{id}/stream``).
+
+IMPORTANT ARCHITECTURE-VS-IMPLEMENTATION GAP (see the Step 6B report
+for the full evidence trail -- summarized here since it directly
+shapes this contract): Section 23/24's session design assumes a
+solver that advances *incrementally in real time* (internal steps
+sampled/throttled by a background asyncio task at the backend's own
+emit rate, independent of solver stepping). The actual, as-built Phase
+2 engine (``simulation.stentguard_sim.solver.run_simulation``) is
+instead a synchronous, one-shot, purely-algebraic function: given a
+scenario it computes the *entire* fixed time grid in one call
+(~2 ms for a 10-second/0.01 s-timestep run) and returns the complete
+trajectory immediately -- there is no incremental/streamable solver
+state to advance. Step 6B's session model reflects that reality
+honestly: "starting" a session runs the real simulation synchronously
+and caches the complete result. Step 7 (WebSocket streaming, this
+module's ``StreamFrame``/``StreamControlMessage``) replays that
+already-cached trajectory over the connected socket at Section 23/37's
+own ~20-30 Hz backend emit rate, at a 1:1 sim-time:wall-clock pace
+(the natural reading of Section 9's "steps forward in real time" and
+"near-real-time" framing, and the only ratio that keeps the animation
+physiologically meaningful for the scenario's own heart_rate_bpm) --
+see ``backend.app.services.simulation_stream``'s module docstring for
+the full reasoning.
+"""
+from __future__ import annotations
+
+from enum import Enum
+from typing import Literal
+
+from pydantic import BaseModel, ConfigDict, Field
+
+
+class SessionStatus(str, Enum):
+    """Deliberately just these two values -- the REST-visible session
+    lifecycle (Step 6B) is unaffected by Step 7's WebSocket layer.
+    Pause/resume (Section 24's WS control actions) is a stream-runtime
+    concept scoped to one live WS connection, not a REST-visible
+    session status: it never appears here, and deliberately does not
+    widen Step 6B's already-tested contract. See
+    ``backend.app.services.simulation_stream`` for where pause state
+    actually lives."""
+
+    RUNNING = "running"
+    STOPPED = "stopped"
+
+
+class SimulationStartRequest(BaseModel):
+    """References one of the scenarios already validated by the Step
+    6A registry (``GET /scenarios``) -- never a free-form parameter
+    set, so a session can only ever run an already-approved,
+    already-validated configuration."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    scenario_id: str = Field(
+        ..., min_length=1, description="Id of a registered scenario (see GET /scenarios).", examples=["severe"]
+    )
+
+
+class SimulationStartResponse(BaseModel):
+    session_id: str = Field(..., description="Unique identifier for this simulation session.")
+    scenario_id: str = Field(..., description="The scenario this session is running.")
+    status: SessionStatus
+    ws_url: str = Field(
+        ...,
+        description="Path of this session's live-stream WebSocket endpoint (Section 24).",
+        examples=["/simulation/3fa85f64-5717-4562-b3fc-2c963f66afa6/stream"],
+    )
+
+
+class SimulationStopResponse(BaseModel):
+    session_id: str
+    status: SessionStatus
+
+
+# --------------------------------------------------------------------------
+# WebSocket stream payload (Phase 5 Step 7; Section 24).
+# --------------------------------------------------------------------------
+
+
+class PressureReading(BaseModel):
+    proximal: float = Field(..., description="Inlet pressure, mmHg (the model's own time-varying output).")
+    distal: float = Field(
+        ...,
+        description=(
+            "Outlet pressure, mmHg. The model's fixed reference/outlet boundary "
+            "condition (scenario.reference_pressure_mmhg) -- constant across "
+            "the run, not a separately-simulated time series."
+        ),
+    )
+
+
+class FlowReading(BaseModel):
+    proximal: float = Field(..., description="Flow rate, mL/s.")
+    distal: float = Field(
+        ...,
+        description=(
+            "Flow rate, mL/s. Identical to `proximal` -- the model is an "
+            "incompressible, non-compliant, non-branching single lumped "
+            "segment (docs/mathematical_model.md §4), so flow rate is "
+            "conserved along its length at every instant; there is no "
+            "storage element that would let proximal and distal flow differ."
+        ),
+    )
+
+
+class GeometrySummary(BaseModel):
+    """Adapted from Section 24's ``geometry: {"nodes": [...]}``: the
+    real Phase 2 model has no spatial node mesh at all (0D
+    lumped-parameter, explicitly documented as having "no spatial
+    discretization within a segment") -- fabricating node coordinates
+    would misrepresent the model as spatially resolved when it isn't.
+    This reports the real lumped geometric scalars instead."""
+
+    baseline_radius_mm: float = Field(..., description="Nominal (healthy) vessel radius, mm.")
+    effective_radius_mm: float = Field(..., description="Effective (narrowed) radius at the stenosis segment, mm.")
+    vessel_length_mm: float = Field(..., description="Vessel segment length, mm.")
+    stenosis_length_mm: float = Field(..., description="Length of the lumped stenosis segment, mm.")
+
+
+class MLPredictionFrame(BaseModel):
+    """Section 24's own ``ml_prediction`` shape, unchanged from
+    ``backend.app.api.ml``'s ``MLPredictResponse`` semantics --
+    `confidence` is a model confidence signal, never a diagnostic
+    probability (Section 21/44)."""
+
+    flow_state: str
+    confidence: float = Field(..., ge=0.0, le=1.0)
+
+
+class StreamFrame(BaseModel):
+    """One server->client WebSocket push (Section 24). ``ml_prediction``
+    is ``null`` until the first complete post-warmup feature window
+    exists for this session's trajectory (Phase 3's own windowing
+    policy -- ``datasets.stentguard_datasets.windowing``'s
+    ``DEFAULT_WARMUP_CYCLES``/``DEFAULT_WINDOW_CYCLES``, reused
+    unmodified, never re-tuned for streaming)."""
+
+    t: float
+    pressure: PressureReading
+    flow: FlowReading
+    geometry: GeometrySummary
+    ml_prediction: MLPredictionFrame | None = None
+
+
+class StreamControlMessage(BaseModel):
+    """Client->server WebSocket control message (Section 24): exactly
+    the three named actions, nothing else."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    action: Literal["pause", "resume", "stop"]

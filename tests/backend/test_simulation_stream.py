@@ -1,0 +1,526 @@
+"""Tests for WS /simulation/{session_id}/stream (Phase 5 Step 7;
+Section 24) and backend/app/services/simulation_stream.py.
+
+Uses a "fast" synthetic scenario (high heart rate, short duration --
+clearly documented as test-only, never written to config/scenarios/ or
+used to assert anything about a real scenario) for full-trajectory and
+timing-sensitive tests, so the suite doesn't need to wait out full
+10-second real-scenario durations. A handful of tests do exercise the
+real 5 canonical scenarios, reading only the first few frames.
+"""
+from __future__ import annotations
+
+import hashlib
+import time
+from pathlib import Path
+
+import pytest
+from fastapi.testclient import TestClient
+from sklearn.ensemble import RandomForestClassifier
+from starlette.websockets import WebSocketDisconnect
+
+import backend.app.services.simulation_stream as stream_module
+from backend.app.main import app
+from backend.app.schemas.scenario import ScenarioConfig, StenosisConfig, StentConfig, VesselConfig
+from backend.app.services.inference import is_inference_service_loaded, reset_inference_service_cache
+from backend.app.services.scenario_registry import (
+    get_scenario_registry,
+    reset_scenario_registry_cache,
+)
+from backend.app.services.simulation_session import get_session_store, reset_session_store
+from backend.app.services.simulation_stream import (
+    BACKEND_EMIT_INTERVAL_S,
+    DISCONNECT_TIMEOUT_S,
+    _trajectory_index_at,
+    reset_stream_state,
+)
+
+_REPO_ROOT = Path(__file__).resolve().parents[2]
+
+
+@pytest.fixture(autouse=True)
+def _clear_caches():
+    reset_scenario_registry_cache()
+    reset_session_store()
+    reset_inference_service_cache()
+    reset_stream_state()
+    yield
+    reset_scenario_registry_cache()
+    reset_session_store()
+    reset_inference_service_cache()
+    reset_stream_state()
+
+
+@pytest.fixture()
+def client():
+    with TestClient(app) as c:
+        yield c
+
+
+def _sha256_of(path: Path) -> str:
+    return hashlib.sha256(path.read_bytes()).hexdigest()
+
+
+FAST_SCENARIO_ID = "fast-test-scenario"
+
+
+@pytest.fixture()
+def fast_scenario(client) -> ScenarioConfig:
+    """A short, high-heart-rate scenario injected directly into the
+    real (in-memory) registry -- test-only, never written to
+    config/scenarios/*.yaml, never presented as a real canonical
+    scenario. duration_s=1.0 keeps full-trajectory tests fast; a high
+    heart rate keeps at least one post-warmup feature window available
+    within that short duration."""
+    config = ScenarioConfig(
+        id=FAST_SCENARIO_ID,
+        label="Fast test scenario",
+        vessel=VesselConfig(radius_mm=2.0, length_mm=40.0),
+        stenosis=StenosisConfig(severity_pct=55.0, length_mm=6.0),
+        stent=StentConfig(present=False),
+        heart_rate_bpm=600.0,
+        duration_s=1.0,
+    )
+    registry = get_scenario_registry()
+    registry[config.id] = config
+    return config
+
+
+def _start(client, scenario_id=FAST_SCENARIO_ID):
+    return client.post("/simulation/start", json={"scenario_id": scenario_id}).json()["session_id"]
+
+
+# --------------------------------------------------------------------------
+# _trajectory_index_at: pure pacing function.
+# --------------------------------------------------------------------------
+
+
+def test_trajectory_index_at_start():
+    assert _trajectory_index_at(0.0, [0.0, 0.5, 1.0]) == 0
+
+
+def test_trajectory_index_at_before_start_clamps_to_zero():
+    assert _trajectory_index_at(-1.0, [0.0, 0.5, 1.0]) == 0
+
+
+def test_trajectory_index_at_exact_grid_point():
+    assert _trajectory_index_at(0.5, [0.0, 0.5, 1.0]) == 1
+
+
+def test_trajectory_index_at_between_grid_points_floors():
+    assert _trajectory_index_at(0.6, [0.0, 0.5, 1.0]) == 1
+
+
+def test_trajectory_index_at_beyond_end_clamps_to_last():
+    assert _trajectory_index_at(100.0, [0.0, 0.5, 1.0]) == 2
+
+
+def test_trajectory_index_at_empty_grid_raises():
+    with pytest.raises(ValueError):
+        _trajectory_index_at(0.0, [])
+
+
+def test_trajectory_index_at_is_monotonic_non_decreasing():
+    grid = [i * 0.01 for i in range(1001)]
+    prev = -1
+    for elapsed in (0.0, 1.0, 2.5, 4.999, 5.0, 5.001, 9.9, 10.0, 20.0):
+        idx = _trajectory_index_at(elapsed, grid)
+        assert idx >= prev
+        prev = idx
+
+
+# --------------------------------------------------------------------------
+# Session/scenario setup sanity.
+# --------------------------------------------------------------------------
+
+
+def test_fast_scenario_fixture_is_registered(client, fast_scenario):
+    body = client.get("/scenarios").json()
+    ids = {s["id"] for s in body["scenarios"]}
+    assert FAST_SCENARIO_ID in ids
+
+
+# --------------------------------------------------------------------------
+# Connect / basic frame delivery.
+# --------------------------------------------------------------------------
+
+
+def test_connect_and_receive_a_frame(client, fast_scenario):
+    session_id = _start(client)
+    with client.websocket_connect(f"/simulation/{session_id}/stream") as ws:
+        frame = ws.receive_json()
+        assert set(frame.keys()) == {"t", "pressure", "flow", "geometry", "ml_prediction"}
+        assert frame["t"] > 0.0
+        ws.send_json({"action": "stop"})
+
+
+def test_frame_pressure_and_flow_have_proximal_and_distal(client, fast_scenario):
+    session_id = _start(client)
+    with client.websocket_connect(f"/simulation/{session_id}/stream") as ws:
+        frame = ws.receive_json()
+        assert set(frame["pressure"].keys()) == {"proximal", "distal"}
+        assert set(frame["flow"].keys()) == {"proximal", "distal"}
+        ws.send_json({"action": "stop"})
+
+
+def test_flow_proximal_equals_distal(client, fast_scenario):
+    # Conservation of flow along a non-compliant, non-branching lumped
+    # segment (see schema docstring).
+    session_id = _start(client)
+    with client.websocket_connect(f"/simulation/{session_id}/stream") as ws:
+        frame = ws.receive_json()
+        assert frame["flow"]["proximal"] == frame["flow"]["distal"]
+        ws.send_json({"action": "stop"})
+
+
+def test_distal_pressure_equals_reference_pressure(client, fast_scenario):
+    session_id = _start(client)
+    with client.websocket_connect(f"/simulation/{session_id}/stream") as ws:
+        frame = ws.receive_json()
+        assert frame["pressure"]["distal"] == 60.0  # ScenarioParams.reference_pressure_mmhg default
+        ws.send_json({"action": "stop"})
+
+
+def test_geometry_reflects_the_scenario_configuration(client, fast_scenario):
+    session_id = _start(client)
+    with client.websocket_connect(f"/simulation/{session_id}/stream") as ws:
+        frame = ws.receive_json()
+        geometry = frame["geometry"]
+        assert geometry["baseline_radius_mm"] == fast_scenario.vessel.radius_mm
+        assert geometry["vessel_length_mm"] == fast_scenario.vessel.length_mm
+        assert geometry["stenosis_length_mm"] == fast_scenario.stenosis.length_mm
+        assert 0.0 < geometry["effective_radius_mm"] <= geometry["baseline_radius_mm"]
+        ws.send_json({"action": "stop"})
+
+
+def test_frames_advance_t_monotonically(client, fast_scenario):
+    session_id = _start(client)
+    with client.websocket_connect(f"/simulation/{session_id}/stream") as ws:
+        t_values = [ws.receive_json()["t"] for _ in range(5)]
+        assert t_values == sorted(t_values)
+        assert len(set(t_values)) > 1
+        ws.send_json({"action": "stop"})
+
+
+# --------------------------------------------------------------------------
+# ml_prediction: absent until warmup, then present and correct.
+# --------------------------------------------------------------------------
+
+
+def test_ml_prediction_is_null_before_the_first_window_completes(client, fast_scenario):
+    session_id = _start(client)
+    with client.websocket_connect(f"/simulation/{session_id}/stream") as ws:
+        first = ws.receive_json()
+        assert first["ml_prediction"] is None
+        ws.send_json({"action": "stop"})
+
+
+def test_ml_prediction_eventually_appears_and_is_well_formed(client, fast_scenario):
+    session_id = _start(client)
+    with client.websocket_connect(f"/simulation/{session_id}/stream") as ws:
+        found = None
+        for _ in range(40):
+            frame = ws.receive_json()
+            if frame["ml_prediction"] is not None:
+                found = frame["ml_prediction"]
+                break
+        ws.send_json({"action": "stop"})
+    assert found is not None, "ml_prediction never appeared within 40 frames"
+    assert set(found.keys()) == {"flow_state", "confidence"}
+    assert found["flow_state"] in {"healthy", "mild", "moderate", "severe"}
+    assert 0.0 <= found["confidence"] <= 1.0
+
+
+def test_ml_prediction_uses_the_frozen_production_model(client, fast_scenario, monkeypatch):
+    calls = []
+    import backend.app.services.inference as inference_module
+
+    real_load = inference_module.load_inference_service
+
+    def _spy(*args, **kwargs):
+        calls.append(1)
+        return real_load(*args, **kwargs)
+
+    monkeypatch.setattr(inference_module, "load_inference_service", _spy)
+
+    session_id = _start(client)
+    with client.websocket_connect(f"/simulation/{session_id}/stream") as ws:
+        for _ in range(40):
+            frame = ws.receive_json()
+            if frame["ml_prediction"] is not None:
+                break
+        ws.send_json({"action": "stop"})
+
+    assert len(calls) == 1  # loaded once (singleton), not once per prediction
+
+
+# --------------------------------------------------------------------------
+# Control messages: pause / resume / stop / malformed.
+# --------------------------------------------------------------------------
+
+
+def test_pause_stops_frame_delivery_until_resumed(client, fast_scenario):
+    session_id = _start(client)
+    with client.websocket_connect(f"/simulation/{session_id}/stream") as ws:
+        ws.receive_json()
+        ws.send_json({"action": "pause"})
+        time.sleep(BACKEND_EMIT_INTERVAL_S * 5)
+        ws.send_json({"action": "resume"})
+        frame = ws.receive_json()  # must eventually arrive
+        assert frame["t"] > 0
+        ws.send_json({"action": "stop"})
+
+
+def test_stop_control_message_ends_the_stream(client, fast_scenario):
+    session_id = _start(client)
+    with client.websocket_connect(f"/simulation/{session_id}/stream") as ws:
+        ws.receive_json()
+        ws.send_json({"action": "stop"})
+        with pytest.raises(WebSocketDisconnect):
+            ws.receive_json()
+
+    store = get_session_store()
+    assert store.get(session_id).status.value == "stopped"
+
+
+def test_unknown_control_action_is_ignored_not_fatal(client, fast_scenario):
+    session_id = _start(client)
+    with client.websocket_connect(f"/simulation/{session_id}/stream") as ws:
+        ws.receive_json()
+        ws.send_json({"action": "not-a-real-action"})
+        frame = ws.receive_json()  # stream continues
+        assert frame["t"] > 0
+        ws.send_json({"action": "stop"})
+
+
+def test_malformed_control_message_is_ignored_not_fatal(client, fast_scenario):
+    session_id = _start(client)
+    with client.websocket_connect(f"/simulation/{session_id}/stream") as ws:
+        ws.receive_json()
+        ws.send_json({"totally": "unrelated", "shape": 1})
+        frame = ws.receive_json()  # stream continues
+        assert frame["t"] > 0
+        ws.send_json({"action": "stop"})
+
+
+def test_extra_fields_on_control_message_are_rejected_but_not_fatal(client, fast_scenario):
+    session_id = _start(client)
+    with client.websocket_connect(f"/simulation/{session_id}/stream") as ws:
+        ws.receive_json()
+        ws.send_json({"action": "pause", "extra": True})  # extra="forbid" -> validation fails
+        frame = ws.receive_json()  # ignored, still running (not paused)
+        assert frame["t"] > 0
+        ws.send_json({"action": "stop"})
+
+
+# --------------------------------------------------------------------------
+# Unknown / already-stopped sessions.
+# --------------------------------------------------------------------------
+
+
+def test_connect_to_unknown_session_closes_with_4404(client):
+    with pytest.raises(WebSocketDisconnect) as exc_info:
+        with client.websocket_connect("/simulation/does-not-exist/stream") as ws:
+            ws.receive_json()
+    assert exc_info.value.code == 4404
+
+
+def test_connect_to_already_stopped_session_closes_with_4409(client, fast_scenario):
+    session_id = _start(client)
+    client.post(f"/simulation/{session_id}/stop")
+    with pytest.raises(WebSocketDisconnect) as exc_info:
+        with client.websocket_connect(f"/simulation/{session_id}/stream") as ws:
+            ws.receive_json()
+    assert exc_info.value.code == 4409
+
+
+def test_close_codes_do_not_leak_filesystem_paths(client, fast_scenario):
+    session_id = _start(client)
+    client.post(f"/simulation/{session_id}/stop")
+    with pytest.raises(WebSocketDisconnect) as exc_info:
+        with client.websocket_connect(f"/simulation/{session_id}/stream") as ws:
+            ws.receive_json()
+    assert str(_REPO_ROOT) not in (exc_info.value.reason or "")
+
+
+# --------------------------------------------------------------------------
+# External (REST) stop while a WS connection is active.
+# --------------------------------------------------------------------------
+
+
+def test_external_rest_stop_closes_the_ws_within_one_tick(client, fast_scenario):
+    session_id = _start(client)
+    with client.websocket_connect(f"/simulation/{session_id}/stream") as ws:
+        ws.receive_json()
+        response = client.post(f"/simulation/{session_id}/stop")
+        assert response.status_code == 200
+
+        extra_frames = 0
+        try:
+            while True:
+                ws.receive_json()
+                extra_frames += 1
+                assert extra_frames <= 1, "more than one frame delivered after external stop"
+        except WebSocketDisconnect:
+            pass
+
+
+# --------------------------------------------------------------------------
+# Full trajectory completion (fast scenario only -- bounded to ~1s).
+# --------------------------------------------------------------------------
+
+
+def test_full_trajectory_completes_and_closes_cleanly(client, fast_scenario):
+    session_id = _start(client)
+    frame_count = 0
+    with client.websocket_connect(f"/simulation/{session_id}/stream") as ws:
+        try:
+            while True:
+                frame = ws.receive_json()
+                frame_count += 1
+                assert frame_count < 200, "trajectory never completed"
+        except WebSocketDisconnect:
+            pass
+    assert frame_count > 0
+    store = get_session_store()
+    assert store.get(session_id).status.value == "stopped"
+
+
+# --------------------------------------------------------------------------
+# Disconnect-timeout cleanup.
+# --------------------------------------------------------------------------
+
+
+def test_disconnect_without_stop_eventually_auto_stops_the_session(client, fast_scenario, monkeypatch):
+    monkeypatch.setattr(stream_module, "DISCONNECT_TIMEOUT_S", 0.05)
+
+    session_id = _start(client)
+    with client.websocket_connect(f"/simulation/{session_id}/stream") as ws:
+        ws.receive_json()
+    # `with` block exited without sending "stop" -- a plain disconnect.
+
+    store = get_session_store()
+    assert store.get(session_id).status.value == "running"  # not stopped yet
+
+    time.sleep(0.3)  # well past the shortened timeout
+    assert store.get(session_id).status.value == "stopped"
+
+
+def test_reconnecting_before_timeout_cancels_the_pending_cleanup(client, fast_scenario, monkeypatch):
+    monkeypatch.setattr(stream_module, "DISCONNECT_TIMEOUT_S", 0.3)
+
+    session_id = _start(client)
+    with client.websocket_connect(f"/simulation/{session_id}/stream") as ws:
+        ws.receive_json()
+    # disconnected; cleanup scheduled for 0.3s from now
+
+    with client.websocket_connect(f"/simulation/{session_id}/stream") as ws2:
+        ws2.receive_json()  # reconnect before the timeout fires
+        time.sleep(0.4)  # past the original timeout window
+        store = get_session_store()
+        assert store.get(session_id).status.value == "running"  # cleanup was cancelled
+        ws2.send_json({"action": "stop"})
+
+
+# --------------------------------------------------------------------------
+# Safeguards: no training, no dataset regeneration, no arbitrary access.
+# --------------------------------------------------------------------------
+
+
+def test_streaming_never_calls_fit(client, fast_scenario, monkeypatch):
+    def _forbidden_fit(self, *args, **kwargs):
+        raise AssertionError("streaming must never call .fit()")
+
+    monkeypatch.setattr(RandomForestClassifier, "fit", _forbidden_fit)
+
+    session_id = _start(client)
+    with client.websocket_connect(f"/simulation/{session_id}/stream") as ws:
+        for _ in range(10):
+            ws.receive_json()
+        ws.send_json({"action": "stop"})
+
+
+def test_stream_module_never_binds_a_training_or_selection_symbol():
+    forbidden = (
+        "train_baseline",
+        "train_random_forest",
+        "train_gradient_boosting",
+        "select_best_candidate",
+        "refit_winner_on_train_and_val",
+        "build_and_save_final_model",
+        "generate_dataset",
+        "write_dataset",
+        "load_medium_dataset",
+        "load_ml_dataset",
+        "build_ml_dataset",
+    )
+    for name in forbidden:
+        assert not hasattr(stream_module, name)
+
+
+def test_stream_module_never_imports_run_simulation_or_scenario_params_directly():
+    assert not hasattr(stream_module, "run_simulation")
+    assert not hasattr(stream_module, "ScenarioParams")
+    assert not hasattr(stream_module, "simulate")
+    assert not hasattr(stream_module, "simulate_after_stent")
+
+
+def test_streaming_does_not_mutate_scenario_or_dataset_or_model_artifacts(client, fast_scenario):
+    from ml.stentguard_ml.features.loader import DEFAULT_FEATURES_PARQUET, DEFAULT_METADATA_JSON
+
+    paths = [
+        _REPO_ROOT / "models" / "random_forest_v1" / "model.joblib",
+        _REPO_ROOT / "models" / "random_forest_v1" / "manifest.json",
+        _REPO_ROOT / "experiments" / "exp_0.1.0_random_forest_v1" / "manifest.json",
+        _REPO_ROOT / "experiments" / "exp_0.1.0_random_forest_v1" / "metrics.json",
+        _REPO_ROOT / "experiments" / "exp_0.1.0_medium_seed20260823" / "manifest.json",
+        DEFAULT_FEATURES_PARQUET,
+        DEFAULT_METADATA_JSON,
+    ]
+    before = {p: _sha256_of(p) for p in paths}
+
+    session_id = _start(client)
+    with client.websocket_connect(f"/simulation/{session_id}/stream") as ws:
+        # The fast scenario's full trajectory is only ~25 frames at the
+        # 25 Hz emit rate -- request fewer than that so this test
+        # doesn't depend on outliving natural completion, then stop
+        # explicitly.
+        for _ in range(10):
+            ws.receive_json()
+        ws.send_json({"action": "stop"})
+
+    for p, digest_before in before.items():
+        assert _sha256_of(p) == digest_before, f"{p} was modified"
+
+
+def test_streaming_uses_a_real_canonical_scenario_end_to_end(client):
+    # One real (non-fast) scenario, only the first few frames -- proves
+    # compatibility with the real config/scenarios/severe.yaml without
+    # waiting out its full 10s duration.
+    session_id = _start(client, "severe")
+    with client.websocket_connect(f"/simulation/{session_id}/stream") as ws:
+        for _ in range(3):
+            frame = ws.receive_json()
+            assert frame["t"] > 0
+        ws.send_json({"action": "stop"})
+
+
+# --------------------------------------------------------------------------
+# Existing endpoints unaffected.
+# --------------------------------------------------------------------------
+
+
+def test_ml_predict_scenarios_datasets_health_still_work(client):
+    from ml.stentguard_ml.features.loader import MODEL_FEATURE_COLUMNS
+
+    assert client.post(
+        "/ml/predict", json={name: 1.0 for name in MODEL_FEATURE_COLUMNS}
+    ).status_code == 200
+    assert client.get("/scenarios").status_code == 200
+    assert client.get("/datasets").status_code == 200
+    assert client.get("/health").status_code == 200
+
+
+def test_start_and_stop_rest_endpoints_still_work(client, fast_scenario):
+    session_id = _start(client)
+    assert client.post(f"/simulation/{session_id}/stop").status_code == 200

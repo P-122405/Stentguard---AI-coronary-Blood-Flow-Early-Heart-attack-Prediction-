@@ -463,6 +463,13 @@ def test_cli_runs_end_to_end_against_the_real_medium_dataset(real_pipeline_tmp_d
 
 
 def test_protected_paths_are_untouched_by_the_cli():
+    # backend/ was Phase 4's OWN scope boundary (off-limits while this
+    # ML pipeline was being built), not a permanently protected path --
+    # Phase 5 legitimately owns and modifies backend/ from here on, so
+    # it is intentionally excluded from this list. simulation/,
+    # datasets/stentguard_datasets/, frontend/, and config/ remain
+    # protected for train_baseline.py specifically: this CLI has no
+    # legitimate reason to ever touch any of them, in any phase.
     result = subprocess.run(
         [
             "git",
@@ -471,7 +478,6 @@ def test_protected_paths_are_untouched_by_the_cli():
             "--",
             "simulation/",
             "datasets/stentguard_datasets/",
-            "backend/",
             "frontend/",
             "config/",
         ],
