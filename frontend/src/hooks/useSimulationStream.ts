@@ -1,0 +1,251 @@
+/**
+ * Reusable WebSocket abstraction for the Phase 5 streaming endpoint
+ * (Section 24: `WS /simulation/{id}/stream`; Section 27: "streaming
+ * state via a dedicated WebSocket hook feeding a small local store").
+ * This is transport/lifecycle/control state only -- no Canvas, chart,
+ * or visualization logic lives here (that's a later Phase 6 step).
+ *
+ * Reconnection policy: deliberately manual/explicit, not automatic.
+ * Neither Section 24 nor the actual `simulation_stream.py`
+ * implementation specifies or requires client-driven auto-reconnect
+ * (the backend's own disconnect-timeout cleanup already handles an
+ * abandoned session server-side); adding aggressive reconnect here
+ * would risk reconnect storms and duplicate sockets for one session
+ * with no architectural basis. A consuming component can call
+ * `connect(wsUrl)` again explicitly if it wants to retry.
+ *
+ * Malformed-message safety: every incoming payload is JSON-parsed and
+ * structurally validated against the real `StreamFrame` shape before
+ * being exposed as `latestFrame` -- arbitrary or malformed JSON is
+ * silently dropped, never thrown, so it can never crash the
+ * consuming UI.
+ *
+ * Stale-connection safety: `connect()` tears down any previous socket
+ * first, and every socket event handler is guarded by a generation
+ * counter so a late event from a superseded/closed socket can never
+ * overwrite state for a newer session. Unmounting a consuming
+ * component runs the same teardown, so no state update ever fires
+ * after unmount.
+ */
+import { useCallback, useEffect, useRef, useState } from "react";
+
+import type { GeometrySummary, MLPredictionFrame, PressureReading, StreamControlMessage, StreamFrame } from "../api/types";
+import { resolveStreamUrl } from "../api/wsUrl";
+
+// Mirrors backend.app.services.simulation_stream's WS_CLOSE_* constants
+// exactly -- see that module for why these two codes exist.
+const WS_CLOSE_SESSION_NOT_FOUND = 4404;
+const WS_CLOSE_SESSION_ALREADY_STOPPED = 4409;
+const WS_CLOSE_NORMAL = 1000;
+
+export type StreamConnectionState = "idle" | "connecting" | "open" | "closed";
+
+export type StreamCloseReason = "normal" | "session_not_found" | "session_already_stopped" | "abnormal";
+
+export interface StreamCloseInfo {
+  code: number;
+  reason: StreamCloseReason;
+  /** Always safe to render directly -- never a raw protocol/debug string. */
+  message: string;
+}
+
+export interface UseSimulationStreamResult {
+  connectionState: StreamConnectionState;
+  /** Most recently received, validated `StreamFrame`, or `null` before the first one arrives. */
+  latestFrame: StreamFrame | null;
+  /** True while the socket is open (regardless of client-requested pause). */
+  isStreaming: boolean;
+  /** True after `pause()` and before the next `resume()`; client-tracked, since the backend sends no ack. */
+  isPaused: boolean;
+  /** User-safe error message, or `null`. Never a stack trace or filesystem path. */
+  error: string | null;
+  /** Set once the socket closes; cleared again by the next `connect()`. */
+  closeInfo: StreamCloseInfo | null;
+  /** Opens a new stream connection for the given (possibly relative) backend `ws_url`. */
+  connect: (wsUrl: string) => void;
+  /** Closes the current connection, if any, without waiting for a server close frame. */
+  disconnect: () => void;
+  pause: () => void;
+  resume: () => void;
+  stop: () => void;
+}
+
+function isPressureReading(value: unknown): value is PressureReading {
+  if (!value || typeof value !== "object") return false;
+  const r = value as Record<string, unknown>;
+  return typeof r.proximal === "number" && typeof r.distal === "number";
+}
+
+function isFlowReading(value: unknown): value is PressureReading {
+  return isPressureReading(value); // identical shape: { proximal: number; distal: number }
+}
+
+function isGeometrySummary(value: unknown): value is GeometrySummary {
+  if (!value || typeof value !== "object") return false;
+  const r = value as Record<string, unknown>;
+  return (
+    typeof r.baseline_radius_mm === "number" &&
+    typeof r.effective_radius_mm === "number" &&
+    typeof r.vessel_length_mm === "number" &&
+    typeof r.stenosis_length_mm === "number"
+  );
+}
+
+function isMlPredictionFrame(value: unknown): value is MLPredictionFrame {
+  if (!value || typeof value !== "object") return false;
+  const r = value as Record<string, unknown>;
+  return typeof r.flow_state === "string" && typeof r.confidence === "number";
+}
+
+function isStreamFrame(value: unknown): value is StreamFrame {
+  if (!value || typeof value !== "object") return false;
+  const r = value as Record<string, unknown>;
+  if (typeof r.t !== "number") return false;
+  if (!isPressureReading(r.pressure)) return false;
+  if (!isFlowReading(r.flow)) return false;
+  if (!isGeometrySummary(r.geometry)) return false;
+  if (r.ml_prediction !== null && !isMlPredictionFrame(r.ml_prediction)) return false;
+  return true;
+}
+
+function describeClose(code: number, wasClean: boolean): StreamCloseInfo {
+  if (code === WS_CLOSE_SESSION_NOT_FOUND) {
+    return { code, reason: "session_not_found", message: "This simulation session no longer exists." };
+  }
+  if (code === WS_CLOSE_SESSION_ALREADY_STOPPED) {
+    return { code, reason: "session_already_stopped", message: "This simulation session has already stopped." };
+  }
+  if (code === WS_CLOSE_NORMAL || wasClean) {
+    return { code, reason: "normal", message: "The simulation stream ended." };
+  }
+  return { code, reason: "abnormal", message: "The simulation stream closed unexpectedly." };
+}
+
+export function useSimulationStream(): UseSimulationStreamResult {
+  const [connectionState, setConnectionState] = useState<StreamConnectionState>("idle");
+  const [latestFrame, setLatestFrame] = useState<StreamFrame | null>(null);
+  const [isPaused, setIsPaused] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [closeInfo, setCloseInfo] = useState<StreamCloseInfo | null>(null);
+
+  const socketRef = useRef<WebSocket | null>(null);
+  // Incremented on every connect()/teardown so in-flight event handlers
+  // from a superseded socket can detect they're stale and no-op.
+  const generationRef = useRef(0);
+
+  const teardown = useCallback(() => {
+    generationRef.current += 1;
+    const socket = socketRef.current;
+    socketRef.current = null;
+    if (socket) {
+      socket.onopen = null;
+      socket.onmessage = null;
+      socket.onerror = null;
+      socket.onclose = null;
+      if (socket.readyState === WebSocket.OPEN || socket.readyState === WebSocket.CONNECTING) {
+        socket.close();
+      }
+    }
+  }, []);
+
+  const disconnect = useCallback(() => {
+    teardown();
+    setConnectionState("closed");
+    setIsPaused(false);
+  }, [teardown]);
+
+  const connect = useCallback(
+    (wsUrl: string) => {
+      teardown();
+      const generation = generationRef.current;
+
+      setError(null);
+      setCloseInfo(null);
+      setLatestFrame(null);
+      setIsPaused(false);
+      setConnectionState("connecting");
+
+      let socket: WebSocket;
+      try {
+        socket = new WebSocket(resolveStreamUrl(wsUrl));
+      } catch {
+        setConnectionState("closed");
+        setError("Could not open the simulation stream.");
+        return;
+      }
+      socketRef.current = socket;
+
+      socket.onopen = () => {
+        if (generationRef.current !== generation) return;
+        setConnectionState("open");
+      };
+
+      socket.onmessage = (event) => {
+        if (generationRef.current !== generation) return;
+        let parsed: unknown;
+        try {
+          parsed = JSON.parse(event.data as string);
+        } catch {
+          return; // malformed frame -- dropped, never crashes the UI
+        }
+        if (!isStreamFrame(parsed)) return;
+        setLatestFrame(parsed);
+      };
+
+      socket.onerror = () => {
+        if (generationRef.current !== generation) return;
+        setError("The simulation stream encountered a connection error.");
+      };
+
+      socket.onclose = (event) => {
+        if (generationRef.current !== generation) return;
+        socketRef.current = null;
+        setConnectionState("closed");
+        setIsPaused(false);
+        setCloseInfo(describeClose(event.code, event.wasClean));
+      };
+    },
+    [teardown]
+  );
+
+  const sendControl = useCallback((action: StreamControlMessage["action"]) => {
+    const socket = socketRef.current;
+    if (!socket || socket.readyState !== WebSocket.OPEN) return;
+    const message: StreamControlMessage = { action };
+    socket.send(JSON.stringify(message));
+  }, []);
+
+  const pause = useCallback(() => {
+    sendControl("pause");
+    setIsPaused(true);
+  }, [sendControl]);
+
+  const resume = useCallback(() => {
+    sendControl("resume");
+    setIsPaused(false);
+  }, [sendControl]);
+
+  const stop = useCallback(() => {
+    sendControl("stop");
+  }, [sendControl]);
+
+  useEffect(() => {
+    return () => {
+      teardown();
+    };
+  }, [teardown]);
+
+  return {
+    connectionState,
+    latestFrame,
+    isStreaming: connectionState === "open",
+    isPaused,
+    error,
+    closeInfo,
+    connect,
+    disconnect,
+    pause,
+    resume,
+    stop,
+  };
+}

@@ -1,5 +1,5 @@
-"""FastAPI application entrypoint (Phase 5 Steps 2-8 -- the final
-planned Phase 5 step).
+"""FastAPI application entrypoint (Phase 5 Steps 2-8, plus Phase 6
+Step 1's CORS wiring).
 
 Registers everything currently implemented: the ML inference router
 (Section 26: ``POST /ml/predict``, ``GET /ml/models``), the dataset-info
@@ -15,8 +15,18 @@ visibly") -- it deliberately does NOT touch the ML inference service;
 the model stays lazily loaded on first request exactly as Step 1
 established, so ``GET /health`` continues to report
 ``model_service_loaded=False`` until an ``/ml/*``/``/datasets`` route
-is actually hit, regardless of scenario validation. Frontend, auth,
-database, deployment, monitoring, and Phase 6 remain unimplemented.
+is actually hit, regardless of scenario validation.
+
+Phase 6 Step 1 adds ``CORSMiddleware``, restricted to
+``backend.app.core.settings.get_settings().cors_origins`` (Section 38:
+"CORS restricted to the known frontend origin") -- the only change
+this step makes here. It does not affect ``WS
+/simulation/{id}/stream``: Starlette's ``CORSMiddleware`` governs HTTP
+request/response headers only, and browsers do not apply the
+fetch/XHR CORS model to the WebSocket handshake -- restricting that
+handshake's origin is a distinct, unimplemented concern, not something
+this middleware could do even if asked. Frontend, auth, database,
+deployment, monitoring, and later Phase 6 steps remain unimplemented.
 """
 from __future__ import annotations
 
@@ -24,6 +34,7 @@ from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, Request
+from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
 from backend.app.api.datasets import router as datasets_router
@@ -32,6 +43,7 @@ from backend.app.api.metrics import router as metrics_router
 from backend.app.api.ml import router as ml_router
 from backend.app.api.scenarios import router as scenarios_router
 from backend.app.api.simulation import router as simulation_router
+from backend.app.core.settings import get_settings
 from backend.app.schemas.inference import InferenceRequestError
 from backend.app.services.scenario_registry import get_scenario_registry
 
@@ -58,6 +70,14 @@ app = FastAPI(
     ),
     lifespan=lifespan,
 )
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=get_settings().cors_origins,
+    allow_credentials=False,
+    allow_methods=["GET", "POST"],
+    allow_headers=["Content-Type"],
+)
+
 app.include_router(ml_router)
 app.include_router(datasets_router)
 app.include_router(health_router)

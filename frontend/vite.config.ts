@@ -1,9 +1,15 @@
-import { defineConfig } from "vite";
 import react from "@vitejs/plugin-react";
+// `defineConfig` from "vitest/config" (a superset of vite's own) so the
+// `test` block below type-checks -- no dev-server proxy is used: the
+// frontend calls the FastAPI backend directly via VITE_API_BASE_URL,
+// relying on Phase 6 Step 1's CORS middleware (STENTGUARD_CORS_ORIGINS)
+// rather than a same-origin proxy.
+import { defineConfig } from "vitest/config";
 
-// StentGuard frontend -- Phase 1 scaffold only.
-// A dev-server proxy to the FastAPI backend is added starting Phase 9
-// (docs/STENTGUARD_ARCHITECTURE_DRAFT.md, Section 27).
 export default defineConfig({
   plugins: [react()],
+  test: {
+    environment: "jsdom",
+    restoreMocks: true,
+  },
 });

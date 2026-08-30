@@ -50,6 +50,13 @@ htmlcov/
 frontend/node_modules/
 frontend/dist/
 
+# TypeScript incremental-build byproducts (tsc -b's own cache files, and
+# the compiled output of the tsconfig.node.json project, which covers
+# vite.config.ts and lacks noEmit since it must actually run under Node).
+frontend/*.tsbuildinfo
+frontend/vite.config.js
+frontend/vite.config.d.ts
+
 # Generated / downloaded data - regenerable via scripts + experiment manifests
 # (Sections 14-15). Directories are kept via .gitkeep; contents are not tracked.
 data/raw/*

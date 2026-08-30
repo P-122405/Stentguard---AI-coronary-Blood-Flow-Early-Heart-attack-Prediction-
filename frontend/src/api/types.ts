@@ -1,0 +1,237 @@
+/**
+ * Typed representations of the Phase 5 FastAPI backend's response
+ * contracts (Section 26: API design). Every field here mirrors a
+ * real, already-implemented Pydantic schema field-for-field --
+ * nothing is invented:
+ *
+ *   - HealthResponse            <- backend/app/schemas/health.py
+ *   - ModelInfo/ModelsResponse  <- backend/app/schemas/model.py
+ *   - DatasetInfo/DatasetsResponse <- backend/app/schemas/dataset.py
+ *   - ScenarioSummary/ScenarioListResponse <- backend/app/schemas/scenario.py
+ *   - SimulationStartResponse/SimulationStopResponse/SessionStatus
+ *                               <- backend/app/schemas/simulation.py
+ *   - SessionMetrics            <- backend/app/schemas/metrics.py
+ *
+ * Phase 6 Step 3 adds the WS /simulation/{id}/stream payload types
+ * below (StreamFrame/StreamControlMessage and their nested shapes),
+ * mirrored field-for-field from backend/app/schemas/simulation.py.
+ * The /ml/predict request/response shape is still deliberately NOT
+ * included -- nothing in the frontend calls that endpoint directly
+ * (the streaming loop's own internal use of it is a backend concern),
+ * so typing it here would still be speculative.
+ */
+
+export interface HealthResponse {
+  status: string;
+  model_service_loaded: boolean;
+}
+
+export interface ModelInfo {
+  model_version: string;
+  model_type: string;
+  dataset_version: string;
+  class_labels: string[];
+  feature_names: string[];
+  n_features: number;
+  hyperparameters: Record<string, unknown>;
+  final_test_metrics: Record<string, unknown>;
+  software_versions: Record<string, string>;
+  created_at: string;
+}
+
+export interface ModelsResponse {
+  models: ModelInfo[];
+}
+
+export interface DatasetInfo {
+  dataset_version: string;
+  size: string;
+  class_balance: Record<string, number>;
+  total_runs: number;
+  feature_rows: number;
+  split_case_counts: Record<string, number>;
+  sim_engine_version: string;
+  generator_version: string;
+  created_at: string;
+}
+
+export interface DatasetsResponse {
+  datasets: DatasetInfo[];
+}
+
+export interface ScenarioSummary {
+  id: string;
+  label: string;
+  tags: string[];
+}
+
+export interface ScenarioListResponse {
+  scenarios: ScenarioSummary[];
+}
+
+/**
+ * Full scenario configuration, `GET /scenarios/{id}` (Phase 6 Step 5
+ * adds this -- Steps 1-4 only ever needed the lean `ScenarioSummary`
+ * from `GET /scenarios`). Mirrors `backend/app/schemas/scenario.py`
+ * field-for-field. Notably absent, deliberately, per that module's own
+ * docstring: a stenosis *location* -- the real Phase 2 model has no
+ * position-along-vessel concept (a single lumped narrowed region, not
+ * a spatially resolved geometry), so Section 12's illustrative
+ * `location_frac` field was never implemented and has no analog here.
+ */
+export interface VesselConfig {
+  radius_mm: number;
+  length_mm: number;
+}
+
+export interface StenosisConfig {
+  severity_pct: number;
+  length_mm: number;
+}
+
+/** `effectiveness` is present only when `present` is `true` (backend
+ * validates the converse: it is rejected when `present` is `false`). */
+export interface StentConfig {
+  present: boolean;
+  effectiveness: number | null;
+}
+
+export interface ScenarioConfig {
+  id: string;
+  label: string;
+  vessel: VesselConfig;
+  stenosis: StenosisConfig;
+  stent: StentConfig;
+  heart_rate_bpm: number;
+  duration_s: number;
+  tags: string[];
+}
+
+/** Matches backend.app.schemas.simulation.SessionStatus exactly --
+ * only these two values exist on the REST-visible session lifecycle
+ * (pause/resume is a WS-runtime-only concept, Phase 6 Step 3's concern). */
+export type SessionStatus = "running" | "stopped";
+
+export interface SimulationStartRequest {
+  scenario_id: string;
+}
+
+export interface SimulationStartResponse {
+  session_id: string;
+  scenario_id: string;
+  status: SessionStatus;
+  ws_url: string;
+}
+
+export interface SimulationStopResponse {
+  session_id: string;
+  status: SessionStatus;
+}
+
+export interface SessionMetrics {
+  session_id: string;
+  scenario_id: string;
+  status: SessionStatus;
+  mean_flow: number;
+  peak_flow: number;
+  min_flow: number;
+  mean_pressure: number;
+  min_pressure: number;
+  max_pressure: number;
+  mean_velocity_baseline: number;
+  peak_velocity_baseline: number;
+  mean_velocity_stenosis: number;
+  peak_velocity_stenosis: number;
+  mean_pressure_drop: number;
+  max_pressure_drop: number;
+  mean_pressure_drop_baseline: number;
+  mean_pressure_drop_stenosis_extra: number;
+  stenosis_percentage: number;
+  resistance_total_pa_s_m3: number;
+  units: Record<string, string>;
+}
+
+/**
+ * Client-side error shape. Distinguishes the three failure modes
+ * Section 10 of the Step 2 brief calls for: a request that never
+ * reached the server ("network"), a server response with a non-2xx
+ * status ("http"), and a 2xx response whose body wasn't valid/expected
+ * JSON ("parse"). `message` is always safe to render directly -- it is
+ * either the backend's own already-sanitized error message (Step 1's
+ * exception handler never leaks a stack trace or filesystem path) or a
+ * generic, hand-authored fallback string; it is never a raw caught
+ * exception's message forwarded verbatim from a JSON-parse failure.
+ */
+export type ApiErrorKind = "network" | "http" | "parse";
+
+export interface ApiError {
+  kind: ApiErrorKind;
+  message: string;
+  status?: number;
+  code?: string;
+}
+
+export type ApiResult<T> = { ok: true; data: T } | { ok: false; error: ApiError };
+
+// --------------------------------------------------------------------------
+// WebSocket stream payload (Phase 6 Step 3; Section 24). Mirrors
+// backend/app/schemas/simulation.py's PressureReading/FlowReading/
+// GeometrySummary/MLPredictionFrame/StreamFrame/StreamControlMessage
+// field-for-field -- see that module's docstrings for why the shapes
+// differ from Section 24's illustrative example (e.g. `geometry` is
+// lumped scalars, not a spatial node mesh; `flow.distal` always equals
+// `flow.proximal` for this single-segment, non-branching model).
+// --------------------------------------------------------------------------
+
+export interface PressureReading {
+  /** Inlet pressure, mmHg (the model's own time-varying output). */
+  proximal: number;
+  /** Outlet pressure, mmHg (fixed reference/outlet boundary condition). */
+  distal: number;
+}
+
+export interface FlowReading {
+  /** Flow rate, mL/s. */
+  proximal: number;
+  /** Flow rate, mL/s. Identical to `proximal` (see module docstring above). */
+  distal: number;
+}
+
+/** Adapted from Section 24's `geometry: {"nodes": [...]}`: the real
+ * model has no spatial node mesh (0D lumped-parameter), so this
+ * reports the real lumped geometric scalars instead of fabricating
+ * node coordinates. */
+export interface GeometrySummary {
+  baseline_radius_mm: number;
+  effective_radius_mm: number;
+  vessel_length_mm: number;
+  stenosis_length_mm: number;
+}
+
+/** `confidence` is a model confidence signal, never a diagnostic
+ * probability (Section 21/44). `flow_state` is a plain string on the
+ * backend (validated against the model's own class labels at
+ * inference time, not a fixed literal union in the schema itself). */
+export interface MLPredictionFrame {
+  flow_state: string;
+  confidence: number;
+}
+
+/** One server->client WebSocket push (Section 24). `ml_prediction` is
+ * `null` until the first complete post-warmup feature window exists
+ * for this session's trajectory. */
+export interface StreamFrame {
+  t: number;
+  pressure: PressureReading;
+  flow: FlowReading;
+  geometry: GeometrySummary;
+  ml_prediction: MLPredictionFrame | null;
+}
+
+/** Client->server WebSocket control message (Section 24): exactly the
+ * three actions the backend's `StreamControlMessage` accepts (extra
+ * fields are rejected server-side, `extra="forbid"`) -- nothing else
+ * is invented here. */
+export interface StreamControlMessage {
+  action: "pause" | "resume" | "stop";
+}

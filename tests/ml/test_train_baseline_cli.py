@@ -44,6 +44,20 @@ def _sha256_of(path: Path) -> str:
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
+def _tracked_files_snapshot(relative_dir: str) -> dict[str, str]:
+    """Sha256 of every git-tracked file under `relative_dir`, keyed by
+    path relative to `_REPO_ROOT`. Used to verify the CLI itself never
+    writes into a directory it has no business touching, independent
+    of whatever unrelated, legitimate changes the working tree already
+    has there (unlike a bare `git diff`, which can't tell the two
+    apart)."""
+    result = subprocess.run(
+        ["git", "ls-files", relative_dir], cwd=_REPO_ROOT, capture_output=True, text=True, check=True
+    )
+    relative_paths = [line for line in result.stdout.splitlines() if line]
+    return {rel: _sha256_of(_REPO_ROOT / rel) for rel in relative_paths}
+
+
 # --------------------------------------------------------------------------
 # Importability / --help.
 # --------------------------------------------------------------------------
@@ -419,6 +433,7 @@ def test_cli_runs_end_to_end_against_the_real_medium_dataset(real_pipeline_tmp_d
         DEFAULT_FEATURES_PARQUET: _sha256_of(DEFAULT_FEATURES_PARQUET),
         DEFAULT_METADATA_JSON: _sha256_of(DEFAULT_METADATA_JSON),
     }
+    frontend_before = _tracked_files_snapshot("frontend")
 
     exit_code = main(["--model-version", "cli-e2e-test"])
 
@@ -461,15 +476,32 @@ def test_cli_runs_end_to_end_against_the_real_medium_dataset(real_pipeline_tmp_d
     for path, digest_before in dataset_before.items():
         assert _sha256_of(path) == digest_before, f"{path} was modified by the CLI run"
 
+    # frontend/ is Phase 6's own scope, not this CLI's -- the CLI must
+    # never write there regardless of whatever else Phase 6 has
+    # legitimately changed in the working tree.
+    assert _tracked_files_snapshot("frontend") == frontend_before, "frontend/ was modified by the CLI run"
+
 
 def test_protected_paths_are_untouched_by_the_cli():
     # backend/ was Phase 4's OWN scope boundary (off-limits while this
     # ML pipeline was being built), not a permanently protected path --
     # Phase 5 legitimately owns and modifies backend/ from here on, so
-    # it is intentionally excluded from this list. simulation/,
-    # datasets/stentguard_datasets/, frontend/, and config/ remain
-    # protected for train_baseline.py specifically: this CLI has no
-    # legitimate reason to ever touch any of them, in any phase.
+    # it is intentionally excluded from this list. frontend/ is the
+    # same situation one phase later: Phase 6 legitimately owns and
+    # modifies frontend/, so a blanket repo-wide `git diff` over it
+    # would fail on Phase 6's own in-progress, legitimate changes --
+    # that's a statement about the working tree, not about anything
+    # this CLI did. simulation/, datasets/stentguard_datasets/, and
+    # config/ remain protected here: this CLI has no legitimate reason
+    # to ever touch any of them, in any phase, and nothing else in this
+    # repo currently has a legitimate reason to modify them either, so
+    # a repo-wide git-diff check is still a meaningful signal for those
+    # three specifically. The narrower guarantee this test loses for
+    # frontend/ -- that the CLI itself never writes there -- is instead
+    # verified directly against the CLI's own real invocation by
+    # `test_cli_runs_end_to_end_against_the_real_medium_dataset`'s
+    # `frontend_before`/`frontend_after` snapshot, which isn't sensitive
+    # to unrelated working-tree state the way a bare `git diff` is.
     result = subprocess.run(
         [
             "git",
@@ -478,7 +510,6 @@ def test_protected_paths_are_untouched_by_the_cli():
             "--",
             "simulation/",
             "datasets/stentguard_datasets/",
-            "frontend/",
             "config/",
         ],
         cwd=_REPO_ROOT,
