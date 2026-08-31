@@ -7,5 +7,8 @@ Feature-importance analysis is implemented in `importance.py` (Phase
 validation-split only) is implemented in `calibration.py` (Phase 4
 Step 9). Validation-based model selection across candidates lives in
 `ml.stentguard_ml.training.model_selection` (Phase 4 Step 5), not
-here, since it orchestrates training as well as evaluation.
+here, since it orchestrates training as well as evaluation. Section
+30's PNG/SVG experiment-record summary plots, rendered from
+`importance.py`/`calibration.py` output, are implemented in
+`plots.py` (Phase 8 Step 3).
 """

@@ -22,6 +22,28 @@ temp dir) -- `write_experiment_record` calls `.relative_to(_REPO_ROOT)`
 on paths it resolves, and `_REPO_ROOT` there is a fixed module
 constant (the real repo root), so an out-of-repo tmp_path makes that
 raise ValueError.
+
+Phase 8 Step 2 addition: `write_experiment_record` now also persists
+`evaluation.importance`/`evaluation.calibration` results into
+`metrics.json` (Section 21). The tests below covering those two new
+sections reuse this same isolated `experiment_paths` fixture -- no new
+fixture, no real-model retraining -- and separately re-derive the
+expected values by calling `analyze_random_forest_importance`/
+`analyze_random_forest_calibration` directly against the same
+isolated, copied model + the real (read-only) validation split, to
+prove the persisted numbers are the real functions' real output and
+not a hand-typed stand-in.
+
+Phase 8 Step 3 addition: `write_experiment_plots` (a separate,
+opt-in function -- see its own docstring) renders Section 30's
+`plots/` files from the same reports. Its tests below reuse this same
+isolated `experiment_paths` fixture and specifically check that
+calling it never rewrites the already-written `manifest.json`/
+`metrics.json` (hash-compared before/after) -- the whole reason it is
+a separate function rather than folded into `write_experiment_record`.
+The heavier `evaluation.plots` unit-level rendering/determinism tests
+(SVG structure, all-17-features, all-4-classes) live in
+`tests/ml/test_plots.py`, not here.
 """
 from __future__ import annotations
 
@@ -30,18 +52,23 @@ import json
 import shutil
 import subprocess
 import sys
+from dataclasses import asdict
 from pathlib import Path
 
 import pytest
 
+from ml.stentguard_ml.evaluation.calibration import analyze_random_forest_calibration
+from ml.stentguard_ml.evaluation.importance import analyze_random_forest_importance
 from ml.stentguard_ml.experiment_record import (
     EXPERIMENTS_DIR,
     load_experiment_manifest,
     load_experiment_metrics,
+    write_experiment_plots,
     write_experiment_record,
 )
-from ml.stentguard_ml.features.loader import DEFAULT_FEATURES_PARQUET, DEFAULT_METADATA_JSON
-from ml.stentguard_ml.persistence import DEFAULT_MODEL_VERSION, ModelManifest, model_artifact_paths, save_model_metadata
+from ml.stentguard_ml.features.loader import DEFAULT_FEATURES_PARQUET, DEFAULT_METADATA_JSON, load_ml_dataset
+from ml.stentguard_ml.persistence import DEFAULT_MODEL_VERSION, ModelManifest, load_model, model_artifact_paths, save_model_metadata
+from ml.stentguard_ml.training.random_forest import TrainedRandomForest
 
 _REPO_ROOT = Path(__file__).resolve().parents[2]
 
@@ -222,6 +249,8 @@ def test_metrics_has_the_expected_top_level_keys(experiment_id):
         "candidates_val_metrics",
         "final_test_metrics",
         "split_counts",
+        "feature_importance",
+        "calibration",
     }
     assert set(metrics.keys()) == expected_keys
 
@@ -265,6 +294,83 @@ def test_metrics_split_counts_are_present_and_positive(experiment_id):
 
 
 # --------------------------------------------------------------------------
+# metrics.json: feature importance / calibration (Phase 8 Step 2).
+# --------------------------------------------------------------------------
+
+
+@pytest.fixture(scope="module")
+def direct_evaluation_reports(experiment_paths):
+    """Recomputes importance/calibration independently of
+    `write_experiment_record`'s own internal call -- same isolated
+    model artifact (see `_isolate_experiment_and_model_dirs`), same
+    real (read-only) validation split -- to prove the persisted
+    `metrics.json` values are this real, already-tested function
+    output, not a hand-typed stand-in."""
+    fitted_model, model_manifest = load_model(DEFAULT_MODEL_VERSION)
+    dataset = load_ml_dataset(DEFAULT_FEATURES_PARQUET, DEFAULT_METADATA_JSON)
+    trained = TrainedRandomForest(
+        model=fitted_model,
+        feature_names=model_manifest.feature_names,
+        classes_=tuple(fitted_model.classes_),
+    )
+    importance_report = analyze_random_forest_importance(trained, dataset)
+    calibration_report = analyze_random_forest_calibration(trained, dataset)
+    return importance_report, calibration_report
+
+
+def test_metrics_feature_importance_is_well_formed(experiment_id):
+    metrics = load_experiment_metrics(experiment_id)
+    importance = metrics["feature_importance"]
+    assert len(importance["feature_names"]) == 17
+    assert len(importance["features"]) == 17
+    for entry in importance["features"]:
+        assert set(entry) == {
+            "feature_name",
+            "native_importance",
+            "native_rank",
+            "permutation_importance_mean",
+            "permutation_importance_std",
+        }
+    assert sorted(entry["native_rank"] for entry in importance["features"]) == list(range(1, 18))
+
+
+def test_metrics_calibration_is_well_formed(experiment_id):
+    metrics = load_experiment_metrics(experiment_id)
+    calibration = metrics["calibration"]
+    assert calibration["class_labels"] == ["healthy", "mild", "moderate", "severe"]
+    assert calibration["n_bins"] == 10
+    assert calibration["strategy"] == "uniform"
+    assert len(calibration["per_class"]) == 4
+    for entry in calibration["per_class"]:
+        assert set(entry) == {
+            "label",
+            "prob_true",
+            "prob_pred",
+            "n_bins_populated",
+            "brier_score",
+            "support",
+        }
+    assert 0.0 <= calibration["mean_brier_score"] <= 1.0
+
+
+def test_persisted_feature_importance_matches_direct_recomputation(experiment_id, direct_evaluation_reports):
+    importance_report, _ = direct_evaluation_reports
+    metrics = load_experiment_metrics(experiment_id)
+    # Round-tripped through json (like the persisted file) so tuples in
+    # the freshly-computed dataclass compare equal to the lists loaded
+    # back from disk, instead of a spurious tuple-vs-list mismatch.
+    expected = json.loads(json.dumps(asdict(importance_report)))
+    assert metrics["feature_importance"] == expected
+
+
+def test_persisted_calibration_matches_direct_recomputation(experiment_id, direct_evaluation_reports):
+    _, calibration_report = direct_evaluation_reports
+    metrics = load_experiment_metrics(experiment_id)
+    expected = json.loads(json.dumps(asdict(calibration_report)))
+    assert metrics["calibration"] == expected
+
+
+# --------------------------------------------------------------------------
 # load_experiment_manifest / load_experiment_metrics: missing input.
 # --------------------------------------------------------------------------
 
@@ -297,6 +403,70 @@ def test_repeated_write_is_deterministic_except_created_at(experiment_paths, exp
     manifest_after_no_ts = {k: v for k, v in manifest_after.items() if k != "created_at"}
     assert manifest_before_no_ts == manifest_after_no_ts
     assert metrics_before == metrics_after
+
+
+# --------------------------------------------------------------------------
+# write_experiment_plots (Phase 8 Step 3): Section 30's plots/ files.
+# --------------------------------------------------------------------------
+
+
+def test_write_experiment_plots_creates_expected_files(experiment_paths):
+    manifest_path, _ = experiment_paths
+    plots_dir = manifest_path.parent / "plots"
+
+    importance_path, calibration_path = write_experiment_plots(DEFAULT_MODEL_VERSION)
+
+    assert importance_path == plots_dir / "feature_importance.svg"
+    assert calibration_path == plots_dir / "calibration.svg"
+    assert importance_path.exists() and importance_path.stat().st_size > 0
+    assert calibration_path.exists() and calibration_path.stat().st_size > 0
+
+
+def test_write_experiment_plots_does_not_modify_manifest_or_metrics(experiment_paths):
+    manifest_path, metrics_path = experiment_paths
+    before_manifest = _sha256_of(manifest_path)
+    before_metrics = _sha256_of(metrics_path)
+
+    write_experiment_plots(DEFAULT_MODEL_VERSION)
+
+    assert _sha256_of(manifest_path) == before_manifest
+    assert _sha256_of(metrics_path) == before_metrics
+
+
+def test_write_experiment_plots_does_not_modify_the_persisted_model_artifact(experiment_paths):
+    model_path, model_manifest_path = model_artifact_paths(DEFAULT_MODEL_VERSION)
+    before_model = _sha256_of(model_path)
+    before_manifest = _sha256_of(model_manifest_path)
+
+    write_experiment_plots(DEFAULT_MODEL_VERSION)
+
+    assert _sha256_of(model_path) == before_model
+    assert _sha256_of(model_manifest_path) == before_manifest
+
+
+def test_write_experiment_plots_raises_if_experiment_record_not_written_yet(tmp_path):
+    import ml.stentguard_ml.experiment_record as experiment_record_module
+    import ml.stentguard_ml.persistence as persistence_module
+
+    other_models_dir = tmp_path / "models"
+    other_experiments_dir = tmp_path / "experiments"
+    other_models_dir.mkdir()
+    other_experiments_dir.mkdir()
+
+    real_model_dir = _REPO_ROOT / "models" / DEFAULT_MODEL_VERSION
+    shutil.copytree(real_model_dir, other_models_dir / DEFAULT_MODEL_VERSION)
+
+    mp = pytest.MonkeyPatch()
+    mp.setattr(persistence_module, "MODELS_DIR", other_models_dir)
+    mp.setattr(experiment_record_module, "EXPERIMENTS_DIR", other_experiments_dir)
+    try:
+        # The model artifact exists but write_experiment_record() was
+        # never called against `other_experiments_dir`, so no
+        # manifest.json exists yet for it to render plots alongside.
+        with pytest.raises(FileNotFoundError, match="no experiment record"):
+            write_experiment_plots(DEFAULT_MODEL_VERSION)
+    finally:
+        mp.undo()
 
 
 # --------------------------------------------------------------------------
@@ -372,6 +542,16 @@ def test_write_experiment_record_raises_on_bookkeeping_column_reference(tmp_path
 
 
 def test_module_never_binds_a_training_or_dataset_loading_symbol():
+    """As of Phase 8 Step 2, the module DOES bind `load_ml_dataset`
+    (read-only, validation-split-only, to feed Section 21's importance/
+    calibration analyses -- see the module docstring's "Phase 8 Step 2
+    addition" paragraph) -- that name is deliberately absent from
+    `forbidden` below. What must still never appear is any training
+    entry point, any selection/refit function, or either of the
+    training-pipeline's own convenience full-dataset loaders
+    (`load_medium_dataset`, `build_ml_dataset`) -- this module still
+    never trains, reselects, or touches `dataset.train`/`dataset.test`.
+    """
     import ml.stentguard_ml.experiment_record as experiment_record_module
 
     forbidden = (
@@ -388,6 +568,10 @@ def test_module_never_binds_a_training_or_dataset_loading_symbol():
             f"experiment_record.py must never bind {name!r} -- it only repackages "
             "an already-frozen result, it never retrains or touches a dataset split"
         )
+    assert hasattr(experiment_record_module, "load_ml_dataset"), (
+        "expected the Phase 8 Step 2 read-only, validation-split-only dataset load "
+        "to still be present via load_ml_dataset"
+    )
 
 
 def test_writing_record_does_not_modify_persisted_dataset_artifacts(experiment_paths):
