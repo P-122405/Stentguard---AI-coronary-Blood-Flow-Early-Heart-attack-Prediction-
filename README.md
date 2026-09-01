@@ -11,41 +11,182 @@ stenosed, and stented scenarios.
 > used or presented as a substitute for a qualified clinician's judgment.
 > All values are outputs of a simplified, reduced-order simulation.
 
-## Status
+## What's implemented
 
-Phase 2 — physics-inspired reduced-order coronary blood-flow simulator.
-No ML, API, or dashboard functionality exists yet.
+StentGuard is a five-layer system, all layers currently implemented and
+tested end-to-end:
 
-The simulator implements a deliberately simplified, deterministic,
-algebraic (no ODE, no numerical solver) model — see
-[`docs/mathematical_model.md`](docs/mathematical_model.md) for the full
-specification, equations, parameter provenance, and validation plan. This
-supersedes the originally drafted 3-node RC-network/pressure-ODE model
-described in `docs/STENTGUARD_ARCHITECTURE_DRAFT.md` Sections 10–13.
+- **Simulation** (`simulation/stentguard_sim/`) — a physics-inspired,
+  purely algebraic reduced-order model (no ODE, no numerical solver) of
+  pulsatile flow through a healthy, stenosed, or stented coronary segment.
+  Full equations and parameter provenance: `docs/mathematical_model.md`.
+  This supersedes the originally drafted 3-node RC-network/pressure-ODE
+  model in `docs/STENTGUARD_ARCHITECTURE_DRAFT.md` Sections 10–13.
+- **ML** (`ml/stentguard_ml/`, `datasets/stentguard_datasets/`) — a
+  synthetic dataset pipeline and a frozen Random Forest classifier
+  (flow-state / stenosis-severity, 4 classes). Details: `docs/ml_methodology.md`.
+- **Backend** (`backend/app/`) — a FastAPI app exposing REST + a
+  WebSocket streaming endpoint over the simulation and ML layers.
+  Full reference: `docs/api.md`.
+- **Frontend** (`frontend/src/`) — a React + TypeScript + Vite dashboard:
+  scenario selection, a live Canvas 2D vessel visualization, time-series
+  metrics charts, and an ML prediction panel, all driven by the backend
+  above.
+- **Reproducibility layer** (`experiments/`) — committed, hash-pinned
+  pointer records for the dataset-generation and model-training runs that
+  produced the currently-served artifacts (Section 30).
 
-The broader architecture — ML design, API design, repository structure,
-and phased implementation plan — remains documented in
+This is an academic/research prototype: every simulated value, every
+prediction, and every metric anywhere in this system is illustrative and
+non-clinical (see the disclaimer above and `docs/limitations.md` for the
+full, evidence-based boundary of what this system does and does not
+establish). No feature described in this README implies clinical validity,
+regulatory clearance, or diagnostic accuracy.
+
+The original design-time proposal, including the phased implementation
+plan, remains documented in
 [`docs/STENTGUARD_ARCHITECTURE_DRAFT.md`](docs/STENTGUARD_ARCHITECTURE_DRAFT.md).
+Treat the five as-built documents linked from this README
+([`architecture.md`](docs/architecture.md), `api.md`, `ml_methodology.md`,
+`simulation_methodology.md`, `limitations.md`) as current where the two
+disagree — the draft predates implementation and is kept for historical/
+design-rationale context.
+
+## Current capabilities
+
+Every item below is exercised by an automated test (`tests/`, 1223 passing
+as of this writing — see [Testing](#testing)):
+
+- **Scenario registry** — five preset scenarios (`healthy`, `mild`,
+  `moderate`, `severe`, `stented`) loaded and schema-validated from
+  `config/scenarios/*.yaml` at startup; a malformed file fails fast.
+- **Simulation session lifecycle** — start/stop a session over REST
+  (`POST /simulation/start`, `POST /simulation/{session_id}/stop`), each
+  running the real simulator synchronously and caching its full trajectory.
+- **WebSocket streaming** — `WS /simulation/{session_id}/stream` replays a
+  session's trajectory at a paced ~25 Hz, with `pause`/`resume`/`stop`
+  control messages and automatic cleanup on client disconnect.
+- **Derived metrics** — `GET /metrics/{session_id}` reports pressure/flow/
+  velocity/resistance summary statistics for a session.
+- **ML model serving** — `POST /ml/predict` and the live WebSocket stream
+  both score windows against the same frozen, singleton-loaded Random
+  Forest; `GET /ml/models` reports its manifest.
+- **Dataset metadata** — `GET /datasets` reports the training dataset's
+  version, size, and class balance.
+- **Experiment records** — committed, SHA-256-pinned reproducibility
+  manifests for both the dataset-generation run and the model-training run.
+- **Feature importance & calibration** — native + permutation feature
+  importance and one-vs-rest calibration curves for the frozen model,
+  rendered as SVG plots (see `docs/ml_methodology.md` §7 for a caveat on
+  what is and isn't in the committed JSON record).
+- **Non-clinical disclaimer in the UI** — a dedicated, always-rendered
+  `DisclaimerBanner` component, independent of simulation/prediction state.
 
 ## Repository layout
 
 | Directory | Purpose |
 |---|---|
-| `simulation/` | Physics-inspired reduced-order coronary blood-flow simulator |
-| `ml/` | Flow-state / stenosis-severity classification pipeline |
+| `simulation/` | Physics-inspired reduced-order coronary blood-flow simulator (protected path — see `docs/limitations.md`) |
+| `datasets/` | Dataset schema, windowing/feature-extraction, splitting, and validation for the synthetic dataset pipeline |
+| `ml/` | Flow-state / stenosis-severity classification pipeline (training, evaluation, inference, persistence) |
 | `backend/` | FastAPI application (REST + WebSocket) |
 | `frontend/` | React + TypeScript + Vite dashboard |
-| `data/` | Synthetic and (optionally) public datasets |
-| `models/` | Trained model artifacts |
-| `config/` | Scenario and application configuration |
-| `experiments/` | Reproducibility manifests for simulation/dataset/model runs |
-| `scripts/` | CLIs for dataset generation, training, and evaluation |
-| `tests/` | Unit, simulation-validation, ML, backend, and integration tests |
+| `data/` | Generated/processed synthetic datasets (gitignored, regenerable) |
+| `models/` | Trained model artifacts (gitignored, regenerable) |
+| `config/` | Scenario and application configuration (protected path) |
+| `experiments/` | Committed reproducibility manifests for dataset-generation and model-training runs |
+| `scripts/` | CLIs for dataset generation and model training |
+| `tests/` | Unit, simulation-validation, dataset, ML, backend, and integration tests |
 | `docs/` | Architecture and methodology documentation |
 
-## Development environment
+## Getting started
 
-- Ubuntu Linux, Python 3.12.3, Node.js 24.18.0 / npm 11.16.0
-- Python virtual environment at `.venv/` (gitignored — not committed)
-- Backend dependencies are declared in `pyproject.toml`; frontend
-  dependencies in `frontend/package.json`. Neither is installed yet.
+Prerequisites: Ubuntu Linux, Python 3.12.3, Node.js 24.18.0 / npm 11.16.0.
+
+**Backend** (all commands from the repository root):
+
+```bash
+python3 -m venv .venv && source .venv/bin/activate
+pip install fastapi uvicorn[standard] pydantic pydantic-settings pyyaml \
+            numpy scipy scikit-learn joblib pyarrow \
+            pytest pytest-asyncio httpx hypothesis
+uvicorn backend.app.main:app --reload
+```
+
+The backend is run directly from source (no `pip install -e .` step) — this
+matches how the test suite itself runs (`pyproject.toml`'s
+`[tool.pytest.ini_options] pythonpath = ["."]`), and is why every command
+above must be run from the repository root, not from inside `backend/`.
+`pandas` is a declared `pyproject.toml` dependency but is not actually
+required by any code path (`ml/stentguard_ml/features/loader.py` uses
+`pyarrow` directly) and is not installed in the reference `.venv/`.
+
+**Frontend** (from `frontend/`):
+
+```bash
+npm install
+npm run dev       # Vite dev server, http://localhost:5173
+```
+
+The frontend's default `VITE_API_BASE_URL` (`http://localhost:8000`) and the
+backend's default CORS allow-list (`http://localhost:5173`) are meant to be
+used together unmodified — see `frontend/.env.example` and `.env.example`.
+
+## Testing
+
+| Suite | Path | Covers |
+|---|---|---|
+| Simulation | `tests/simulation/` | Analytical limits, monotonicity, conservation, determinism, numerical safety (`docs/mathematical_model.md` §9) |
+| Datasets | `tests/datasets/` | Windowing, feature extraction, splitting, schema/leakage validation |
+| ML | `tests/ml/` | Training, model selection, persistence, feature importance, calibration, experiment records |
+| Backend | `tests/backend/` | Per-router contract tests, CORS, health, inference validation |
+| Integration | `tests/integration/` | Full scenario journeys through the real API (health → scenarios → start → stream → predict → metrics → stop), zero mocking |
+| Frontend | `frontend/src/**/*.test.ts(x)` | Component rendering, hooks, API client, WebSocket handling |
+
+```bash
+# Backend/ML/simulation (from repository root, venv activated):
+pytest
+
+# Frontend (from frontend/):
+npm test          # vitest run
+npm run typecheck # tsc -b
+npm run build     # tsc -b && vite build
+```
+
+As of this writing, `pytest` reports **1223 passed, 1 skipped** — a snapshot
+at the time this document was written, not a guaranteed count going forward.
+
+## ML / evaluation artifacts
+
+| Artifact | Location | Status |
+|---|---|---|
+| Frozen production model | `models/random_forest_v1/{model.joblib,manifest.json}` | Canonical — gitignored, regenerable via `scripts/train_baseline.py`, re-validated against its manifest on every load |
+| Training dataset | `data/processed/0.1.0/medium_seed20260823/{features.parquet,metadata.json}` | Canonical for the model above — gitignored, regenerable via `scripts/generate_dataset.py`, SHA-256-pinned in the model manifest |
+| Dataset-generation experiment record | `experiments/exp_0.1.0_medium_seed20260823/` | Committed |
+| Model-training experiment record | `experiments/exp_0.1.0_random_forest_v1/` (incl. `plots/`) | Committed |
+
+Full detail, including the actual selection/test metrics and a documented
+gap in what the training experiment record currently persists:
+`docs/ml_methodology.md`.
+
+## Documentation
+
+| Document | Covers |
+|---|---|
+| [`docs/architecture.md`](docs/architecture.md) | The canonical as-built architecture guide — system overview, diagram, layer-by-layer detail, and the full as-built-vs-draft reconciliation |
+| [`docs/mathematical_model.md`](docs/mathematical_model.md) | The physics equations, parameter provenance, validation plan |
+| [`docs/simulation_methodology.md`](docs/simulation_methodology.md) | Simulation session lifecycle, streaming, and its link to ML inference |
+| [`docs/ml_methodology.md`](docs/ml_methodology.md) | Dataset, features, training/selection methodology, actual results |
+| [`docs/api.md`](docs/api.md) | Full REST + WebSocket API reference |
+| [`docs/limitations.md`](docs/limitations.md) | Evidence-based catalog of what this system does and does not establish |
+| [`docs/STENTGUARD_ARCHITECTURE_DRAFT.md`](docs/STENTGUARD_ARCHITECTURE_DRAFT.md) | Full original architecture and phased plan (design-time document; the docs above are authoritative for as-built behavior) |
+
+## Non-clinical scope
+
+StentGuard is a project/research prototype. It is not FDA/CE cleared, not
+intended to be, and must never be used, presented, or marketed as a tool for
+diagnosing patients, guiding treatment, or replacing a clinician's judgment.
+Every simulated value, every predicted class, and every confidence score in
+this system comes from a reduced-order simulation and a classifier trained
+solely on that simulation's own synthetic output — never from measured
+patient data. See `docs/limitations.md` for the complete, itemized boundary.

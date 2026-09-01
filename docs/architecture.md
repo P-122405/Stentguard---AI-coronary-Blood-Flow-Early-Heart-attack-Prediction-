@@ -1,0 +1,568 @@
+# StentGuard Architecture (As-Built)
+
+> **Not a medical device.** See the root [`README.md`](../README.md) and
+> [`docs/limitations.md`](limitations.md) for the full non-clinical
+> disclaimer. This document describes what the repository actually
+> implements today. Where it differs from
+> [`docs/STENTGUARD_ARCHITECTURE_DRAFT.md`](STENTGUARD_ARCHITECTURE_DRAFT.md)
+> (the original design-time proposal), this document is authoritative for
+> current behavior; the draft is kept for historical design rationale and is
+> explicitly marked "superseded" or "aspirational" wherever the two disagree
+> (see §16).
+
+## 1. System overview
+
+StentGuard has five layers, all implemented and covered by automated tests:
+
+| Layer | Package | Role |
+|---|---|---|
+| Simulation | `simulation/stentguard_sim/` | Pure physics: turns a scenario configuration into a pressure/flow/velocity trajectory. No HTTP, no ML, no I/O beyond nothing. |
+| Dataset pipeline | `datasets/stentguard_datasets/` | Offline: turns simulation trajectories into windowed, labeled feature rows and a case-grouped train/val/test split. |
+| ML | `ml/stentguard_ml/` | Offline: trains/selects/persists a classifier from the dataset pipeline's output. Online: a singleton service that loads the frozen model and serves predictions. |
+| Backend | `backend/app/` | FastAPI app: orchestrates the three layers above behind REST + one WebSocket endpoint. Contains no physics or ML logic of its own — only orchestration. |
+| Frontend | `frontend/src/` | React/TypeScript/Vite dashboard: scenario selection, live visualization, metrics, ML prediction display. Contains no physics or ML logic. |
+
+A sixth, cross-cutting concern — **reproducibility** — is not a runtime layer
+but a filesystem convention: `experiments/` holds committed,
+pointer-plus-summary records of the dataset-generation and model-training
+runs that produced the artifacts currently served (`models/`, `data/`, both
+gitignored and regenerable).
+
+Communication is REST for everything except the live simulation stream,
+which is a single WebSocket endpoint. The backend is the only component that
+talks to the simulation engine, the ML inference service, or the filesystem
+artifacts — the frontend only ever talks to the backend.
+
+## 2. Architecture diagram
+
+Reflects only implemented components and the calls verified in code (§11
+traces each edge to its source).
+
+```mermaid
+flowchart LR
+    subgraph FE["Frontend (React/TS/Vite)"]
+        Client["api/client.ts (REST)"]
+        WSHook["useSimulationStream (WS)"]
+    end
+
+    subgraph BE["Backend (FastAPI, backend/app)"]
+        RestRoutes["REST routers\n/health /scenarios /simulation /metrics /ml /datasets"]
+        WSRoute["WS /simulation/{id}/stream"]
+        Registry["ScenarioRegistry\n(singleton)"]
+        SessionStore["SimulationSessionStore\n(singleton, in-memory)"]
+        StreamSvc["simulation_stream\n(pacing, pause/resume, ML scoring)"]
+        InferenceSvc["InferenceService\n(singleton)"]
+        DatasetInfoSvc["dataset_info service"]
+    end
+
+    Solver["simulation.stentguard_sim.solver\n.run_simulation (one-shot, algebraic)"]
+    FeatureExtract["datasets.stentguard_datasets.features\n.extract_features_from_result"]
+    LoadModel["ml.stentguard_ml.persistence.load_model"]
+
+    ConfigYAML[("config/scenarios/*.yaml")]
+    ModelArtifact[("models/random_forest_v1/\n{model.joblib, manifest.json}")]
+    ExpRecords[("experiments/exp_.../\nmanifest.json, metrics.json, plots/")]
+    DataArtifact[("data/processed/.../\nfeatures.parquet, metadata.json")]
+
+    Client -- "REST" --> RestRoutes
+    WSHook -- "WebSocket" --> WSRoute
+
+    RestRoutes -- "GET /scenarios*" --> Registry
+    Registry -- "loads at startup" --> ConfigYAML
+
+    RestRoutes -- "POST /simulation/start" --> SessionStore
+    SessionStore -- "runs once, caches result" --> Solver
+
+    RestRoutes -- "POST /simulation/{id}/stop" --> SessionStore
+    RestRoutes -- "GET /metrics/{id}" --> SessionStore
+
+    WSRoute --> StreamSvc
+    StreamSvc -- "reads cached trajectory" --> SessionStore
+    StreamSvc -- "windows trajectory once" --> FeatureExtract
+    StreamSvc -- "scores latest window" --> InferenceSvc
+
+    RestRoutes -- "POST /ml/predict, GET /ml/models" --> InferenceSvc
+    InferenceSvc -- "loads once" --> LoadModel
+    LoadModel -- "reads + validates" --> ModelArtifact
+    LoadModel -.->|"dataset_provenance points to"| DataArtifact
+
+    RestRoutes -- "GET /datasets" --> DatasetInfoSvc
+    DatasetInfoSvc -- "reads" --> ExpRecords
+```
+
+## 3. Repository structure
+
+| Directory | Responsibility | Notes |
+|---|---|---|
+| `simulation/` | Physics only — geometry, resistance, waveform, stent-effect, solver, results, unit conversions, validation predicates. Never imports `backend/`, `ml/`, or `datasets/`. | Protected path (see `docs/limitations.md`) |
+| `datasets/` | Dataset column schema, warm-up/windowing, feature extraction, case-grouped splitting, sampling, validation. Imports `simulation/` as a library; never reimplements physics. | Not present in the architecture draft's original Section 31 table — added as its own top-level package rather than nested under `data/`, since it holds *code* (schema/pipeline logic), not generated data |
+| `ml/` | Feature loading/joining, training (3 baselines), model selection, persistence, inference-service logic, evaluation (metrics/importance/calibration/plots), experiment records. Imports `simulation/` and `datasets/` as libraries. | |
+| `backend/` | FastAPI orchestration only: routers, Pydantic schemas, thin services. Never reimplements physics or model-fitting logic — always imports `simulation/`/`ml/`/`datasets/`. | |
+| `frontend/` | Presentation and user input only. No physics or ML computation. | |
+| `config/` | Declarative YAML scenario definitions — data, not code. | Protected path |
+| `models/` | Serialized trained-model artifact + manifest (`random_forest_v1/`). | Gitignored, regenerable via `scripts/train_baseline.py` |
+| `data/` | Generated/processed synthetic datasets (raw + windowed feature Parquet, metadata JSON). | Gitignored, regenerable via `scripts/generate_dataset.py` |
+| `experiments/` | Committed, hash-pinned reproducibility records — pointers + summaries, never a duplicate of the dataset/model binaries. | |
+| `scripts/` | Two CLIs: `generate_dataset.py`, `train_baseline.py`. Thin orchestrators over `ml`/`datasets` library code. | |
+| `tests/` | Unit (`simulation/`, `datasets/`, `ml/`), backend contract (`backend/`), and cross-cutting integration tests (`integration/`). Frontend tests live alongside their source in `frontend/src/`. | |
+| `docs/` | This document plus the methodology/reference documents linked throughout. | |
+
+## 4. Frontend architecture
+
+Plain React function components and hooks — no state-management library
+(Zustand, listed in the architecture draft's Section 33/34 as an intended
+technology, was never installed; see §16). No chart library either
+(`MetricsPanel`'s time-series charts are hand-rolled inline SVG).
+
+- **`api/client.ts`** — a small typed wrapper over `fetch`, one function per
+  REST endpoint (all nine except `POST /ml/predict` — see §6), returning a
+  uniform `ApiResult<T> = { ok, data } | { ok: false, error }` so every
+  caller handles network/HTTP/parse failures the same way.
+- **`api/types.ts`** — TypeScript interfaces mirrored field-for-field from
+  the backend's Pydantic schemas (kept manually in sync; there is no shared
+  schema-generation step).
+- **`api/wsUrl.ts`** — resolves the relative `ws_url` a session-start
+  response returns into an absolute `ws://`/`wss://` URL against the same
+  base URL the REST client uses.
+- **`hooks/useSimulationStream`** — the WebSocket connection/message hook.
+- **`hooks/useSimulation`** — composes the stream hook with the REST
+  start/stop calls into one session state machine; this is the "small local
+  store" the architecture draft's Section 27 describes, implemented as a
+  plain hook rather than a global store.
+- **`hooks/useMetricsHistory`** — accumulates the live `StreamFrame` history
+  for charting and fetches `GET /metrics/{session_id}` once per session.
+- **Components** — `SimulationPanel` (owns `useSimulation()`, the shared
+  session state every child reads), `VesselCanvas` (Canvas 2D rendering of
+  the lumped geometry + a stent overlay when applicable), `MetricsPanel`
+  (SVG charts + the session summary), `MLPredictionPanel` (displays
+  `latestFrame.ml_prediction` — it never calls `POST /ml/predict` itself,
+  see §6), `DisclaimerBanner` (always rendered, independent of state),
+  `StatusOverview` (health/model/dataset check).
+
+Errors surface via the `ApiResult`/`ApiError` shape from `api/client.ts`;
+there is no global error boundary or toast/notification system.
+
+## 5. Backend architecture
+
+FastAPI application (`backend/app/main.py`) composed of five routers, each a
+thin wrapper over one or two services:
+
+| Router | Prefix | Depends on |
+|---|---|---|
+| `health` | `/health` | `inference.is_inference_service_loaded` (a pure peek, never triggers a load) |
+| `scenarios` | `/scenarios` | `scenario_registry.get_scenario_registry` |
+| `simulation` | `/simulation` | `scenario_registry`, `simulation_session.get_session_store`, `simulation_stream.stream_session` |
+| `metrics` | `/metrics` | `simulation_session.get_session_store` |
+| `ml` | `/ml` | `inference.get_inference_service` |
+| `datasets` (untagged prefix) | `/datasets` | `inference.get_inference_service`, `dataset_info.read_served_dataset_record` |
+
+**Startup (`lifespan`)**: eagerly loads and validates the scenario registry
+so a malformed `config/scenarios/*.yaml` file fails app startup visibly. The
+ML model is deliberately *not* loaded at startup — it loads lazily on first
+`/ml/*` or `/datasets` request, which is exactly what `GET /health`'s
+`model_service_loaded` flag reports.
+
+**Services** (`backend/app/services/`) are the only place outside
+`simulation/`/`ml/`/`datasets/` that touch those packages, and every one
+follows the same singleton pattern — `get_x()` lazily creates and caches a
+process-wide instance, `reset_x_cache()` is a test-only hook:
+
+- `scenario_registry` — loads/validates YAML once.
+- `simulation_session` — runs the real simulator synchronously and caches
+  the result in an in-memory `dict[session_id, SimulationSession]`.
+- `simulation_stream` — replays a cached trajectory over WebSocket (§7).
+- `inference` — loads the frozen model once via `ml.stentguard_ml.persistence`.
+- `dataset_info` — reads the dataset-generation experiment record the
+  currently-served model's manifest points to.
+
+**Settings** (`backend/app/core/settings.py`) currently expose exactly one
+consumed field: `cors_origins` (from `STENTGUARD_CORS_ORIGINS`, default
+`http://localhost:5173`). `STENTGUARD_ENV`/`LOG_LEVEL`/`HOST`/`PORT` are
+documented in `.env.example` but read by no route or startup path today.
+
+**Error handling**: a single registered exception handler maps
+`InferenceRequestError` (raised only by `POST /ml/predict`'s validation) to
+HTTP 422 with a stable `{code, message}` body; every other error path uses
+FastAPI's default `HTTPException` → `{"detail": "..."}`. Neither path ever
+leaks a stack trace or filesystem path.
+
+## 6. API and WebSocket boundaries
+
+Full field-level contract: [`docs/api.md`](api.md). This section covers the
+boundary shape only.
+
+- **REST** governs everything except the live stream: scenario discovery,
+  session start/stop, point-in-time metrics, ML prediction on an
+  explicit feature window, and read-only model/dataset metadata.
+- **WebSocket** (`WS /simulation/{session_id}/stream`) is the sole live-data
+  channel. A client first creates a session via `POST /simulation/start`
+  (REST), then connects to the `ws_url` that response returns.
+- **Stream lifecycle**: connect → optionally receive `pause`/`resume`/`stop`
+  control messages → receive `StreamFrame` pushes at a paced ~25 Hz → the
+  stream ends when the trajectory finishes playing, a `stop` is issued (via
+  either the WS control message or the REST stop endpoint), or the client
+  disconnects. Close codes `4404` (unknown session) and `4409` (already
+  stopped) are the only non-default codes in use.
+- **REST/WS relationship**: `SessionStatus` (`running`/`stopped`) is REST-
+  visible and shared — stopping via either surface converges on the same
+  idempotent `SimulationSessionStore.stop()`. Pause/resume, by contrast, is
+  WebSocket-runtime-only state (`_ConnectionState`, keyed by session id) and
+  never appears in any REST response — pausing a stream does not change a
+  session's REST-visible status.
+
+## 7. Simulation architecture
+
+Full equations: [`docs/mathematical_model.md`](mathematical_model.md).
+Engineering/session-level detail: [`docs/simulation_methodology.md`](simulation_methodology.md).
+Summary for architectural purposes:
+
+`simulation.stentguard_sim.solver.run_simulation` is a **synchronous,
+one-shot, purely algebraic** function — no ODE, no adaptive stepping, no
+incremental state. Given a validated `ScenarioParams`, it evaluates a fixed
+time grid in a single pass and returns the complete `SimulationResult`
+(pressure, flow, velocity, pressure-drop time series plus summary metrics)
+immediately. This is why the backend's "start a session" operation (§5, §12)
+runs the whole simulation up front rather than advancing it incrementally —
+there is nothing to advance incrementally.
+
+The model is a single lumped vessel segment (proximal→stenosis→distal, no
+branching), with a stenosis modeled as additional Hagen–Poiseuille
+resistance and a stent modeled as a parameter substitution on the residual
+stenosis percentage — never a separate code path or mechanical simulation.
+
+**Not implemented, despite appearing in the architecture draft's Section 11
+example**: `geometry.nodes` (a spatial node mesh) and a stenosis
+position-along-vessel value. The model has no spatial discretization within
+a segment at all — `GeometrySummary` in a `StreamFrame` reports lumped
+scalars (baseline/effective radius, vessel/stenosis length), never node
+coordinates. See §16.A.
+
+## 8. Scenario/config architecture
+
+```
+config/scenarios/*.yaml  →  ScenarioRegistry (loads + validates once, at startup)
+                          →  backend.app.schemas.scenario.ScenarioConfig  (pydantic, extra="forbid")
+                          →  backend.app.services.simulation_session._run_scenario
+                          →  simulation.stentguard_sim.parameters.ScenarioParams
+                          →  run_simulation(...)
+```
+
+Five preset scenarios ship today (`healthy`, `mild`, `moderate`, `severe`,
+`stented`), each a YAML file whose own `id:` field — not its filename — is
+the registry key. A malformed file raises `ScenarioRegistryError` at load
+time (startup, or lazily on first access in tests).
+
+**Accepted vs. actually used**: `ScenarioConfig` accepts `vessel`
+(`radius_mm`, `length_mm`), `stenosis` (`severity_pct`, `length_mm`), `stent`
+(`present`, `effectiveness`), `heart_rate_bpm`, `duration_s`, and `tags` —
+every one of these is used, unmodified, by `_run_scenario`. Any
+`ScenarioParams` field *not* covered by `ScenarioConfig` (`mean_flow_ml_s`,
+`waveform_amplitude`, `timestep_s`, `blood_viscosity_pa_s`,
+`reference_pressure_mmhg`) silently takes `ScenarioParams`'s own default —
+there is no way to override these via a scenario YAML file today. The
+architecture draft's `stenosis.location_frac` and
+`stent.recovery_factor`/`compliance_factor` fields are not part of the
+schema at all (§16.B) — they are omitted, not accepted-but-ignored.
+
+## 9. ML architecture
+
+Full methodology and actual results: [`docs/ml_methodology.md`](ml_methodology.md).
+Architectural shape:
+
+```
+data/processed/.../{features.parquet, metadata.json}   (Phase 3 dataset artifacts)
+        │  ml.stentguard_ml.features.loader.load_ml_dataset
+        ▼
+LoadedMLDataset (train/val/test, 17 canonical features)
+        │  ml.stentguard_ml.training.model_selection.select_best_candidate
+        │  (trains 3 candidates on train, scores on val, picks by macro-F1)
+        ▼
+refit_winner_on_train_and_val → evaluate_refit_winner_on_test (once)
+        │  ml.stentguard_ml.persistence.save_model
+        ▼
+models/random_forest_v1/{model.joblib, manifest.json}
+        │  ml.stentguard_ml.persistence.load_model (re-validates on every load)
+        ▼
+backend.app.services.inference.InferenceService  (process-wide singleton)
+        │  .predict()  →  .predict_proba() only, never .fit()
+        ▼
+POST /ml/predict  /  WS ml_prediction  /  GET /ml/models
+```
+
+`ml.stentguard_ml.experiment_record.write_experiment_record` reads back the
+already-persisted model manifest (never retrains) to write the Section 30
+reproducibility record; `write_experiment_plots` separately renders the
+feature-importance/calibration SVGs (§10 covers what is and isn't in the
+committed record). The inference singleton is loaded exactly once per
+backend process and never refit — training and serving are fully disjoint
+code paths that only meet at the filesystem (`models/`).
+
+## 10. Evaluation and experiment architecture
+
+Two committed experiment records under `experiments/`, both pointer-plus-
+summary (never duplicating the gitignored dataset/model binaries — only
+their SHA-256 hashes):
+
+| Record | Kind | Key contents |
+|---|---|---|
+| `exp_0.1.0_medium_seed20260823/` | Dataset generation | Run counts, severity distribution, split case counts, artifact paths |
+| `exp_0.1.0_random_forest_v1/` | Model training | Selection/refit/test metrics, `dataset_experiment_ref` (path + hash to the record above), `model_artifact_ref` (path + hash to the model binary + its manifest), software versions, `plots/` |
+
+**Implementation capability vs. canonical artifact contents — do not
+conflate the two.** `ml.stentguard_ml.evaluation.importance`/`calibration`
+are fully implemented and unit-tested, and `write_experiment_plots` has
+rendered their output as SVG (`plots/feature_importance.svg`,
+`plots/calibration.svg`, both committed). However, the committed
+`exp_0.1.0_random_forest_v1/metrics.json` — the canonical frozen record —
+contains only `selection_metric`, `tie_break_metric`, `selected_candidate`,
+`candidates_val_metrics`, `final_test_metrics`, and `split_counts`. The
+numeric feature-importance and calibration values behind the two SVGs are
+**not** present in that JSON file today, even though
+`experiment_record.py`'s own module docstring describes a "Phase 8 Step 2"
+addition that persists them there. This document does not regenerate the
+artifact to close that gap (that would mutate a frozen artifact, out of
+scope for documentation work) — see §16.D and `docs/limitations.md`.
+
+## 11. Data-flow narrative
+
+**Startup**: FastAPI `lifespan` loads and validates `config/scenarios/*.yaml`
+into the scenario-registry singleton. The ML model is *not* loaded yet.
+
+**Simulation**: `POST /simulation/start {scenario_id}` → registry lookup →
+`simulation_session._run_scenario` calls `simulate`/`simulate_after_stent` →
+`run_simulation` computes the complete trajectory synchronously → a new
+`SimulationSession` is cached in `SimulationSessionStore` → the response
+returns `session_id` + a relative `ws_url`. The frontend then opens
+`WS /simulation/{session_id}/stream`, which replays the cached trajectory (§7, §12).
+
+**ML**: on each WebSocket tick, `simulation_stream` reuses
+`datasets.stentguard_datasets.features.extract_features_from_result`
+(computed once per session, over the whole cached trajectory) to find the
+most recently completed feature window, then scores it against the
+`InferenceService` singleton (the same singleton `POST /ml/predict` uses) —
+`ml_prediction` is `null` until the first complete post-warmup window exists.
+
+**Metrics**: `GET /metrics/{session_id}` reads
+`SimulationSession.result.summary_metrics` (already computed at session
+start) — it never reruns the simulation or recomputes anything.
+
+**Evaluation** (offline, `scripts/`): `generate_dataset.py` samples scenario
+parameters, runs the real simulator per sample, windows/extracts features,
+splits by case, validates, and writes `data/generated/`, `data/processed/`,
+and the dataset experiment record. `train_baseline.py` loads that dataset,
+runs the training pipeline (§9), persists the model, and writes the
+model-training experiment record (§10). Neither script runs as part of
+serving a request — they are explicit, manually-invoked CLIs.
+
+Every edge above is traceable to a specific function call verified by
+reading the corresponding source file; none is inferred from the
+architecture draft alone.
+
+## 12. Lifecycle and concurrency model
+
+- **Session creation**: one `SimulationSession` per `POST /simulation/start`
+  call, keyed by a fresh UUID. Sessions are never reused or mutated in place
+  beyond their `status`/`stopped_at` fields.
+- **Isolation**: each session's cached trajectory and each WebSocket
+  connection's `_ConnectionState` (pause flag, connected flag, cleanup task)
+  are independent — no state is shared across sessions.
+- **Pause/resume**: WebSocket-runtime-only (§6); tracked via an
+  `asyncio.Event` plus an accumulated paused-duration offset so resuming
+  never jumps the trajectory forward.
+- **Natural completion**: once the full cached trajectory has been streamed,
+  the session is stopped automatically — "stream ended" and "session ended"
+  are the same event.
+- **Explicit stop**: idempotent from either surface (REST or the WS `stop`
+  control message) — stopping an already-stopped session is a no-op that
+  returns current state, never an error.
+- **Disconnect/reconnect**: a disconnected client has 30 seconds
+  (`DISCONNECT_TIMEOUT_S`) to reconnect before the session is stopped
+  automatically, avoiding an orphaned background task. A stop issued
+  externally while a tick is in flight is noticed on the *next* tick (bounded
+  by the ~40 ms emit interval) — a same-connection `stop` message has no
+  such delay.
+- **Process-wide singletons**: the scenario registry, the session store, and
+  the inference service are each a single instance per backend process —
+  there is no multi-process or distributed coordination anywhere in this
+  system. The session store's dict operations rely on Python's GIL for
+  safety, not explicit locking; this is an accepted single-process MVP
+  simplification, not a documented concurrency guarantee.
+
+## 13. Security and error boundaries
+
+Verified mechanisms only:
+
+- **Input validation**: every REST/WS request body is validated via
+  Pydantic (`extra="forbid"` on every request model) or, for
+  `POST /ml/predict`, a hand-written validator with stable machine-readable
+  error codes (`docs/api.md`).
+- **Path-traversal protection**: `{scenario_id}`/`{session_id}` path
+  parameters are used exclusively as dictionary keys into already-loaded,
+  in-memory registries — never to construct a filesystem path.
+- **Sanitized errors**: both error-body shapes (`{"error": {...}}` and
+  FastAPI's `{"detail": "..."}`) are always human-authored, never a raw
+  exception message or stack trace.
+- **WebSocket close codes**: `4404`/`4409` communicate failure reasons
+  without leaking internal state.
+- **CORS**: restricted to an explicit allow-list (`STENTGUARD_CORS_ORIGINS`,
+  default one origin), `allow_credentials=False`, methods limited to
+  `GET`/`POST`, headers limited to `Content-Type`. This governs HTTP only —
+  the WebSocket handshake's origin is not separately restricted (Starlette's
+  `CORSMiddleware` does not apply the browser fetch/XHR CORS model to
+  WebSocket upgrades).
+- **Secrets**: none required or handled anywhere in this system;
+  `.env.example` documents only non-secret configuration.
+- **Not implemented** (by explicit architectural non-goal, not oversight):
+  authentication, authorization, and rate limiting. Every endpoint is open.
+- **Known compliance gap**: neither `POST /ml/predict`'s response nor the
+  WebSocket's `ml_prediction` field carries an explicit non-clinical
+  disclaimer, despite the architecture requiring one on any API response
+  that carries a prediction (§16.C).
+
+## 14. Reproducibility model
+
+- **Frozen model artifact**: `models/random_forest_v1/{model.joblib,
+  manifest.json}`. The manifest records exact hyperparameters, feature
+  schema/order, class labels, random seed, the full selection/refit/test
+  evaluation, dataset provenance (version + SHA-256 of the exact
+  `features.parquet`/`metadata.json` used), and software versions.
+  `load_model` re-validates every one of these on every load.
+- **Dataset provenance**: `data/processed/.../{features.parquet,
+  metadata.json}` are gitignored but content-hashed inside the model
+  manifest above, so a mismatch between the two is detectable, not silent.
+- **Experiment records**: committed, pointer-plus-summary manifests for both
+  the dataset-generation and model-training runs (§10), each carrying
+  SHA-256 hashes of the artifacts they reference.
+- **Deterministic evaluation/plots**: feature-importance/calibration
+  computation and their SVG rendering are pure functions of an
+  already-fitted model and a fixed validation split — re-running them
+  produces byte-identical output (no timestamp, run id, or randomness is
+  embedded).
+- **What is a mechanism vs. a demonstrated guarantee**: `persistence.
+  build_and_save_final_model` refuses to persist a result if reproducing the
+  selection step ever disagrees with the already-approved winner
+  (`random_forest`) — this is a real, code-enforced consistency check, not
+  just documentation. There is, however, no automated CI step in this
+  repository that regenerates the dataset and model from scratch and diffs
+  the result against the committed artifacts end-to-end; reproducibility
+  here is a verified-on-load/verified-on-persist mechanism, not a
+  continuously re-demonstrated one.
+
+## 15. Testing architecture
+
+| Layer | Location | Establishes |
+|---|---|---|
+| Simulation unit | `tests/simulation/` | Analytical limits, monotonicity, conservation, determinism, numerical safety against invalid input |
+| Dataset unit | `tests/datasets/` | Windowing/feature-extraction correctness, split/case-grouping integrity, schema/leakage enforcement |
+| ML unit | `tests/ml/` | Training/selection isolation (train/val/test never cross-contaminate), persistence round-trip, feature importance, calibration, experiment-record contents |
+| Backend contract | `tests/backend/` | Per-router request/response shape, CORS, health semantics, `POST /ml/predict` validation-error codes |
+| Integration | `tests/integration/` (6 modules) | Full user journeys through the real in-process FastAPI app with zero mocking — health → scenario discovery → session start → live WS streaming (including the real frozen model's `ml_prediction`) → metrics → stop; plus targeted cross-cutting checks: REST response contracts against the frontend's own TypeScript types, the full documented endpoint surface, model-metadata-vs-live-model agreement, and singleton consistency across all four call sites of `InferenceService` |
+| Frontend | `frontend/src/**/*.test.ts(x)` | Component rendering, hooks, the typed API client, WebSocket message handling |
+
+The integration suite's defining property (see each module's own docstring)
+is that it never mocks the simulation engine, the frozen model, or the
+FastAPI app — every test exercises the real code path a real frontend client
+would traverse. Browser/E2E testing (Playwright) is explicitly Advanced
+scope and is not installed or configured anywhere in this repository — a
+correctly-deferred gap, not an oversight.
+
+## 16. As-built vs. architecture draft — reconciliation
+
+This section exists because the draft (`docs/STENTGUARD_ARCHITECTURE_DRAFT.md`)
+is a design-time proposal, not a record of what was actually built. Every
+item below was verified by direct inspection of code, not inferred.
+
+### A. Simulation geometry
+
+**Draft**: Section 24's illustrative WebSocket payload includes
+`"geometry": {"nodes": [...]}`, implying a spatial node mesh; Section 11's
+original model was a 3-node RC-network integrated with `scipy.solve_ivp`.
+
+**As-built**: the implemented model (`docs/mathematical_model.md`) is
+purely algebraic, has no spatial discretization within a segment, and no
+node mesh anywhere. `GeometrySummary` reports four lumped scalars
+(`baseline_radius_mm`, `effective_radius_mm`, `vessel_length_mm`,
+`stenosis_length_mm`). This is documented in `docs/mathematical_model.md` §1
+as an explicit, approved supersession — not an unintentional gap — but the
+node-mesh framing in Section 24's example should be read as aspirational/
+historical, never as current behavior.
+
+### B. Scenario fields
+
+**Draft**: Section 12's worked YAML example includes
+`stenosis.location_frac`, `stent.recovery_factor`, and
+`stent.compliance_factor`.
+
+**As-built**: none of the three exist in `ScenarioConfig`
+(`backend/app/schemas/scenario.py`). `location_frac` has no analog anywhere
+in `simulation/` (no position-along-vessel concept). The two stent factors
+were never implemented as separate radius/compliance effects; the actual
+stent effect is one scalar, `stent.effectiveness`
+(`physics.stent.apply_stent`'s `stent_effectiveness` parameter), applied
+directly to the stenosis percentage. This is an adaptation, documented in
+the schema's own module docstring — not silent drift.
+
+### C. Prediction disclaimer
+
+**Draft**: Sections 6/38 require the non-clinical disclaimer to appear "in
+the UI, in API responses that carry a prediction, and in every methodology
+document."
+
+**As-built**: implemented for the UI (`DisclaimerBanner`, always rendered)
+and for methodology documents (this document, plus `docs/mathematical_model.md`,
+`docs/ml_methodology.md`, `docs/limitations.md`, all carrying the disclaimer).
+**Not implemented** for API responses: neither `MLPredictResponse`
+(`POST /ml/predict`) nor `MLPredictionFrame` (the WS `ml_prediction` field)
+carries a disclaimer string or field. The disclaimer text exists only in the
+FastAPI app's OpenAPI `description` (visible at `/docs`/`/openapi.json`),
+which is not part of either response body. This is a genuine, open
+compliance gap against the architecture's own stated requirement — recorded
+here and in `docs/limitations.md`, not fixed, since closing it requires a
+backend schema change (out of scope for a documentation task; see the
+Step 3 instructions' explicit prohibition on modifying backend schemas here).
+
+### D. Experiment metrics completeness
+
+**Draft**: Section 30 describes an experiment record's `metrics.json` as
+"evaluation metrics summary," without specifying exactly which metrics.
+
+**As-built**: `ml.stentguard_ml.experiment_record.py`'s own module docstring
+states that a "Phase 8 Step 2" change persists feature-importance and
+calibration data into `metrics.json`. The **currently committed**
+`experiments/exp_0.1.0_random_forest_v1/metrics.json` does not contain those
+fields — only `selection_metric`, `tie_break_metric`, `selected_candidate`,
+`candidates_val_metrics`, `final_test_metrics`, `split_counts`. The
+underlying SVG plots (`plots/feature_importance.svg`, `plots/calibration.svg`)
+*are* committed and were generated from the same underlying analysis
+functions, so the capability is real and tested — but the canonical JSON
+record and the code's own documentation of itself are currently inconsistent.
+This document reports the discrepancy; it does not regenerate the frozen
+artifact to resolve it (see `docs/ml_methodology.md` §7,
+`docs/limitations.md`).
+
+### E. Minor: package boundary not in the original table
+
+**Draft**: Section 31's directory-ownership table does not list a top-level
+`datasets/` package (dataset artifacts were expected under `data/` only).
+
+**As-built**: `datasets/stentguard_datasets/` is a real, separate top-level
+Python package holding dataset *code* (schema, windowing, splitting,
+validation) — `data/` holds only generated *artifacts*. This is a reasonable
+extension consistent with the draft's own "no domain logic in the wrong
+layer" principle, not a violation of it, but it is additive relative to
+Section 31 and worth naming explicitly.
+
+## 17. Related documents
+
+- [`docs/api.md`](api.md) — full REST + WebSocket contract reference.
+- [`docs/ml_methodology.md`](ml_methodology.md) — dataset, features,
+  training/selection methodology, and actual results.
+- [`docs/simulation_methodology.md`](simulation_methodology.md) — session
+  lifecycle, streaming, and the link into ML inference.
+- [`docs/mathematical_model.md`](mathematical_model.md) — the physics
+  equations and parameter provenance.
+- [`docs/limitations.md`](limitations.md) — the complete, evidence-based
+  catalog of what this system does and does not establish.
+- [`docs/STENTGUARD_ARCHITECTURE_DRAFT.md`](STENTGUARD_ARCHITECTURE_DRAFT.md) —
+  the original design-time proposal; authoritative for design rationale, not
+  for current behavior where §16 above notes a difference.
