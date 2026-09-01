@@ -10,7 +10,19 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { MLPredictionFrame } from "../api/types";
 import { MLPredictionPanel } from "./MLPredictionPanel";
 
-const PREDICTION: MLPredictionFrame = { flow_state: "moderate", confidence: 0.82 };
+// Phase 10 Step 2: mirrors the real backend's
+// `backend.app.schemas.inference.NON_CLINICAL_DISCLAIMER`.
+const TEST_DISCLAIMER =
+  "Not a medical device. This is a synthetic, physics-simulator-trained " +
+  "classification signal, never a diagnosis. Confidence is a model " +
+  "confidence signal, never a diagnostic probability or a claim of " +
+  "medical certainty.";
+
+const PREDICTION: MLPredictionFrame = {
+  flow_state: "moderate",
+  confidence: 0.82,
+  disclaimer: TEST_DISCLAIMER,
+};
 
 describe("MLPredictionPanel", () => {
   beforeEach(() => {

@@ -54,7 +54,7 @@ design-rationale context.
 
 ## Current capabilities
 
-Every item below is exercised by an automated test (`tests/`, 1223 passing
+Every item below is exercised by an automated test (`tests/`, 1229 passing
 as of this writing — see [Testing](#testing)):
 
 - **Scenario registry** — five preset scenarios (`healthy`, `mild`,
@@ -76,11 +76,14 @@ as of this writing — see [Testing](#testing)):
 - **Experiment records** — committed, SHA-256-pinned reproducibility
   manifests for both the dataset-generation run and the model-training run.
 - **Feature importance & calibration** — native + permutation feature
-  importance and one-vs-rest calibration curves for the frozen model,
-  rendered as SVG plots (see `docs/ml_methodology.md` §7 for a caveat on
-  what is and isn't in the committed JSON record).
-- **Non-clinical disclaimer in the UI** — a dedicated, always-rendered
-  `DisclaimerBanner` component, independent of simulation/prediction state.
+  importance and one-vs-rest calibration curves for the frozen model, both
+  persisted in the committed experiment record's `metrics.json` and
+  rendered as SVG plots.
+- **Non-clinical disclaimer, in the UI and in the API** — a dedicated,
+  always-rendered `DisclaimerBanner` component in the frontend, plus an
+  explicit `disclaimer` field on every prediction-carrying response
+  (`POST /ml/predict` and the WebSocket's `ml_prediction`), sourced from one
+  canonical backend constant so the two can never drift.
 
 ## Repository layout
 
@@ -153,7 +156,7 @@ npm run typecheck # tsc -b
 npm run build     # tsc -b && vite build
 ```
 
-As of this writing, `pytest` reports **1223 passed, 1 skipped** — a snapshot
+As of this writing, `pytest` reports **1229 passed, 1 skipped** — a snapshot
 at the time this document was written, not a guaranteed count going forward.
 
 ## ML / evaluation artifacts
@@ -165,9 +168,8 @@ at the time this document was written, not a guaranteed count going forward.
 | Dataset-generation experiment record | `experiments/exp_0.1.0_medium_seed20260823/` | Committed |
 | Model-training experiment record | `experiments/exp_0.1.0_random_forest_v1/` (incl. `plots/`) | Committed |
 
-Full detail, including the actual selection/test metrics and a documented
-gap in what the training experiment record currently persists:
-`docs/ml_methodology.md`.
+Full detail, including the actual selection/test metrics and the full
+feature-importance/calibration report: `docs/ml_methodology.md`.
 
 ## Documentation
 

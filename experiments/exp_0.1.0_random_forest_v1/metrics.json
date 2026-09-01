@@ -65,5 +65,216 @@
     "n_train": 1938,
     "n_val": 433,
     "n_test": 387
+  },
+  "feature_importance": {
+    "feature_names": [
+      "flow_mean",
+      "flow_std",
+      "flow_pulsatility_index",
+      "pressure_mean",
+      "pressure_std",
+      "pressure_pulsatility_index",
+      "pressure_drop_total_mean",
+      "pressure_drop_total_std",
+      "pressure_drop_total_max",
+      "velocity_baseline_mean",
+      "velocity_stenosis_mean",
+      "velocity_stenosis_max",
+      "velocity_stenosis_std",
+      "heart_rate_bpm",
+      "baseline_radius_mm",
+      "mean_flow_ml_s",
+      "waveform_amplitude"
+    ],
+    "features": [
+      {
+        "feature_name": "flow_mean",
+        "native_importance": 0.019276718259178347,
+        "native_rank": 11,
+        "permutation_importance_mean": 0.0,
+        "permutation_importance_std": 0.0
+      },
+      {
+        "feature_name": "flow_std",
+        "native_importance": 0.017549441546094013,
+        "native_rank": 13,
+        "permutation_importance_mean": 0.0,
+        "permutation_importance_std": 0.0
+      },
+      {
+        "feature_name": "flow_pulsatility_index",
+        "native_importance": 0.012758830346633894,
+        "native_rank": 14,
+        "permutation_importance_mean": 0.0,
+        "permutation_importance_std": 0.0
+      },
+      {
+        "feature_name": "pressure_mean",
+        "native_importance": 0.11668511363586818,
+        "native_rank": 4,
+        "permutation_importance_mean": 0.0,
+        "permutation_importance_std": 0.0
+      },
+      {
+        "feature_name": "pressure_std",
+        "native_importance": 0.04467353929001107,
+        "native_rank": 9,
+        "permutation_importance_mean": 0.0,
+        "permutation_importance_std": 0.0
+      },
+      {
+        "feature_name": "pressure_pulsatility_index",
+        "native_importance": 0.04795868511339199,
+        "native_rank": 8,
+        "permutation_importance_mean": 0.0,
+        "permutation_importance_std": 0.0
+      },
+      {
+        "feature_name": "pressure_drop_total_mean",
+        "native_importance": 0.12112302054023895,
+        "native_rank": 3,
+        "permutation_importance_mean": 0.0,
+        "permutation_importance_std": 0.0
+      },
+      {
+        "feature_name": "pressure_drop_total_std",
+        "native_importance": 0.05920951724275412,
+        "native_rank": 7,
+        "permutation_importance_mean": 0.0,
+        "permutation_importance_std": 0.0
+      },
+      {
+        "feature_name": "pressure_drop_total_max",
+        "native_importance": 0.0858544062283834,
+        "native_rank": 5,
+        "permutation_importance_mean": 0.0,
+        "permutation_importance_std": 0.0
+      },
+      {
+        "feature_name": "velocity_baseline_mean",
+        "native_importance": 0.024400707647596883,
+        "native_rank": 10,
+        "permutation_importance_mean": 0.0,
+        "permutation_importance_std": 0.0
+      },
+      {
+        "feature_name": "velocity_stenosis_mean",
+        "native_importance": 0.17559350427003337,
+        "native_rank": 1,
+        "permutation_importance_mean": 0.09774823208260539,
+        "permutation_importance_std": 0.006332458913946147
+      },
+      {
+        "feature_name": "velocity_stenosis_max",
+        "native_importance": 0.14385956417153303,
+        "native_rank": 2,
+        "permutation_importance_mean": 0.15086516831051094,
+        "permutation_importance_std": 0.006338760314840518
+      },
+      {
+        "feature_name": "velocity_stenosis_std",
+        "native_importance": 0.08284281629923823,
+        "native_rank": 6,
+        "permutation_importance_mean": 0.0,
+        "permutation_importance_std": 0.0
+      },
+      {
+        "feature_name": "heart_rate_bpm",
+        "native_importance": 0.006881685141021292,
+        "native_rank": 17,
+        "permutation_importance_mean": 0.0,
+        "permutation_importance_std": 0.0
+      },
+      {
+        "feature_name": "baseline_radius_mm",
+        "native_importance": 0.012280369714471986,
+        "native_rank": 15,
+        "permutation_importance_mean": 0.0,
+        "permutation_importance_std": 0.0
+      },
+      {
+        "feature_name": "mean_flow_ml_s",
+        "native_importance": 0.018089986124459573,
+        "native_rank": 12,
+        "permutation_importance_mean": 0.0,
+        "permutation_importance_std": 0.0
+      },
+      {
+        "feature_name": "waveform_amplitude",
+        "native_importance": 0.010962094429091608,
+        "native_rank": 16,
+        "permutation_importance_mean": 0.0,
+        "permutation_importance_std": 0.0
+      }
+    ]
+  },
+  "calibration": {
+    "class_labels": [
+      "healthy",
+      "mild",
+      "moderate",
+      "severe"
+    ],
+    "per_class": [
+      {
+        "label": "healthy",
+        "prob_true": [
+          0.0,
+          1.0
+        ],
+        "prob_pred": [
+          0.0,
+          1.0
+        ],
+        "n_bins_populated": 2,
+        "brier_score": 0.0,
+        "support": 117
+      },
+      {
+        "label": "mild",
+        "prob_true": [
+          0.0,
+          1.0
+        ],
+        "prob_pred": [
+          0.0,
+          1.0
+        ],
+        "n_bins_populated": 2,
+        "brier_score": 0.0,
+        "support": 109
+      },
+      {
+        "label": "moderate",
+        "prob_true": [
+          0.0,
+          1.0
+        ],
+        "prob_pred": [
+          1.9960079840319362e-05,
+          1.0
+        ],
+        "n_bins_populated": 2,
+        "brier_score": 5.1321529381575055e-08,
+        "support": 99
+      },
+      {
+        "label": "severe",
+        "prob_true": [
+          0.0,
+          1.0
+        ],
+        "prob_pred": [
+          0.0,
+          0.9999382716049383
+        ],
+        "n_bins_populated": 2,
+        "brier_score": 5.1321529381574526e-08,
+        "support": 108
+      }
+    ],
+    "mean_brier_score": 2.5660764690787395e-08,
+    "n_bins": 10,
+    "strategy": "uniform"
   }
 }

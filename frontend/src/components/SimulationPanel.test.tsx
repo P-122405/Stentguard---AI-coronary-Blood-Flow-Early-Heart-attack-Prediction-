@@ -45,6 +45,16 @@ function jsonResponse(body: unknown, status = 200): Response {
   return new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
 }
 
+// Phase 10 Step 2: mirrors the real backend's
+// `backend.app.schemas.inference.NON_CLINICAL_DISCLAIMER` -- every
+// `ml_prediction` fixture below must include it now that the field is
+// required, non-optional, on `MLPredictionFrame`.
+const TEST_DISCLAIMER =
+  "Not a medical device. This is a synthetic, physics-simulator-trained " +
+  "classification signal, never a diagnosis. Confidence is a model " +
+  "confidence signal, never a diagnostic probability or a claim of " +
+  "medical certainty.";
+
 describe("SimulationPanel", () => {
   beforeEach(() => {
     MockWebSocket.reset();
@@ -182,7 +192,7 @@ describe("SimulationPanel", () => {
         pressure: { proximal: 118.2, distal: 96.4 },
         flow: { proximal: 4.1, distal: 4.1 },
         geometry: { baseline_radius_mm: 1.5, effective_radius_mm: 0.9, vessel_length_mm: 40, stenosis_length_mm: 8 },
-        ml_prediction: { flow_state: "moderate", confidence: 0.82 },
+        ml_prediction: { flow_state: "moderate", confidence: 0.82, disclaimer: TEST_DISCLAIMER },
       });
     });
 
@@ -493,7 +503,7 @@ describe("SimulationPanel", () => {
         pressure: { proximal: 118.2, distal: 96.4 },
         flow: { proximal: 4.1, distal: 4.1 },
         geometry: { baseline_radius_mm: 2.0, effective_radius_mm: 0.9, vessel_length_mm: 40, stenosis_length_mm: 6 },
-        ml_prediction: { flow_state: "moderate", confidence: 0.82 },
+        ml_prediction: { flow_state: "moderate", confidence: 0.82, disclaimer: TEST_DISCLAIMER },
       });
     });
 
@@ -511,7 +521,7 @@ describe("SimulationPanel", () => {
         pressure: { proximal: 118.2, distal: 96.4 },
         flow: { proximal: 4.1, distal: 4.1 },
         geometry: { baseline_radius_mm: 2.0, effective_radius_mm: 0.9, vessel_length_mm: 40, stenosis_length_mm: 6 },
-        ml_prediction: { flow_state: "severe", confidence: 0.91 },
+        ml_prediction: { flow_state: "severe", confidence: 0.91, disclaimer: TEST_DISCLAIMER },
       });
     });
     await waitFor(() => expect(screen.getByTestId("ml-flow-state").textContent).toBe("severe"));

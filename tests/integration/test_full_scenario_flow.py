@@ -163,6 +163,11 @@ def test_full_scenario_flow_start_stream_metrics_stop(client, fast_scenario):
     assert observed_ml_prediction is not None, "ml_prediction never appeared during the real stream"
     assert observed_ml_prediction["flow_state"] in {"healthy", "mild", "moderate", "severe"}
     assert 0.0 <= observed_ml_prediction["confidence"] <= 1.0
+    # Phase 10 Step 2 (Section 6/38): the non-clinical disclaimer must
+    # reach a real, non-mocked WS client as part of this same journey --
+    # exact-wording/cross-surface equality is already covered by
+    # tests/backend/test_simulation_stream.py's own dedicated tests.
+    assert observed_ml_prediction["disclaimer"]
 
     models = client.get("/ml/models").json()["models"]
     assert len(models) == 1

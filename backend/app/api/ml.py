@@ -37,7 +37,11 @@ from typing import Any
 from fastapi import APIRouter, Depends
 from pydantic import BaseModel, Field
 
-from backend.app.schemas.inference import MODEL_FEATURE_COLUMNS, validate_inference_request
+from backend.app.schemas.inference import (
+    MODEL_FEATURE_COLUMNS,
+    NON_CLINICAL_DISCLAIMER,
+    validate_inference_request,
+)
 from backend.app.schemas.model import ModelInfo, ModelsResponse
 from backend.app.services.inference import InferenceService, get_inference_service
 
@@ -89,6 +93,17 @@ class MLPredictResponse(BaseModel):
         ...,
         description="The persisted model version that produced this prediction.",
         examples=["random_forest_v1"],
+    )
+    disclaimer: str = Field(
+        default=NON_CLINICAL_DISCLAIMER,
+        description=(
+            "Structural non-clinical disclaimer (Section 6/38), identical to the "
+            "one carried by the WebSocket stream's own `ml_prediction.disclaimer` "
+            "field -- both import the same "
+            "`backend.app.schemas.inference.NON_CLINICAL_DISCLAIMER` constant, so "
+            "the two surfaces cannot independently drift."
+        ),
+        examples=[NON_CLINICAL_DISCLAIMER],
     )
 
 

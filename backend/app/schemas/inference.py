@@ -48,6 +48,29 @@ from simulation.stentguard_sim.scenarios import SEVERITY_CLASSES
 # ml.stentguard_ml.evaluation.metrics/calibration already do.
 CANONICAL_CLASS_LABELS: tuple[str, ...] = tuple(SEVERITY_CLASSES)
 
+# Phase 10 Step 2 (Section 6/38's own requirement -- "must appear in ...
+# API responses that carry a prediction", previously unmet: see
+# docs/limitations.md's now-resolved "prediction-carrying API responses
+# do not carry an explicit disclaimer field" entry). Single canonical
+# source of truth for every prediction-bearing response field, adapted
+# (not newly invented) from this project's own already-approved
+# wording: `backend.app.main`'s FastAPI app `description` ("ML
+# predictions are a synthetic, physics-simulator-trained classification
+# signal -- never a diagnosis. Confidence values are a model confidence
+# signal, never a diagnostic probability") and `MLPredictResponse
+# .confidence`'s own Field description ("never a diagnostic
+# probability, a claim of medical certainty, or a medical diagnosis").
+# Both `backend.app.api.ml.MLPredictResponse` and
+# `backend.app.schemas.simulation.MLPredictionFrame` import this same
+# constant as their `disclaimer` field's default -- neither module may
+# hard-code its own copy of this string.
+NON_CLINICAL_DISCLAIMER: str = (
+    "Not a medical device. This is a synthetic, physics-simulator-trained "
+    "classification signal, never a diagnosis. Confidence is a model "
+    "confidence signal, never a diagnostic probability or a claim of "
+    "medical certainty."
+)
+
 
 class InferenceRequestError(ValueError):
     """Raised when an inference request payload fails validation.

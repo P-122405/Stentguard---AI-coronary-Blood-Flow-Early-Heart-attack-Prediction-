@@ -33,6 +33,8 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from backend.app.schemas.inference import NON_CLINICAL_DISCLAIMER
+
 
 class SessionStatus(str, Enum):
     """Deliberately just these two values -- the REST-visible session
@@ -126,10 +128,17 @@ class MLPredictionFrame(BaseModel):
     """Section 24's own ``ml_prediction`` shape, unchanged from
     ``backend.app.api.ml``'s ``MLPredictResponse`` semantics --
     `confidence` is a model confidence signal, never a diagnostic
-    probability (Section 21/44)."""
+    probability (Section 21/44).
+
+    Phase 10 Step 2: ``disclaimer`` closes the Section 6/38 gap
+    ("must appear in ... API responses that carry a prediction") --
+    imports the exact same ``NON_CLINICAL_DISCLAIMER`` constant
+    ``backend.app.api.ml.MLPredictResponse`` uses, so the WebSocket and
+    REST prediction surfaces cannot independently drift."""
 
     flow_state: str
     confidence: float = Field(..., ge=0.0, le=1.0)
+    disclaimer: str = Field(default=NON_CLINICAL_DISCLAIMER)
 
 
 class StreamFrame(BaseModel):

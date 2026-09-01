@@ -219,7 +219,7 @@ def test_ml_predict_endpoint_reachable_through_the_full_api_and_matches_ml_model
     predict_response = client.post("/ml/predict", json=payload)
     assert predict_response.status_code == 200
     predict_body = predict_response.json()
-    assert set(predict_body.keys()) == {"flow_state", "confidence", "model_version"}
+    assert set(predict_body.keys()) == {"flow_state", "confidence", "model_version", "disclaimer"}
     assert predict_body["flow_state"] in {"healthy", "mild", "moderate", "severe"}
     assert 0.0 <= predict_body["confidence"] <= 1.0
 

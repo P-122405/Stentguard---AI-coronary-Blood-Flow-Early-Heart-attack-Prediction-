@@ -4,11 +4,11 @@
 > below (`POST /ml/predict`, `ml_prediction` in the WebSocket stream) is a
 > synthetic classification signal from a model trained only on simulated
 > data — never a diagnosis. `confidence` is the model's own `predict_proba`
-> value, never a diagnostic probability. See `docs/limitations.md` for a
-> known gap: neither of these response bodies currently carries this
-> disclaimer as a literal field (Section 6/38 call for one) — the backend
-> disclaimer text lives only in the FastAPI app description shown at
-> `GET /openapi.json`/Swagger UI, and in the frontend's `DisclaimerBanner`.
+> value, never a diagnostic probability. Both response bodies also carry an
+> explicit `disclaimer` field (Section 6/38, closed in Phase 10 Step 2) with
+> this same non-clinical framing, in addition to it appearing in the FastAPI
+> app description (`GET /openapi.json`/Swagger UI) and the frontend's
+> `DisclaimerBanner`.
 
 This reference describes the implemented FastAPI backend
 (`backend/app/`), verified against its Pydantic schemas, the routers that
@@ -131,7 +131,11 @@ full pacing/backpressure design).
     "vessel_length_mm": 40.0,
     "stenosis_length_mm": 6.0
   },
-  "ml_prediction": { "flow_state": "severe", "confidence": 0.91 }
+  "ml_prediction": {
+    "flow_state": "severe",
+    "confidence": 0.91,
+    "disclaimer": "Not a medical device. This is a synthetic, physics-simulator-trained classification signal, never a diagnosis. Confidence is a model confidence signal, never a diagnostic probability or a claim of medical certainty."
+  }
 }
 ```
 
@@ -147,7 +151,10 @@ example (documented as adaptations, not accidental drift — see
 - `geometry` is lumped scalars, never a spatial node array — the model has no
   spatial mesh.
 - `ml_prediction` is `null` until the first complete post-warmup feature
-  window exists for this session (see `docs/ml_methodology.md` §2).
+  window exists for this session (see `docs/ml_methodology.md` §2). Once
+  present, its `disclaimer` field is always populated — the exact same
+  `backend.app.schemas.inference.NON_CLINICAL_DISCLAIMER` constant
+  `POST /ml/predict`'s own `disclaimer` field uses (Phase 10 Step 2).
 
 **Client → server**, optional control messages (`extra="forbid"` — nothing
 else is accepted):
@@ -209,6 +216,7 @@ rejected.
 | `flow_state` | string | One of `healthy`/`mild`/`moderate`/`severe` |
 | `confidence` | float `[0,1]` | The model's own `predict_proba` value for the predicted class — a model-confidence signal, never a diagnostic probability |
 | `model_version` | string | e.g. `"random_forest_v1"` |
+| `disclaimer` | string | Always populated. The canonical non-clinical disclaimer (Section 6/38, Phase 10 Step 2) — byte-identical to the WebSocket stream's own `ml_prediction.disclaimer`; both import the same `backend.app.schemas.inference.NON_CLINICAL_DISCLAIMER` constant |
 
 **Errors** (`422`, body shape `{"error": {"code", "message"}}`):
 

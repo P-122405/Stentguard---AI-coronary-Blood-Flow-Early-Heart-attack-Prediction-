@@ -21,6 +21,7 @@ from starlette.websockets import WebSocketDisconnect
 
 import backend.app.services.simulation_stream as stream_module
 from backend.app.main import app
+from backend.app.schemas.inference import NON_CLINICAL_DISCLAIMER
 from backend.app.schemas.scenario import ScenarioConfig, StenosisConfig, StentConfig, VesselConfig
 from backend.app.services.inference import is_inference_service_loaded, reset_inference_service_cache
 from backend.app.services.scenario_registry import (
@@ -226,9 +227,58 @@ def test_ml_prediction_eventually_appears_and_is_well_formed(client, fast_scenar
                 break
         ws.send_json({"action": "stop"})
     assert found is not None, "ml_prediction never appeared within 40 frames"
-    assert set(found.keys()) == {"flow_state", "confidence"}
+    assert set(found.keys()) == {"flow_state", "confidence", "disclaimer"}
     assert found["flow_state"] in {"healthy", "mild", "moderate", "severe"}
     assert 0.0 <= found["confidence"] <= 1.0
+
+
+# --------------------------------------------------------------------------
+# Phase 10 Step 2: the non-clinical disclaimer inside every emitted
+# `ml_prediction` frame (Section 6/38's own requirement -- "must appear
+# in ... API responses that carry a prediction").
+# --------------------------------------------------------------------------
+
+
+def test_ml_prediction_disclaimer_is_present_and_well_formed(client, fast_scenario):
+    session_id = _start(client)
+    with client.websocket_connect(f"/simulation/{session_id}/stream") as ws:
+        found = None
+        for _ in range(40):
+            frame = ws.receive_json()
+            if frame["ml_prediction"] is not None:
+                found = frame["ml_prediction"]
+                break
+        ws.send_json({"action": "stop"})
+    assert found is not None, "ml_prediction never appeared within 40 frames"
+    assert isinstance(found["disclaimer"], str)
+    assert found["disclaimer"] != ""
+    assert found["disclaimer"] == NON_CLINICAL_DISCLAIMER
+
+
+def test_ml_prediction_disclaimer_matches_the_canonical_rest_disclaimer(client, fast_scenario):
+    """Cross-surface guarantee: the WebSocket's `ml_prediction.disclaimer`
+    and `POST /ml/predict`'s own `disclaimer` field must be byte-identical
+    -- both import the exact same
+    `backend.app.schemas.inference.NON_CLINICAL_DISCLAIMER` constant, so
+    this can never silently drift between the two prediction surfaces."""
+    from ml.stentguard_ml.features.loader import MODEL_FEATURE_COLUMNS
+
+    rest_body = client.post(
+        "/ml/predict", json={name: 1.0 for name in MODEL_FEATURE_COLUMNS}
+    ).json()
+
+    session_id = _start(client)
+    with client.websocket_connect(f"/simulation/{session_id}/stream") as ws:
+        found = None
+        for _ in range(40):
+            frame = ws.receive_json()
+            if frame["ml_prediction"] is not None:
+                found = frame["ml_prediction"]
+                break
+        ws.send_json({"action": "stop"})
+
+    assert found is not None, "ml_prediction never appeared within 40 frames"
+    assert found["disclaimer"] == rest_body["disclaimer"]
 
 
 def test_ml_prediction_uses_the_frozen_production_model(client, fast_scenario, monkeypatch):

@@ -93,19 +93,22 @@ Each item is tagged with its status:
   see `docs/ml_methodology.md` §6. This prevents test-set leakage into model
   selection, but also means there is only one test-set number, not a
   distribution.
-- **Feature-importance/calibration analysis exists as code but is not fully
-  persisted in the committed experiment record** (implemented but not fully
-  persisted). `ml.stentguard_ml.evaluation.importance`/`calibration` are
-  implemented, unit-tested, and their SVG renderings are committed
+- **Feature-importance/calibration analysis is now fully persisted in the
+  committed experiment record (RESOLVED, Phase 10 Step 3)** (implemented).
+  `ml.stentguard_ml.evaluation.importance`/`calibration` are implemented and
+  unit-tested; their SVG renderings are committed
   (`experiments/exp_0.1.0_random_forest_v1/plots/{feature_importance,calibration}.svg`).
-  However, the committed `experiments/exp_0.1.0_random_forest_v1/metrics.json`
-  does **not** contain the underlying numeric importance/calibration values
-  (only `selection_metric`, `tie_break_metric`, `selected_candidate`,
-  `candidates_val_metrics`, `final_test_metrics`, `split_counts`) — the
-  numbers behind the two SVG plots are reproducible from code
-  (`ml.stentguard_ml.experiment_record._compute_importance_and_calibration`)
-  but are not currently readable from the committed JSON record itself. This
-  is flagged here rather than assumed fixed by the presence of the plots.
+  Through Phase 9, the committed `metrics.json` predated the capability that
+  persists these two sections and contained only `selection_metric`,
+  `tie_break_metric`, `selected_candidate`, `candidates_val_metrics`,
+  `final_test_metrics`, `split_counts`. Phase 10 Step 3 regenerated the
+  canonical `metrics.json` via the existing, unmodified
+  `ml.stentguard_ml.experiment_record.write_experiment_record` function
+  against the frozen model and validation split — it now also contains
+  `feature_importance` and `calibration`, verified byte-for-value identical
+  to an independent recomputation and to the values behind the already-committed
+  plots. All six pre-existing fields were preserved exactly; nothing was
+  retrained, and no other frozen artifact changed.
 - **No held-out physiological ground truth** (explicitly out of scope). All
   metrics measure agreement with the simulator's own synthetic labels, never
   against a real diagnostic outcome.
@@ -127,18 +130,16 @@ Each item is tagged with its status:
   session store relies on Python's GIL for dict-operation safety, not
   explicit locking — accepted for a single-process MVP, not a
   production-concurrency guarantee (`docs/simulation_methodology.md` §7).
-- **Prediction-carrying API responses do not carry an explicit disclaimer
-  field** (a real, currently-open gap — implemented but not fully compliant
-  with the architecture's own stated requirement). Section 6/38 state the
-  non-clinical disclaimer "must appear in ... API responses that carry a
-  prediction." Neither `MLPredictResponse` (`POST /ml/predict`) nor
-  `MLPredictionFrame` (the WebSocket stream's `ml_prediction`) carries a
-  disclaimer string or field today — the disclaimer text exists only in the
-  FastAPI app's OpenAPI `description` (visible at `/docs`/`/openapi.json`)
-  and in the frontend's dedicated `DisclaimerBanner` component. This is
-  documented here as a known compliance gap against the architecture's own
-  requirement, not silently treated as satisfied. Closing it is a backend
-  schema change and is out of scope for a documentation-only pass.
+- **Prediction-carrying API responses now carry an explicit disclaimer field
+  (RESOLVED, Phase 10 Step 2)** (implemented). Section 6/38 require the
+  non-clinical disclaimer to "appear in ... API responses that carry a
+  prediction" — previously unmet, tracked here as an open gap through Phase
+  9. Both `MLPredictResponse` (`POST /ml/predict`) and `MLPredictionFrame`
+  (the WebSocket stream's `ml_prediction`) now carry a `disclaimer` field,
+  always populated from the single canonical
+  `backend.app.schemas.inference.NON_CLINICAL_DISCLAIMER` constant both
+  import — see `docs/api.md` and `docs/architecture.md` §16.C for the full
+  contract and test coverage.
 
 ## Frontend limitations
 

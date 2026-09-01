@@ -12,6 +12,14 @@ import type { StreamFrame } from "../api/types";
 import { MockWebSocket } from "../testUtils/mockWebSocket";
 import { useSimulationStream } from "./useSimulationStream";
 
+// Phase 10 Step 2: mirrors the real backend's
+// `backend.app.schemas.inference.NON_CLINICAL_DISCLAIMER`.
+const TEST_DISCLAIMER =
+  "Not a medical device. This is a synthetic, physics-simulator-trained " +
+  "classification signal, never a diagnosis. Confidence is a model " +
+  "confidence signal, never a diagnostic probability or a claim of " +
+  "medical certainty.";
+
 const VALID_FRAME: StreamFrame = {
   t: 3.482,
   pressure: { proximal: 118.2, distal: 96.4 },
@@ -22,7 +30,7 @@ const VALID_FRAME: StreamFrame = {
     vessel_length_mm: 40,
     stenosis_length_mm: 8,
   },
-  ml_prediction: { flow_state: "moderate", confidence: 0.82 },
+  ml_prediction: { flow_state: "moderate", confidence: 0.82, disclaimer: TEST_DISCLAIMER },
 };
 
 describe("useSimulationStream", () => {

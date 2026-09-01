@@ -211,10 +211,14 @@ export interface GeometrySummary {
 /** `confidence` is a model confidence signal, never a diagnostic
  * probability (Section 21/44). `flow_state` is a plain string on the
  * backend (validated against the model's own class labels at
- * inference time, not a fixed literal union in the schema itself). */
+ * inference time, not a fixed literal union in the schema itself).
+ * `disclaimer` (Phase 10 Step 2, Section 6/38) is the backend's
+ * `NON_CLINICAL_DISCLAIMER` constant -- always populated, identical to
+ * `POST /ml/predict`'s own `MLPredictResponse.disclaimer`. */
 export interface MLPredictionFrame {
   flow_state: string;
   confidence: number;
+  disclaimer: string;
 }
 
 /** One server->client WebSocket push (Section 24). `ml_prediction` is

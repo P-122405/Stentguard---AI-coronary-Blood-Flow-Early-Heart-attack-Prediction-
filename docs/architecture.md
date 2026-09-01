@@ -308,20 +308,21 @@ their SHA-256 hashes):
 | `exp_0.1.0_medium_seed20260823/` | Dataset generation | Run counts, severity distribution, split case counts, artifact paths |
 | `exp_0.1.0_random_forest_v1/` | Model training | Selection/refit/test metrics, `dataset_experiment_ref` (path + hash to the record above), `model_artifact_ref` (path + hash to the model binary + its manifest), software versions, `plots/` |
 
-**Implementation capability vs. canonical artifact contents — do not
-conflate the two.** `ml.stentguard_ml.evaluation.importance`/`calibration`
-are fully implemented and unit-tested, and `write_experiment_plots` has
-rendered their output as SVG (`plots/feature_importance.svg`,
-`plots/calibration.svg`, both committed). However, the committed
+**Implementation capability and canonical artifact contents now agree
+(RESOLVED, Phase 10 Step 3).** `ml.stentguard_ml.evaluation.importance`/
+`calibration` are fully implemented and unit-tested; `write_experiment_plots`
+has rendered their output as SVG (`plots/feature_importance.svg`,
+`plots/calibration.svg`, both committed). Through Phase 9, the committed
 `exp_0.1.0_random_forest_v1/metrics.json` — the canonical frozen record —
-contains only `selection_metric`, `tie_break_metric`, `selected_candidate`,
-`candidates_val_metrics`, `final_test_metrics`, and `split_counts`. The
-numeric feature-importance and calibration values behind the two SVGs are
-**not** present in that JSON file today, even though
-`experiment_record.py`'s own module docstring describes a "Phase 8 Step 2"
-addition that persists them there. This document does not regenerate the
-artifact to close that gap (that would mutate a frozen artifact, out of
-scope for documentation work) — see §16.D and `docs/limitations.md`.
+contained only `selection_metric`, `tie_break_metric`, `selected_candidate`,
+`candidates_val_metrics`, `final_test_metrics`, and `split_counts`, predating
+the `experiment_record.py` capability that also persists
+`feature_importance`/`calibration` there. Phase 10 Step 3 closed this by
+calling the existing, unmodified `write_experiment_record` against the
+frozen model and validation split — `metrics.json` now contains both
+sections, verified byte-for-value identical to an independent
+recomputation and to the values already rendered in the two committed SVGs.
+The six pre-existing fields are byte-for-value unchanged. See §16.D.
 
 ## 11. Data-flow narrative
 
@@ -414,10 +415,11 @@ Verified mechanisms only:
   `.env.example` documents only non-secret configuration.
 - **Not implemented** (by explicit architectural non-goal, not oversight):
   authentication, authorization, and rate limiting. Every endpoint is open.
-- **Known compliance gap**: neither `POST /ml/predict`'s response nor the
-  WebSocket's `ml_prediction` field carries an explicit non-clinical
-  disclaimer, despite the architecture requiring one on any API response
-  that carries a prediction (§16.C).
+- **Prediction disclaimer (RESOLVED, Phase 10 Step 2)**: both
+  `POST /ml/predict`'s response and the WebSocket's `ml_prediction` field now
+  carry an explicit `disclaimer` string field, satisfying the architecture's
+  requirement that any API response carrying a prediction include the
+  non-clinical disclaimer. See §16.C.
 
 ## 14. Reproducibility model
 
@@ -502,7 +504,7 @@ stent effect is one scalar, `stent.effectiveness`
 directly to the stenosis percentage. This is an adaptation, documented in
 the schema's own module docstring — not silent drift.
 
-### C. Prediction disclaimer
+### C. Prediction disclaimer — RESOLVED (Phase 10 Step 2)
 
 **Draft**: Sections 6/38 require the non-clinical disclaimer to appear "in
 the UI, in API responses that carry a prediction, and in every methodology
@@ -511,34 +513,63 @@ document."
 **As-built**: implemented for the UI (`DisclaimerBanner`, always rendered)
 and for methodology documents (this document, plus `docs/mathematical_model.md`,
 `docs/ml_methodology.md`, `docs/limitations.md`, all carrying the disclaimer).
-**Not implemented** for API responses: neither `MLPredictResponse`
-(`POST /ml/predict`) nor `MLPredictionFrame` (the WS `ml_prediction` field)
-carries a disclaimer string or field. The disclaimer text exists only in the
-FastAPI app's OpenAPI `description` (visible at `/docs`/`/openapi.json`),
-which is not part of either response body. This is a genuine, open
-compliance gap against the architecture's own stated requirement — recorded
-here and in `docs/limitations.md`, not fixed, since closing it requires a
-backend schema change (out of scope for a documentation task; see the
-Step 3 instructions' explicit prohibition on modifying backend schemas here).
 
-### D. Experiment metrics completeness
+**History**: Phase 9's documentation audit found this genuinely unmet for
+API responses — neither `MLPredictResponse` (`POST /ml/predict`) nor
+`MLPredictionFrame` (the WS `ml_prediction` field) carried a disclaimer
+string or field; the text existed only in the FastAPI app's OpenAPI
+`description`, not in either response body. Phase 10 Step 1 identified this
+as the sole approved Step 2 target; Phase 10 Step 2 closed it.
+
+**Current state**: both `MLPredictResponse.disclaimer` and
+`MLPredictionFrame.disclaimer` are now real, always-populated string fields,
+sourced from a single canonical constant
+(`backend.app.schemas.inference.NON_CLINICAL_DISCLAIMER`) that both modules
+import — the two surfaces cannot independently drift. Verified by dedicated
+backend contract tests (`tests/backend/test_ml_predict.py`,
+`tests/backend/test_simulation_stream.py`, including a cross-surface
+byte-equality check) and exercised end-to-end by
+`tests/integration/test_full_scenario_flow.py`. See `docs/api.md` for the
+exact field contract.
+
+### D. Experiment metrics completeness — RESOLVED (Phase 10 Step 3)
 
 **Draft**: Section 30 describes an experiment record's `metrics.json` as
 "evaluation metrics summary," without specifying exactly which metrics.
 
 **As-built**: `ml.stentguard_ml.experiment_record.py`'s own module docstring
 states that a "Phase 8 Step 2" change persists feature-importance and
-calibration data into `metrics.json`. The **currently committed**
-`experiments/exp_0.1.0_random_forest_v1/metrics.json` does not contain those
+calibration data into `metrics.json`.
+
+**History**: through Phase 9, the committed
+`experiments/exp_0.1.0_random_forest_v1/metrics.json` did not contain those
 fields — only `selection_metric`, `tie_break_metric`, `selected_candidate`,
-`candidates_val_metrics`, `final_test_metrics`, `split_counts`. The
-underlying SVG plots (`plots/feature_importance.svg`, `plots/calibration.svg`)
-*are* committed and were generated from the same underlying analysis
-functions, so the capability is real and tested — but the canonical JSON
-record and the code's own documentation of itself are currently inconsistent.
-This document reports the discrepancy; it does not regenerate the frozen
-artifact to resolve it (see `docs/ml_methodology.md` §7,
-`docs/limitations.md`).
+`candidates_val_metrics`, `final_test_metrics`, `split_counts` — even though
+the underlying SVG plots (`plots/feature_importance.svg`,
+`plots/calibration.svg`) were already committed and generated from the same
+analysis functions. Phase 9 documented this as a real inconsistency between
+the code's own self-description and the canonical frozen record. Phase 10
+Step 1 identified it as the second (frozen-artifact-constrained) candidate
+gap; Phase 10 Step 3 closed it.
+
+**Current state**: `metrics.json` was regenerated by calling the existing,
+unmodified `write_experiment_record(...)` against the unchanged frozen model
+(`models/random_forest_v1/model.joblib`) and the unchanged frozen validation
+split — no retraining, no dataset regeneration, no new evaluation algorithm.
+It now contains `feature_importance` and `calibration`, verified
+byte-for-value identical to an independent direct recomputation via
+`analyze_random_forest_importance`/`analyze_random_forest_calibration`, and
+identical to the reports the two already-committed SVGs were rendered from
+(confirmed by re-rendering both SVGs in memory and comparing byte-for-byte
+to the files on disk — unchanged, not regenerated). The six pre-existing
+fields are preserved exactly. One incidental side effect was found and
+corrected: `write_experiment_record` also rewrites
+`experiments/exp_0.1.0_random_forest_v1/manifest.json` with a fresh
+`created_at` timestamp on every call (all other fields deterministic); since
+only `metrics.json` was authorized to change, that file was restored to its
+exact original bytes after regeneration (verified by SHA-256 equality to the
+pre-change hash) — `experiment_record.py` itself was not modified. See
+`docs/ml_methodology.md` §7, `docs/limitations.md`.
 
 ### E. Minor: package boundary not in the original table
 

@@ -180,15 +180,18 @@ never test):
 
 Both analyses render to SVG (`ml.stentguard_ml.evaluation.plots`, standard
 library string formatting — no plotting dependency is installed) into an
-experiment record's `plots/` directory. **As currently committed**, the
-experiment record at `experiments/exp_0.1.0_random_forest_v1/` has these
-plots (`plots/feature_importance.svg`, `plots/calibration.svg`) but its
-`metrics.json` does **not** contain the underlying numeric importance/
-calibration data — only `selection_metric`, `tie_break_metric`,
+experiment record's `plots/` directory. **As of Phase 10 Step 3**, the
+committed experiment record at `experiments/exp_0.1.0_random_forest_v1/`
+persists both the numeric `feature_importance`/`calibration` reports in its
+`metrics.json` (alongside `selection_metric`, `tie_break_metric`,
 `selected_candidate`, `candidates_val_metrics`, `final_test_metrics`, and
-`split_counts`. See `docs/limitations.md` §"Validation/evaluation
-limitations" for why this is flagged rather than silently treated as
-populated.
+`split_counts`) and the matching SVG renderings of those exact same reports
+in `plots/feature_importance.svg`/`plots/calibration.svg` — regenerated via
+the existing `ml.stentguard_ml.experiment_record.write_experiment_record`
+function against the unmodified frozen model and validation split, and
+verified byte-for-value identical to an independent recomputation. Prior to
+this step, `metrics.json` predated the capability that persists these two
+sections; see `docs/limitations.md` for the historical note.
 
 ## 8. Experiment records (Section 30)
 

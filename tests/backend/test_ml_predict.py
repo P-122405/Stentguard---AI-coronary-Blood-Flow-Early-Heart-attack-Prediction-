@@ -21,7 +21,7 @@ from sklearn.ensemble import RandomForestClassifier
 import backend.app.api.ml as ml_router_module
 import backend.app.services.inference as service_module
 from backend.app.main import app
-from backend.app.schemas.inference import CANONICAL_CLASS_LABELS
+from backend.app.schemas.inference import CANONICAL_CLASS_LABELS, NON_CLINICAL_DISCLAIMER
 from backend.app.services.inference import (
     InferenceService,
     get_inference_service,
@@ -85,7 +85,7 @@ def test_valid_request_returns_200(client):
 def test_response_contains_exactly_the_expected_core_fields(client):
     response = client.post("/ml/predict", json=_valid_payload())
     body = response.json()
-    assert set(body.keys()) == {"flow_state", "confidence", "model_version"}
+    assert set(body.keys()) == {"flow_state", "confidence", "model_version", "disclaimer"}
 
 
 def test_flow_state_is_one_of_the_four_canonical_labels(client):
@@ -103,6 +103,31 @@ def test_confidence_is_finite_and_in_unit_interval(client):
 def test_model_version_is_the_canonical_production_version(client):
     body = client.post("/ml/predict", json=_valid_payload()).json()
     assert body["model_version"] == "random_forest_v1" == DEFAULT_MODEL_VERSION
+
+
+# --------------------------------------------------------------------------
+# Phase 10 Step 2: the non-clinical disclaimer (Section 6/38's own
+# requirement -- "must appear in ... API responses that carry a
+# prediction"). See tests/backend/test_simulation_stream.py's own
+# `test_ml_prediction_disclaimer_matches_the_canonical_rest_disclaimer`
+# for the cross-surface (WS-vs-REST) equality check.
+# --------------------------------------------------------------------------
+
+
+def test_disclaimer_field_is_present(client):
+    body = client.post("/ml/predict", json=_valid_payload()).json()
+    assert "disclaimer" in body
+
+
+def test_disclaimer_is_a_non_empty_string(client):
+    body = client.post("/ml/predict", json=_valid_payload()).json()
+    assert isinstance(body["disclaimer"], str)
+    assert body["disclaimer"] != ""
+
+
+def test_disclaimer_exactly_equals_the_canonical_constant(client):
+    body = client.post("/ml/predict", json=_valid_payload()).json()
+    assert body["disclaimer"] == NON_CLINICAL_DISCLAIMER
 
 
 # --------------------------------------------------------------------------
@@ -451,6 +476,13 @@ def test_openapi_description_mentions_confidence_is_not_diagnostic(client):
     openapi = client.get("/openapi.json").json()
     endpoint_description = openapi["paths"]["/ml/predict"]["post"]["description"].lower()
     assert "diagnostic probability" in endpoint_description
+
+
+def test_openapi_response_schema_documents_the_disclaimer_field(client):
+    openapi = client.get("/openapi.json").json()
+    response_schema = openapi["components"]["schemas"]["MLPredictResponse"]
+    assert "disclaimer" in response_schema["properties"]
+    assert response_schema["properties"]["disclaimer"]["type"] == "string"
 
 
 # --------------------------------------------------------------------------
