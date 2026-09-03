@@ -1,0 +1,245 @@
+"""Tests for the monitoring-session router (Core Phase 1): session
+create/retrieve/list/start/stop, plus the read-only measurement/
+prediction/event sub-resources.
+
+Measurements/predictions/events have no write endpoint in Phase 1 (see
+`backend.app.schemas.monitoring`'s module docstring), so these tests
+seed them directly through
+`backend.app.services.monitoring_repository.MonitoringRepository` --
+same sanctioned pattern `test_vessels_endpoint.py` uses for vessels.
+"""
+from __future__ import annotations
+
+from pathlib import Path
+
+import pytest
+from fastapi.testclient import TestClient
+
+import backend.app.core.db as db_module
+from backend.app.core.db import get_connection, reset_connection
+from backend.app.main import app
+from backend.app.services.monitoring_repository import MonitoringRepository, reset_monitoring_repository
+from backend.app.services.patient_repository import reset_patient_repository
+from backend.app.services.procedure_repository import reset_procedure_repository
+from backend.app.services.scenario_registry import reset_scenario_registry_cache
+
+
+@pytest.fixture(autouse=True)
+def _clear_caches(monkeypatch):
+    monkeypatch.setattr(db_module, "DB_PATH", Path(":memory:"))
+    reset_scenario_registry_cache()
+    reset_connection()
+    reset_patient_repository()
+    reset_procedure_repository()
+    reset_monitoring_repository()
+    yield
+    reset_scenario_registry_cache()
+    reset_connection()
+    reset_patient_repository()
+    reset_procedure_repository()
+    reset_monitoring_repository()
+
+
+@pytest.fixture()
+def client():
+    with TestClient(app) as c:
+        yield c
+
+
+@pytest.fixture()
+def patient_id(client) -> str:
+    return client.post("/patients", json={"label": "Demo"}).json()["patient_id"]
+
+
+@pytest.fixture()
+def procedure_id(client, patient_id) -> str:
+    body = {
+        "patient_id": patient_id,
+        "procedure_type": "diagnostic_angiography",
+        "performed_at": "2026-09-01T10:00:00Z",
+        "target_vessel": "LAD",
+    }
+    return client.post("/procedures", json=body).json()["procedure_id"]
+
+
+# --------------------------------------------------------------------------
+# create
+# --------------------------------------------------------------------------
+
+
+def test_create_returns_created_status(client, patient_id):
+    response = client.post("/monitoring/sessions", json={"patient_id": patient_id})
+    assert response.status_code == 200
+    body = response.json()
+    assert body["status"] == "created"
+    assert body["started_at"] is None
+    assert body["ended_at"] is None
+
+
+def test_create_with_valid_procedure_and_scenario(client, patient_id, procedure_id):
+    response = client.post(
+        "/monitoring/sessions",
+        json={"patient_id": patient_id, "procedure_id": procedure_id, "scenario_id": "severe"},
+    )
+    assert response.status_code == 200
+    body = response.json()
+    assert body["procedure_id"] == procedure_id
+    assert body["scenario_id"] == "severe"
+
+
+def test_create_rejects_unknown_patient(client):
+    response = client.post("/monitoring/sessions", json={"patient_id": "does-not-exist"})
+    assert response.status_code == 404
+
+
+def test_create_rejects_procedure_belonging_to_a_different_patient(client, patient_id, procedure_id):
+    other_patient_id = client.post("/patients", json={"label": "Other"}).json()["patient_id"]
+    response = client.post(
+        "/monitoring/sessions", json={"patient_id": other_patient_id, "procedure_id": procedure_id}
+    )
+    assert response.status_code == 404
+
+
+def test_create_rejects_unknown_scenario_id(client, patient_id):
+    response = client.post("/monitoring/sessions", json={"patient_id": patient_id, "scenario_id": "not-a-scenario"})
+    assert response.status_code == 404
+
+
+def test_create_rejects_unknown_fields(client, patient_id):
+    response = client.post("/monitoring/sessions", json={"patient_id": patient_id, "unexpected": 1})
+    assert response.status_code == 422
+
+
+# --------------------------------------------------------------------------
+# retrieve / list
+# --------------------------------------------------------------------------
+
+
+def test_get_returns_the_created_session(client, patient_id):
+    created = client.post("/monitoring/sessions", json={"patient_id": patient_id}).json()
+    response = client.get(f"/monitoring/sessions/{created['session_id']}")
+    assert response.status_code == 200
+    assert response.json() == created
+
+
+def test_get_unknown_id_returns_404(client):
+    assert client.get("/monitoring/sessions/does-not-exist").status_code == 404
+
+
+def test_list_for_patient_returns_only_that_patients_sessions(client, patient_id):
+    other_patient_id = client.post("/patients", json={"label": "Other"}).json()["patient_id"]
+    mine = client.post("/monitoring/sessions", json={"patient_id": patient_id}).json()
+    client.post("/monitoring/sessions", json={"patient_id": other_patient_id})
+
+    response = client.get(f"/patients/{patient_id}/monitoring-sessions")
+    assert response.status_code == 200
+    ids = [s["session_id"] for s in response.json()["sessions"]]
+    assert ids == [mine["session_id"]]
+
+
+def test_list_for_unknown_patient_returns_404(client):
+    assert client.get("/patients/does-not-exist/monitoring-sessions").status_code == 404
+
+
+# --------------------------------------------------------------------------
+# lifecycle
+# --------------------------------------------------------------------------
+
+
+def test_start_transitions_to_running(client, patient_id):
+    session = client.post("/monitoring/sessions", json={"patient_id": patient_id}).json()
+    response = client.post(f"/monitoring/sessions/{session['session_id']}/start")
+    assert response.status_code == 200
+    assert response.json()["status"] == "running"
+
+
+def test_start_unknown_id_returns_404(client):
+    assert client.post("/monitoring/sessions/does-not-exist/start").status_code == 404
+
+
+def test_start_twice_returns_409(client, patient_id):
+    session = client.post("/monitoring/sessions", json={"patient_id": patient_id}).json()
+    client.post(f"/monitoring/sessions/{session['session_id']}/start")
+    response = client.post(f"/monitoring/sessions/{session['session_id']}/start")
+    assert response.status_code == 409
+
+
+def test_stop_transitions_to_stopped(client, patient_id):
+    session = client.post("/monitoring/sessions", json={"patient_id": patient_id}).json()
+    client.post(f"/monitoring/sessions/{session['session_id']}/start")
+    response = client.post(f"/monitoring/sessions/{session['session_id']}/stop")
+    assert response.status_code == 200
+    assert response.json()["status"] == "stopped"
+
+
+def test_stop_before_start_returns_409(client, patient_id):
+    session = client.post("/monitoring/sessions", json={"patient_id": patient_id}).json()
+    response = client.post(f"/monitoring/sessions/{session['session_id']}/stop")
+    assert response.status_code == 409
+
+
+# --------------------------------------------------------------------------
+# measurements / predictions / events (seeded directly; read-only endpoints)
+# --------------------------------------------------------------------------
+
+
+@pytest.fixture()
+def session_id(client, patient_id) -> str:
+    return client.post("/monitoring/sessions", json={"patient_id": patient_id}).json()["session_id"]
+
+
+def test_get_measurements_returns_seeded_rows(client, session_id):
+    MonitoringRepository(get_connection()).record_measurement(session_id, 1.0, 90.0, 3.5, 0.4, {"a": 1})
+    response = client.get(f"/monitoring/sessions/{session_id}/measurements")
+    assert response.status_code == 200
+    measurements = response.json()["measurements"]
+    assert len(measurements) == 1
+    assert measurements[0]["pressure_mmhg"] == 90.0
+    assert measurements[0]["geometry"] == {"a": 1}
+
+
+def test_get_measurements_unknown_session_returns_404(client):
+    assert client.get("/monitoring/sessions/does-not-exist/measurements").status_code == 404
+
+
+def test_get_recent_measurements_respects_limit(client, session_id):
+    repo = MonitoringRepository(get_connection())
+    for i in range(5):
+        repo.record_measurement(session_id, float(i), float(i), float(i), float(i), None)
+
+    response = client.get(f"/monitoring/sessions/{session_id}/measurements/recent", params={"limit": 2})
+    assert response.status_code == 200
+    assert len(response.json()["measurements"]) == 2
+
+
+def test_get_recent_measurements_rejects_non_positive_limit(client, session_id):
+    response = client.get(f"/monitoring/sessions/{session_id}/measurements/recent", params={"limit": 0})
+    assert response.status_code == 422
+
+
+def test_get_predictions_returns_seeded_rows_with_disclaimer(client, session_id):
+    MonitoringRepository(get_connection()).record_prediction(session_id, "severe", 0.91, "random_forest_v1", "disclaimer text")
+    response = client.get(f"/monitoring/sessions/{session_id}/predictions")
+    assert response.status_code == 200
+    predictions = response.json()["predictions"]
+    assert len(predictions) == 1
+    assert predictions[0]["flow_state"] == "severe"
+    assert predictions[0]["disclaimer"] == "disclaimer text"
+
+
+def test_get_predictions_unknown_session_returns_404(client):
+    assert client.get("/monitoring/sessions/does-not-exist/predictions").status_code == 404
+
+
+def test_get_events_returns_seeded_rows(client, session_id):
+    MonitoringRepository(get_connection()).record_event(session_id, "threshold_crossed", "warning", "message")
+    response = client.get(f"/monitoring/sessions/{session_id}/events")
+    assert response.status_code == 200
+    events = response.json()["events"]
+    assert len(events) == 1
+    assert events[0]["event_type"] == "threshold_crossed"
+    assert events[0]["resolved"] is False
+
+
+def test_get_events_unknown_session_returns_404(client):
+    assert client.get("/monitoring/sessions/does-not-exist/events").status_code == 404

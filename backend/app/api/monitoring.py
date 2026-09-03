@@ -1,0 +1,297 @@
+"""Core Phase 1: MonitoringSession/Measurement/Prediction/Event router
+(Core Phase 1 API design: "create session", "retrieve session", "list
+sessions for patient", "start/stop session lifecycle", "retrieve
+session measurements", "retrieve recent measurements", "retrieve
+session prediction history", "retrieve session events").
+
+No router-level prefix, for the same reason `backend.app.api.procedures`
+has none: routes span `/monitoring/sessions/...` and the patient-nested
+`/patients/{patient_id}/monitoring-sessions`.
+
+`create_monitoring_session` validates `patient_id` (always), and
+`procedure_id`/`scenario_id` when given -- a procedure must belong to
+the same patient, and a scenario must be one of the existing MVP
+registry's ids (`Depends(get_scenario_registry)`, reused unmodified;
+never a second scenario source). `simulation_session_id` is stored
+as-is, unvalidated (see `backend.app.schemas.monitoring`'s docstring
+for why).
+"""
+from __future__ import annotations
+
+import json
+import sqlite3
+
+from fastapi import APIRouter, Depends, HTTPException
+
+from backend.app.schemas.monitoring import (
+    EventListResponse,
+    EventResponse,
+    MeasurementListResponse,
+    MeasurementResponse,
+    MonitoringSessionCreateRequest,
+    MonitoringSessionListResponse,
+    MonitoringSessionResponse,
+    PredictionListResponse,
+    PredictionResponse,
+)
+from backend.app.schemas.scenario import ScenarioConfig
+from backend.app.services.monitoring_repository import (
+    InvalidSessionTransitionError,
+    MonitoringRepository,
+    MonitoringSessionNotFoundError,
+    get_monitoring_repository,
+)
+from backend.app.services.patient_repository import PatientRepository, get_patient_repository
+from backend.app.services.procedure_repository import ProcedureNotFoundError, ProcedureRepository, get_procedure_repository
+from backend.app.services.scenario_registry import get_scenario_registry
+
+router = APIRouter(tags=["monitoring"])
+
+
+def _session_response(row: sqlite3.Row) -> MonitoringSessionResponse:
+    return MonitoringSessionResponse(
+        session_id=row["session_id"],
+        patient_id=row["patient_id"],
+        procedure_id=row["procedure_id"],
+        simulation_session_id=row["simulation_session_id"],
+        scenario_id=row["scenario_id"],
+        status=row["status"],
+        started_at=row["started_at"],
+        ended_at=row["ended_at"],
+        created_at=row["created_at"],
+        updated_at=row["updated_at"],
+    )
+
+
+def _measurement_response(row: sqlite3.Row) -> MeasurementResponse:
+    geometry = json.loads(row["geometry_json"]) if row["geometry_json"] else None
+    return MeasurementResponse(
+        measurement_id=row["measurement_id"],
+        session_id=row["session_id"],
+        recorded_at=row["recorded_at"],
+        sim_time_s=row["sim_time_s"],
+        pressure_mmhg=row["pressure_mmhg"],
+        flow_ml_s=row["flow_ml_s"],
+        velocity_m_s=row["velocity_m_s"],
+        geometry=geometry,
+    )
+
+
+def _prediction_response(row: sqlite3.Row) -> PredictionResponse:
+    return PredictionResponse(
+        prediction_id=row["prediction_id"],
+        session_id=row["session_id"],
+        recorded_at=row["recorded_at"],
+        flow_state=row["flow_state"],
+        confidence=row["confidence"],
+        model_version=row["model_version"],
+        disclaimer=row["disclaimer"],
+    )
+
+
+def _event_response(row: sqlite3.Row) -> EventResponse:
+    return EventResponse(
+        event_id=row["event_id"],
+        session_id=row["session_id"],
+        recorded_at=row["recorded_at"],
+        event_type=row["event_type"],
+        severity=row["severity"],
+        message=row["message"],
+        resolved=bool(row["resolved"]),
+    )
+
+
+# --------------------------------------------------------------------------
+# Session lifecycle.
+# --------------------------------------------------------------------------
+
+
+@router.post(
+    "/monitoring/sessions",
+    response_model=MonitoringSessionResponse,
+    summary="Create a monitoring session (status: created)",
+    responses={404: {"description": "patient_id, procedure_id, or scenario_id does not exist."}},
+)
+def create_monitoring_session(
+    request: MonitoringSessionCreateRequest,
+    monitoring: MonitoringRepository = Depends(get_monitoring_repository),
+    patients: PatientRepository = Depends(get_patient_repository),
+    procedures: ProcedureRepository = Depends(get_procedure_repository),
+    scenarios: dict[str, ScenarioConfig] = Depends(get_scenario_registry),
+) -> MonitoringSessionResponse:
+    if not patients.exists(request.patient_id):
+        raise HTTPException(status_code=404, detail=f"unknown patient id: {request.patient_id!r}")
+
+    if request.procedure_id is not None:
+        try:
+            procedure = procedures.get(request.procedure_id)
+        except ProcedureNotFoundError:
+            raise HTTPException(status_code=404, detail=f"unknown procedure id: {request.procedure_id!r}")
+        if procedure["patient_id"] != request.patient_id:
+            raise HTTPException(
+                status_code=404,
+                detail=f"procedure {request.procedure_id!r} does not belong to patient {request.patient_id!r}",
+            )
+
+    if request.scenario_id is not None and request.scenario_id not in scenarios:
+        raise HTTPException(status_code=404, detail=f"unknown scenario id: {request.scenario_id!r}")
+
+    row = monitoring.create_session(
+        patient_id=request.patient_id,
+        procedure_id=request.procedure_id,
+        scenario_id=request.scenario_id,
+        simulation_session_id=request.simulation_session_id,
+    )
+    return _session_response(row)
+
+
+@router.get(
+    "/monitoring/sessions/{session_id}",
+    response_model=MonitoringSessionResponse,
+    summary="Retrieve one monitoring session",
+    responses={404: {"description": "No monitoring session with this id exists."}},
+)
+def get_monitoring_session(
+    session_id: str,
+    monitoring: MonitoringRepository = Depends(get_monitoring_repository),
+) -> MonitoringSessionResponse:
+    try:
+        row = monitoring.get_session(session_id)
+    except MonitoringSessionNotFoundError:
+        raise HTTPException(status_code=404, detail=f"unknown monitoring session id: {session_id!r}")
+    return _session_response(row)
+
+
+@router.get(
+    "/patients/{patient_id}/monitoring-sessions",
+    response_model=MonitoringSessionListResponse,
+    summary="List all monitoring sessions for one patient",
+    responses={404: {"description": "No patient with this id exists."}},
+)
+def list_monitoring_sessions_for_patient(
+    patient_id: str,
+    monitoring: MonitoringRepository = Depends(get_monitoring_repository),
+    patients: PatientRepository = Depends(get_patient_repository),
+) -> MonitoringSessionListResponse:
+    if not patients.exists(patient_id):
+        raise HTTPException(status_code=404, detail=f"unknown patient id: {patient_id!r}")
+    return MonitoringSessionListResponse(
+        sessions=[_session_response(row) for row in monitoring.list_for_patient(patient_id)]
+    )
+
+
+@router.post(
+    "/monitoring/sessions/{session_id}/start",
+    response_model=MonitoringSessionResponse,
+    summary="Transition a monitoring session from created to running",
+    responses={
+        404: {"description": "No monitoring session with this id exists."},
+        409: {"description": "The session is not in the 'created' state."},
+    },
+)
+def start_monitoring_session(
+    session_id: str,
+    monitoring: MonitoringRepository = Depends(get_monitoring_repository),
+) -> MonitoringSessionResponse:
+    try:
+        row = monitoring.start_session(session_id)
+    except MonitoringSessionNotFoundError:
+        raise HTTPException(status_code=404, detail=f"unknown monitoring session id: {session_id!r}")
+    except InvalidSessionTransitionError as exc:
+        raise HTTPException(status_code=409, detail=str(exc))
+    return _session_response(row)
+
+
+@router.post(
+    "/monitoring/sessions/{session_id}/stop",
+    response_model=MonitoringSessionResponse,
+    summary="Transition a monitoring session from running to stopped",
+    responses={
+        404: {"description": "No monitoring session with this id exists."},
+        409: {"description": "The session is not in the 'running' state."},
+    },
+)
+def stop_monitoring_session(
+    session_id: str,
+    monitoring: MonitoringRepository = Depends(get_monitoring_repository),
+) -> MonitoringSessionResponse:
+    try:
+        row = monitoring.stop_session(session_id)
+    except MonitoringSessionNotFoundError:
+        raise HTTPException(status_code=404, detail=f"unknown monitoring session id: {session_id!r}")
+    except InvalidSessionTransitionError as exc:
+        raise HTTPException(status_code=409, detail=str(exc))
+    return _session_response(row)
+
+
+# --------------------------------------------------------------------------
+# Read-only session sub-resources (Measurement / Prediction / Event).
+# --------------------------------------------------------------------------
+
+
+def _require_session(monitoring: MonitoringRepository, session_id: str) -> None:
+    try:
+        monitoring.get_session(session_id)
+    except MonitoringSessionNotFoundError:
+        raise HTTPException(status_code=404, detail=f"unknown monitoring session id: {session_id!r}")
+
+
+@router.get(
+    "/monitoring/sessions/{session_id}/measurements",
+    response_model=MeasurementListResponse,
+    summary="Retrieve all recorded measurements for one session",
+    responses={404: {"description": "No monitoring session with this id exists."}},
+)
+def get_session_measurements(
+    session_id: str,
+    monitoring: MonitoringRepository = Depends(get_monitoring_repository),
+) -> MeasurementListResponse:
+    _require_session(monitoring, session_id)
+    return MeasurementListResponse(measurements=[_measurement_response(row) for row in monitoring.list_measurements(session_id)])
+
+
+@router.get(
+    "/monitoring/sessions/{session_id}/measurements/recent",
+    response_model=MeasurementListResponse,
+    summary="Retrieve the most recent N measurements for one session (chronological order)",
+    responses={404: {"description": "No monitoring session with this id exists."}},
+)
+def get_recent_session_measurements(
+    session_id: str,
+    limit: int = 50,
+    monitoring: MonitoringRepository = Depends(get_monitoring_repository),
+) -> MeasurementListResponse:
+    _require_session(monitoring, session_id)
+    if limit < 1:
+        raise HTTPException(status_code=422, detail="limit must be >= 1")
+    return MeasurementListResponse(
+        measurements=[_measurement_response(row) for row in monitoring.list_measurements(session_id, limit=limit)]
+    )
+
+
+@router.get(
+    "/monitoring/sessions/{session_id}/predictions",
+    response_model=PredictionListResponse,
+    summary="Retrieve the ML prediction history for one session",
+    responses={404: {"description": "No monitoring session with this id exists."}},
+)
+def get_session_predictions(
+    session_id: str,
+    monitoring: MonitoringRepository = Depends(get_monitoring_repository),
+) -> PredictionListResponse:
+    _require_session(monitoring, session_id)
+    return PredictionListResponse(predictions=[_prediction_response(row) for row in monitoring.list_predictions(session_id)])
+
+
+@router.get(
+    "/monitoring/sessions/{session_id}/events",
+    response_model=EventListResponse,
+    summary="Retrieve the event history for one session",
+    responses={404: {"description": "No monitoring session with this id exists."}},
+)
+def get_session_events(
+    session_id: str,
+    monitoring: MonitoringRepository = Depends(get_monitoring_repository),
+) -> EventListResponse:
+    _require_session(monitoring, session_id)
+    return EventListResponse(events=[_event_response(row) for row in monitoring.list_events(session_id)])

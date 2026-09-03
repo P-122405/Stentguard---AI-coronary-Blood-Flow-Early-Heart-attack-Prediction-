@@ -74,3 +74,11 @@ models/*
 # experiments/ is intentionally NOT ignored: small reproducibility manifests
 # (manifest.json, metrics.json) are meant to be committed (Section 30). Only
 # large generated artifacts belong outside experiments/, in data/ or models/.
+
+# --- Core Phase 1: patient/monitoring persistence ---
+
+# Local SQLite database (backend/app/core/db.py) - regenerable schema,
+# never committed (may contain locally-entered research/demo records).
+# Directory is kept via .gitkeep; contents are not tracked.
+data/core/*
+!data/core/.gitkeep

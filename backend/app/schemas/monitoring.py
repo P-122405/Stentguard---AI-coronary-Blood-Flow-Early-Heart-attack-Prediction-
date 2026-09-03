@@ -1,0 +1,111 @@
+"""Core Phase 1: MonitoringSession + Measurement + Prediction + Event
+request/response contract.
+
+A `MonitoringSession` is a distinct concept from the existing MVP
+`backend.app.schemas.simulation.SimulationSession`: the MVP session is
+an ephemeral, in-memory, immediately-started physics run
+(`POST /simulation/start` runs the simulator synchronously); a
+`MonitoringSession` is a persisted, patient/procedure-scoped tracking
+record with its own create -> start -> stop lifecycle (Core Phase 1
+API design: "create session" is listed separately from "start/stop
+session lifecycle"). `simulation_session_id` is the optional seam
+between the two -- a `MonitoringSession` MAY reference a real MVP
+simulation session id, but Phase 1 never creates that link
+automatically (no code here calls `POST /simulation/start` or touches
+`backend.app.services.simulation_session`); wiring that up for real is
+explicitly later-phase scope (Core Phase 2/5: "Advanced cardiovascular
+simulation" / "Digital twin").
+
+`Measurement`/`Prediction`/`Event` are append-only, session-scoped
+records. Only their read paths are exposed as API endpoints in Phase 1
+(matching the Core Phase 1 API design's explicit "retrieve session
+measurements / retrieve recent measurements / retrieve session
+prediction history / retrieve session events" list, which names no
+write endpoint for any of the three) -- the write-side repository
+methods exist and are tested (`backend.app.services.monitoring_repository`)
+so a later phase can start recording real values without a schema
+change here, but nothing in this codebase calls them outside tests
+yet.
+
+`PredictionResponse.disclaimer` imports the exact same
+`NON_CLINICAL_DISCLAIMER` constant `POST /ml/predict`'s response and
+the WebSocket's `ml_prediction` already use (Phase 10 Step 2) -- a
+prediction record here can never carry a different disclaimer than the
+rest of the system.
+"""
+from __future__ import annotations
+
+from pydantic import BaseModel, ConfigDict, Field
+
+from backend.app.schemas.inference import NON_CLINICAL_DISCLAIMER
+
+
+class MonitoringSessionCreateRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    patient_id: str = Field(..., min_length=1, description="Must reference an existing patient.")
+    procedure_id: str | None = Field(default=None, description="Must reference a procedure belonging to the same patient, if given.")
+    scenario_id: str | None = Field(default=None, description="Must reference a registered scenario (GET /scenarios), if given.")
+    simulation_session_id: str | None = Field(
+        default=None, description="Optional link to an existing MVP simulation session id. Not validated against the live simulation store in Phase 1."
+    )
+
+
+class MonitoringSessionResponse(BaseModel):
+    session_id: str
+    patient_id: str
+    procedure_id: str | None
+    simulation_session_id: str | None
+    scenario_id: str | None
+    status: str
+    started_at: str | None
+    ended_at: str | None
+    created_at: str
+    updated_at: str
+
+
+class MonitoringSessionListResponse(BaseModel):
+    sessions: list[MonitoringSessionResponse]
+
+
+class MeasurementResponse(BaseModel):
+    measurement_id: str
+    session_id: str
+    recorded_at: str
+    sim_time_s: float | None
+    pressure_mmhg: float | None
+    flow_ml_s: float | None
+    velocity_m_s: float | None
+    geometry: dict | None = Field(default=None, description="Small geometry/state snapshot, if recorded.")
+
+
+class MeasurementListResponse(BaseModel):
+    measurements: list[MeasurementResponse]
+
+
+class PredictionResponse(BaseModel):
+    prediction_id: str
+    session_id: str
+    recorded_at: str
+    flow_state: str
+    confidence: float = Field(..., ge=0.0, le=1.0)
+    model_version: str | None
+    disclaimer: str = Field(default=NON_CLINICAL_DISCLAIMER)
+
+
+class PredictionListResponse(BaseModel):
+    predictions: list[PredictionResponse]
+
+
+class EventResponse(BaseModel):
+    event_id: str
+    session_id: str
+    recorded_at: str
+    event_type: str
+    severity: str
+    message: str
+    resolved: bool
+
+
+class EventListResponse(BaseModel):
+    events: list[EventResponse]

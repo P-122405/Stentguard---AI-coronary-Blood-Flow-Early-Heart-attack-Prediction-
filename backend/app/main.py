@@ -27,6 +27,15 @@ fetch/XHR CORS model to the WebSocket handshake -- restricting that
 handshake's origin is a distinct, unimplemented concern, not something
 this middleware could do even if asked. Frontend, auth, database,
 deployment, monitoring, and later Phase 6 steps remain unimplemented.
+
+Core Phase 1 adds the patient/procedure/vessel/monitoring-session
+routers (``backend.app.api.{patients,procedures,vessels,monitoring}``,
+docs/STENTGUARD_ARCHITECTURE_DRAFT.md Section 43) and one line in
+``lifespan`` that opens/schema-inits the local SQLite connection
+(``backend.app.core.db``) -- every MVP route/behavior above is
+otherwise unchanged. No auth, no real patient data, no clinical
+decision support: these routers manage synthetic research/demo
+records only (see ``backend.app.schemas.patient``'s own docstring).
 """
 from __future__ import annotations
 
@@ -41,8 +50,13 @@ from backend.app.api.datasets import router as datasets_router
 from backend.app.api.health import router as health_router
 from backend.app.api.metrics import router as metrics_router
 from backend.app.api.ml import router as ml_router
+from backend.app.api.monitoring import router as monitoring_router
+from backend.app.api.patients import router as patients_router
+from backend.app.api.procedures import router as procedures_router
 from backend.app.api.scenarios import router as scenarios_router
 from backend.app.api.simulation import router as simulation_router
+from backend.app.api.vessels import router as vessels_router
+from backend.app.core.db import get_connection
 from backend.app.core.settings import get_settings
 from backend.app.schemas.inference import InferenceRequestError
 from backend.app.services.scenario_registry import get_scenario_registry
@@ -55,8 +69,15 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     malformed scenario fails the app's startup immediately and
     visibly, rather than surfacing lazily on some later request.
     Touches only the scenario registry -- never the ML inference
-    service, never a dataset file."""
+    service, never a dataset file.
+
+    Core Phase 1 adds one line: opening/schema-initializing the local
+    SQLite connection (``backend.app.core.db.get_connection``) so a
+    filesystem/schema problem also fails fast and visibly at startup,
+    matching the scenario registry's own convention -- never a dataset
+    file, never the ML model."""
     get_scenario_registry()
+    get_connection()
     yield
 
 
@@ -84,6 +105,15 @@ app.include_router(health_router)
 app.include_router(scenarios_router)
 app.include_router(simulation_router)
 app.include_router(metrics_router)
+
+# Core Phase 1: patient-centered monitoring foundation (docs/
+# STENTGUARD_ARCHITECTURE_DRAFT.md Section 43). Purely additive --
+# every route above is unchanged; none of these four share a path
+# prefix with an existing MVP route.
+app.include_router(patients_router)
+app.include_router(procedures_router)
+app.include_router(vessels_router)
+app.include_router(monitoring_router)
 
 
 @app.exception_handler(InferenceRequestError)

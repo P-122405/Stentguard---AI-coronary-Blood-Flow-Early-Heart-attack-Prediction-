@@ -86,7 +86,10 @@ function httpError(status: number, body: unknown): ApiError {
   };
 }
 
-async function request<T>(path: string, init?: RequestInit): Promise<ApiResult<T>> {
+/** Exported (Core Phase 1) so `api/coreClient.ts` can reuse the exact
+ * same fetch/error-handling behavior for the new patient/monitoring
+ * endpoints, rather than duplicating it -- no behavior change here. */
+export async function request<T>(path: string, init?: RequestInit): Promise<ApiResult<T>> {
   let response: Response;
   try {
     response = await fetch(`${getApiBaseUrl()}${path}`, {

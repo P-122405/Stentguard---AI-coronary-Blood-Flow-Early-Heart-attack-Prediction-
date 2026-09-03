@@ -1,0 +1,184 @@
+"""Core Phase 1: MonitoringSession/Measurement/Prediction/Event
+persistence (SQLite via `backend.app.core.db`).
+
+One repository for all four tables, for the same reason
+`backend.app.services.vessel_repository` groups vessel/lesion/stent:
+measurements/predictions/events have no lifecycle independent of their
+owning monitoring session. See `backend.app.schemas.monitoring`'s
+module docstring for the MonitoringSession-vs-MVP-SimulationSession
+distinction and for why `record_measurement`/`record_prediction`/
+`record_event` are implemented and tested here without a matching
+write endpoint yet.
+"""
+from __future__ import annotations
+
+import json
+import sqlite3
+import uuid
+from datetime import datetime, timezone
+
+from backend.app.core.db import get_connection
+
+
+class MonitoringSessionNotFoundError(KeyError):
+    """Raised when a `session_id` does not exist."""
+
+
+class InvalidSessionTransitionError(ValueError):
+    """Raised by `start`/`stop` when the session isn't in a state that
+    transition is valid from (Phase 1 keeps this strict, unlike the
+    MVP `SimulationSessionStore.stop`'s idempotent-stop convenience --
+    a persisted, patient-facing record benefits more from catching a
+    caller's ordering mistake than from silently absorbing it)."""
+
+
+def _now() -> str:
+    return datetime.now(timezone.utc).isoformat()
+
+
+class MonitoringRepository:
+    def __init__(self, connection: sqlite3.Connection) -> None:
+        self._conn = connection
+
+    # -- monitoring sessions ---------------------------------------------
+
+    def create_session(
+        self,
+        patient_id: str,
+        procedure_id: str | None,
+        scenario_id: str | None,
+        simulation_session_id: str | None,
+    ) -> sqlite3.Row:
+        session_id = str(uuid.uuid4())
+        now = _now()
+        self._conn.execute(
+            "INSERT INTO monitoring_sessions "
+            "(session_id, patient_id, procedure_id, simulation_session_id, scenario_id, status, started_at, ended_at, created_at, updated_at) "
+            "VALUES (?, ?, ?, ?, ?, 'created', NULL, NULL, ?, ?)",
+            (session_id, patient_id, procedure_id, simulation_session_id, scenario_id, now, now),
+        )
+        self._conn.commit()
+        return self.get_session(session_id)
+
+    def get_session(self, session_id: str) -> sqlite3.Row:
+        row = self._conn.execute(
+            "SELECT * FROM monitoring_sessions WHERE session_id = ?", (session_id,)
+        ).fetchone()
+        if row is None:
+            raise MonitoringSessionNotFoundError(session_id)
+        return row
+
+    def list_for_patient(self, patient_id: str) -> list[sqlite3.Row]:
+        return self._conn.execute(
+            "SELECT * FROM monitoring_sessions WHERE patient_id = ? ORDER BY created_at", (patient_id,)
+        ).fetchall()
+
+    def start_session(self, session_id: str) -> sqlite3.Row:
+        session = self.get_session(session_id)
+        if session["status"] != "created":
+            raise InvalidSessionTransitionError(f"session {session_id} is {session['status']!r}, not 'created'")
+        now = _now()
+        self._conn.execute(
+            "UPDATE monitoring_sessions SET status = 'running', started_at = ?, updated_at = ? WHERE session_id = ?",
+            (now, now, session_id),
+        )
+        self._conn.commit()
+        return self.get_session(session_id)
+
+    def stop_session(self, session_id: str) -> sqlite3.Row:
+        session = self.get_session(session_id)
+        if session["status"] != "running":
+            raise InvalidSessionTransitionError(f"session {session_id} is {session['status']!r}, not 'running'")
+        now = _now()
+        self._conn.execute(
+            "UPDATE monitoring_sessions SET status = 'stopped', ended_at = ?, updated_at = ? WHERE session_id = ?",
+            (now, now, session_id),
+        )
+        self._conn.commit()
+        return self.get_session(session_id)
+
+    # -- measurements -------------------------------------------------------
+
+    def record_measurement(
+        self,
+        session_id: str,
+        sim_time_s: float | None,
+        pressure_mmhg: float | None,
+        flow_ml_s: float | None,
+        velocity_m_s: float | None,
+        geometry: dict | None,
+    ) -> sqlite3.Row:
+        measurement_id = str(uuid.uuid4())
+        now = _now()
+        self._conn.execute(
+            "INSERT INTO measurements "
+            "(measurement_id, session_id, recorded_at, sim_time_s, pressure_mmhg, flow_ml_s, velocity_m_s, geometry_json) "
+            "VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+            (measurement_id, session_id, now, sim_time_s, pressure_mmhg, flow_ml_s, velocity_m_s, json.dumps(geometry) if geometry else None),
+        )
+        self._conn.commit()
+        return self._conn.execute("SELECT * FROM measurements WHERE measurement_id = ?", (measurement_id,)).fetchone()
+
+    def list_measurements(self, session_id: str, limit: int | None = None) -> list[sqlite3.Row]:
+        query = "SELECT * FROM measurements WHERE session_id = ? ORDER BY recorded_at"
+        params: tuple = (session_id,)
+        if limit is not None:
+            query = "SELECT * FROM (" + query + " DESC LIMIT ?) ORDER BY recorded_at"
+            params = (session_id, limit)
+        return self._conn.execute(query, params).fetchall()
+
+    # -- predictions ----------------------------------------------------------
+
+    def record_prediction(
+        self, session_id: str, flow_state: str, confidence: float, model_version: str | None, disclaimer: str
+    ) -> sqlite3.Row:
+        prediction_id = str(uuid.uuid4())
+        now = _now()
+        self._conn.execute(
+            "INSERT INTO predictions (prediction_id, session_id, recorded_at, flow_state, confidence, model_version, disclaimer) "
+            "VALUES (?, ?, ?, ?, ?, ?, ?)",
+            (prediction_id, session_id, now, flow_state, confidence, model_version, disclaimer),
+        )
+        self._conn.commit()
+        return self._conn.execute("SELECT * FROM predictions WHERE prediction_id = ?", (prediction_id,)).fetchone()
+
+    def list_predictions(self, session_id: str) -> list[sqlite3.Row]:
+        return self._conn.execute(
+            "SELECT * FROM predictions WHERE session_id = ? ORDER BY recorded_at", (session_id,)
+        ).fetchall()
+
+    # -- events -----------------------------------------------------------
+
+    def record_event(
+        self, session_id: str, event_type: str, severity: str, message: str
+    ) -> sqlite3.Row:
+        event_id = str(uuid.uuid4())
+        now = _now()
+        self._conn.execute(
+            "INSERT INTO events (event_id, session_id, recorded_at, event_type, severity, message, resolved) "
+            "VALUES (?, ?, ?, ?, ?, ?, 0)",
+            (event_id, session_id, now, event_type, severity, message),
+        )
+        self._conn.commit()
+        return self._conn.execute("SELECT * FROM events WHERE event_id = ?", (event_id,)).fetchone()
+
+    def list_events(self, session_id: str) -> list[sqlite3.Row]:
+        return self._conn.execute(
+            "SELECT * FROM events WHERE session_id = ? ORDER BY recorded_at", (session_id,)
+        ).fetchall()
+
+
+_repository_singleton: MonitoringRepository | None = None
+
+
+def get_monitoring_repository() -> MonitoringRepository:
+    global _repository_singleton
+    if _repository_singleton is None:
+        _repository_singleton = MonitoringRepository(get_connection())
+    return _repository_singleton
+
+
+def reset_monitoring_repository() -> None:
+    """Test-only hook. Never called from production code."""
+    global _repository_singleton
+    _repository_singleton = None

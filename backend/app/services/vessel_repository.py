@@ -1,0 +1,124 @@
+"""Core Phase 1: Vessel/Lesion/Stent persistence (SQLite via
+`backend.app.core.db`).
+
+One repository for all three tables (rather than three separate
+files): a lesion/stent has no independent lifecycle apart from its
+owning vessel, and `GET /vessels/{id}/state` (the only vessel-reading
+endpoint Phase 1's API design calls for) needs all three together --
+splitting them into separate repository classes would not track any
+real seam in how this data is used.
+
+`create_vessel`/`add_lesion`/`add_stent` are not wired to any router
+in Phase 1 (see `backend.app.schemas.vessel`'s module docstring for
+why) but are fully implemented and tested here, so a later phase can
+expose creation without a repository change.
+"""
+from __future__ import annotations
+
+import sqlite3
+import uuid
+from datetime import datetime, timezone
+
+from backend.app.core.db import get_connection
+
+
+class VesselNotFoundError(KeyError):
+    """Raised when a `vessel_id` does not exist."""
+
+
+def _now() -> str:
+    return datetime.now(timezone.utc).isoformat()
+
+
+class VesselRepository:
+    def __init__(self, connection: sqlite3.Connection) -> None:
+        self._conn = connection
+
+    # -- vessels --------------------------------------------------------
+
+    def create_vessel(
+        self,
+        patient_id: str,
+        procedure_id: str | None,
+        name: str,
+        vessel_type: str | None,
+        baseline_radius_mm: float,
+        baseline_length_mm: float,
+    ) -> sqlite3.Row:
+        vessel_id = str(uuid.uuid4())
+        now = _now()
+        self._conn.execute(
+            "INSERT INTO vessels "
+            "(vessel_id, patient_id, procedure_id, name, vessel_type, baseline_radius_mm, baseline_length_mm, created_at, updated_at) "
+            "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            (vessel_id, patient_id, procedure_id, name, vessel_type, baseline_radius_mm, baseline_length_mm, now, now),
+        )
+        self._conn.commit()
+        return self.get_vessel(vessel_id)
+
+    def get_vessel(self, vessel_id: str) -> sqlite3.Row:
+        row = self._conn.execute("SELECT * FROM vessels WHERE vessel_id = ?", (vessel_id,)).fetchone()
+        if row is None:
+            raise VesselNotFoundError(vessel_id)
+        return row
+
+    # -- lesions ----------------------------------------------------------
+
+    def add_lesion(
+        self, vessel_id: str, location_frac: float | None, severity_pct: float, length_mm: float
+    ) -> sqlite3.Row:
+        lesion_id = str(uuid.uuid4())
+        now = _now()
+        self._conn.execute(
+            "INSERT INTO lesions (lesion_id, vessel_id, location_frac, severity_pct, length_mm, created_at, updated_at) "
+            "VALUES (?, ?, ?, ?, ?, ?, ?)",
+            (lesion_id, vessel_id, location_frac, severity_pct, length_mm, now, now),
+        )
+        self._conn.commit()
+        return self._conn.execute("SELECT * FROM lesions WHERE lesion_id = ?", (lesion_id,)).fetchone()
+
+    def list_lesions(self, vessel_id: str) -> list[sqlite3.Row]:
+        return self._conn.execute(
+            "SELECT * FROM lesions WHERE vessel_id = ? ORDER BY created_at", (vessel_id,)
+        ).fetchall()
+
+    # -- stents -----------------------------------------------------------
+
+    def add_stent(
+        self,
+        vessel_id: str,
+        model_name: str | None,
+        location_frac: float | None,
+        deployment_state: str,
+        effectiveness: float | None,
+    ) -> sqlite3.Row:
+        stent_id = str(uuid.uuid4())
+        now = _now()
+        self._conn.execute(
+            "INSERT INTO stents (stent_id, vessel_id, model_name, location_frac, deployment_state, effectiveness, created_at, updated_at) "
+            "VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+            (stent_id, vessel_id, model_name, location_frac, deployment_state, effectiveness, now, now),
+        )
+        self._conn.commit()
+        return self._conn.execute("SELECT * FROM stents WHERE stent_id = ?", (stent_id,)).fetchone()
+
+    def list_stents(self, vessel_id: str) -> list[sqlite3.Row]:
+        return self._conn.execute(
+            "SELECT * FROM stents WHERE vessel_id = ? ORDER BY created_at", (vessel_id,)
+        ).fetchall()
+
+
+_repository_singleton: VesselRepository | None = None
+
+
+def get_vessel_repository() -> VesselRepository:
+    global _repository_singleton
+    if _repository_singleton is None:
+        _repository_singleton = VesselRepository(get_connection())
+    return _repository_singleton
+
+
+def reset_vessel_repository() -> None:
+    """Test-only hook. Never called from production code."""
+    global _repository_singleton
+    _repository_singleton = None
