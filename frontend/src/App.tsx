@@ -14,16 +14,39 @@ import { DisclaimerBanner } from "./components/DisclaimerBanner";
 import { SimulationPanel } from "./components/SimulationPanel";
 import { StatusOverview } from "./components/StatusOverview";
 
+function PulseMark() {
+  return (
+    <svg width="22" height="22" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+      <path
+        d="M2 12h4l2 7 4-14 2 7h8"
+        stroke="currentColor"
+        strokeWidth="2"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </svg>
+  );
+}
+
 export default function App() {
   return (
-    <main>
-      <header>
-        <h1>StentGuard</h1>
-        <p>Intelligent Monitoring of Coronary Blood Flow -- academic research prototype.</p>
+    <div className="app-shell">
+      <header className="app-header">
+        <div className="brand">
+          <div className="brand-mark">
+            <PulseMark />
+          </div>
+          <div className="brand-text">
+            <h1>StentGuard</h1>
+            <p>Intelligent Monitoring of Coronary Blood Flow -- academic research prototype.</p>
+            <span className="research-tag">Research prototype</span>
+          </div>
+        </div>
       </header>
-      <DisclaimerBanner />
+
       <StatusOverview />
+      <DisclaimerBanner />
       <SimulationPanel />
-    </main>
+    </div>
   );
 }

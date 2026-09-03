@@ -1,0 +1,759 @@
+/*
+ * StentGuard design system: a single global stylesheet for the whole
+ * dashboard. Restyles the existing component tree only -- no
+ * component's props, state, data-testid, or text content changes
+ * because of this file (see each component's own module docstring
+ * for the functional contract, which this file never touches).
+ *
+ * Palette/voice: a restrained clinical-engineering dashboard (muted
+ * blues/teals, slate neutrals, a reserved amber for the non-clinical
+ * disclaimer and warning states) -- deliberately not a marketing-site
+ * palette. Status colors (healthy/mild/moderate/severe/stented,
+ * running/paused/error) are the only saturated colors in the system
+ * and are used consistently everywhere they appear.
+ */
+
+:root {
+  --bg: #eef2f6;
+  --surface: #ffffff;
+  --surface-sunken: #f6f8fa;
+  --border: #dbe2ea;
+  --border-strong: #c3cddb;
+
+  --text: #17222f;
+  --text-muted: #55657a;
+  --text-faint: #8695a8;
+
+  --accent: #0f6e8c;
+  --accent-strong: #0a5069;
+  --accent-soft: #e3f1f6;
+
+  --ok: #1a8a5f;
+  --ok-soft: #e3f6ee;
+  --warn: #b3760a;
+  --warn-soft: #fbf0dc;
+  --danger: #c23b3b;
+  --danger-soft: #fbe7e7;
+  --neutral: #64748b;
+  --neutral-soft: #eceff3;
+
+  --flow-healthy: #1a8a5f;
+  --flow-mild: #7a9a1f;
+  --flow-moderate: #b3760a;
+  --flow-severe: #c23b3b;
+
+  --radius: 10px;
+  --radius-sm: 6px;
+  --shadow-card: 0 1px 2px rgba(23, 34, 47, 0.06), 0 1px 12px rgba(23, 34, 47, 0.04);
+
+  --font-sans: -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+  --font-mono: "SF Mono", ui-monospace, "Cascadia Code", Consolas, monospace;
+
+  color-scheme: light;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #0f151d;
+    --surface: #161f2a;
+    --surface-sunken: #131a23;
+    --border: #263041;
+    --border-strong: #33415a;
+
+    --text: #e7edf5;
+    --text-muted: #a3b0c2;
+    --text-faint: #71809a;
+
+    --accent: #3fa9cc;
+    --accent-strong: #6cc2df;
+    --accent-soft: #163544;
+
+    --ok: #3ec990;
+    --ok-soft: #123528;
+    --warn: #e0a63c;
+    --warn-soft: #3a2c11;
+    --danger: #e4685f;
+    --danger-soft: #3a1c1c;
+    --neutral: #8a97ab;
+    --neutral-soft: #1c2632;
+
+    --flow-healthy: #3ec990;
+    --flow-mild: #a9c94a;
+    --flow-moderate: #e0a63c;
+    --flow-severe: #e4685f;
+
+    --shadow-card: 0 1px 2px rgba(0, 0, 0, 0.3), 0 1px 16px rgba(0, 0, 0, 0.25);
+    color-scheme: dark;
+  }
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  padding: 0;
+}
+
+body {
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--font-sans);
+  font-size: 15px;
+  line-height: 1.5;
+  -webkit-font-smoothing: antialiased;
+}
+
+h1,
+h2,
+h3 {
+  margin: 0;
+  font-weight: 600;
+  color: var(--text);
+}
+
+p {
+  margin: 0;
+}
+
+button {
+  font-family: inherit;
+}
+
+svg {
+  display: block;
+}
+
+/* ---------- App shell ---------- */
+
+.app-shell {
+  max-width: 1360px;
+  margin: 0 auto;
+  padding: 1.5rem 1.5rem 3rem;
+  display: flex;
+  flex-direction: column;
+  gap: 1.25rem;
+}
+
+.app-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 1.5rem;
+  flex-wrap: wrap;
+  padding-bottom: 0.25rem;
+}
+
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+}
+
+.brand-mark {
+  width: 40px;
+  height: 40px;
+  border-radius: var(--radius-sm);
+  background: var(--accent-soft);
+  color: var(--accent-strong);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.brand-text h1 {
+  font-size: 1.3rem;
+  letter-spacing: -0.01em;
+}
+
+.brand-text p {
+  margin-top: 0.15rem;
+  font-size: 0.82rem;
+  color: var(--text-muted);
+}
+
+.brand-text .research-tag {
+  display: inline-block;
+  margin-top: 0.35rem;
+  font-size: 0.68rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--warn);
+  background: var(--warn-soft);
+  border: 1px solid color-mix(in srgb, var(--warn) 35%, transparent);
+  border-radius: 999px;
+  padding: 0.2rem 0.6rem;
+}
+
+/* ---------- Status chip row (header connection indicator) ---------- */
+
+.status-chips {
+  display: flex;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+  align-items: center;
+}
+
+.chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  font-size: 0.78rem;
+  font-weight: 500;
+  color: var(--text-muted);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  padding: 0.32rem 0.7rem 0.32rem 0.55rem;
+  box-shadow: var(--shadow-card);
+}
+
+.chip-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  flex-shrink: 0;
+  background: var(--neutral);
+}
+
+.chip-dot.is-ok {
+  background: var(--ok);
+  box-shadow: 0 0 0 3px var(--ok-soft);
+}
+
+.chip-dot.is-warn {
+  background: var(--warn);
+  box-shadow: 0 0 0 3px var(--warn-soft);
+}
+
+.chip-dot.is-error {
+  background: var(--danger);
+  box-shadow: 0 0 0 3px var(--danger-soft);
+}
+
+.chip-value {
+  color: var(--text);
+  font-weight: 600;
+}
+
+/* ---------- Disclaimer banner ---------- */
+
+.disclaimer-banner {
+  display: flex;
+  gap: 0.75rem;
+  align-items: flex-start;
+  background: var(--warn-soft);
+  border: 1px solid color-mix(in srgb, var(--warn) 40%, transparent);
+  border-radius: var(--radius);
+  padding: 0.85rem 1.1rem;
+}
+
+.disclaimer-icon {
+  color: var(--warn);
+  flex-shrink: 0;
+  margin-top: 0.1rem;
+}
+
+.disclaimer-banner p {
+  font-size: 0.82rem;
+  line-height: 1.55;
+  color: var(--text);
+}
+
+.disclaimer-banner strong {
+  color: var(--warn);
+}
+
+/* ---------- Dashboard grid ---------- */
+
+.dashboard {
+  display: grid;
+  grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr);
+  gap: 1.25rem;
+  align-items: start;
+}
+
+.dashboard-lower {
+  grid-column: 1 / -1;
+}
+
+@media (max-width: 940px) {
+  .dashboard {
+    grid-template-columns: 1fr;
+  }
+}
+
+.col-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 1.25rem;
+}
+
+/* ---------- Cards ---------- */
+
+.card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow-card);
+  padding: 1.15rem 1.25rem 1.3rem;
+}
+
+.card-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  margin-bottom: 0.9rem;
+}
+
+.card h2 {
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.07em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+}
+
+.card h3 {
+  font-size: 0.68rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--text-faint);
+  margin-bottom: 0.6rem;
+}
+
+.card-note {
+  font-size: 0.76rem;
+  color: var(--text-faint);
+  margin-top: 0.5rem;
+}
+
+.alert {
+  font-size: 0.82rem;
+  color: var(--danger);
+  background: var(--danger-soft);
+  border: 1px solid color-mix(in srgb, var(--danger) 35%, transparent);
+  border-radius: var(--radius-sm);
+  padding: 0.55rem 0.75rem;
+  margin-top: 0.6rem;
+}
+
+/* ---------- Status badge (simulation lifecycle) ---------- */
+
+.status-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  padding: 0.3rem 0.65rem;
+  border-radius: 999px;
+  background: var(--neutral-soft);
+  color: var(--text-muted);
+}
+
+.status-badge .chip-dot {
+  width: 7px;
+  height: 7px;
+}
+
+.status-badge[data-status="running"] {
+  background: var(--ok-soft);
+  color: var(--ok);
+}
+
+.status-badge[data-status="paused"] {
+  background: var(--warn-soft);
+  color: var(--warn);
+}
+
+.status-badge[data-status="starting"],
+.status-badge[data-status="connecting"],
+.status-badge[data-status="stopping"] {
+  background: var(--accent-soft);
+  color: var(--accent-strong);
+}
+
+.status-badge[data-status="error"] {
+  background: var(--danger-soft);
+  color: var(--danger);
+}
+
+.status-badge[data-status="stopped"],
+.status-badge[data-status="idle"] {
+  background: var(--neutral-soft);
+  color: var(--text-muted);
+}
+
+/* ---------- Simulation controls ---------- */
+
+.sim-controls-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 0.75rem;
+  margin-bottom: 0.9rem;
+}
+
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+  min-width: 190px;
+}
+
+.field label {
+  font-size: 0.72rem;
+  font-weight: 600;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+  color: var(--text-faint);
+}
+
+.select {
+  appearance: none;
+  background: var(--surface) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6'%3E%3Cpath d='M0 0l5 6 5-6z' fill='%2355657a'/%3E%3C/svg%3E") no-repeat right 0.8rem center;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  padding: 0.5rem 2.1rem 0.5rem 0.7rem;
+  font-size: 0.88rem;
+  color: var(--text);
+}
+
+.select:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.btn-row {
+  display: flex;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+}
+
+.btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border-strong);
+  background: var(--surface);
+  color: var(--text);
+  font-size: 0.85rem;
+  font-weight: 600;
+  padding: 0.5rem 0.95rem;
+  cursor: pointer;
+  transition: background-color 120ms ease, border-color 120ms ease;
+}
+
+.btn:hover:not(:disabled) {
+  background: var(--surface-sunken);
+}
+
+.btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.btn-primary {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #ffffff;
+}
+
+.btn-primary:hover:not(:disabled) {
+  background: var(--accent-strong);
+  border-color: var(--accent-strong);
+}
+
+.btn-danger {
+  color: var(--danger);
+  border-color: color-mix(in srgb, var(--danger) 45%, var(--border-strong));
+}
+
+.btn-danger:hover:not(:disabled) {
+  background: var(--danger-soft);
+}
+
+.session-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem 1.25rem;
+  margin-top: 0.9rem;
+  padding-top: 0.8rem;
+  border-top: 1px solid var(--border);
+}
+
+.session-meta-item {
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+}
+
+.session-meta-item dt {
+  font-size: 0.65rem;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: var(--text-faint);
+}
+
+.session-meta-item dd {
+  margin: 0;
+  font-family: var(--font-mono);
+  font-size: 0.78rem;
+  color: var(--text-muted);
+}
+
+/* ---------- Vessel visualization ---------- */
+
+.vessel-frame {
+  background: var(--surface-sunken);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  overflow: hidden;
+}
+
+.vessel-summary {
+  font-size: 0.8rem;
+  color: var(--text-muted);
+  margin-top: 0.75rem;
+  line-height: 1.5;
+}
+
+.vessel-caption {
+  font-size: 0.72rem;
+  color: var(--text-faint);
+  font-style: italic;
+  margin-top: 0.35rem;
+}
+
+/* ---------- Live readouts (proximal pressure/flow/geometry) ---------- */
+
+.readout-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.7rem;
+}
+
+.readout {
+  background: var(--surface-sunken);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  padding: 0.65rem 0.75rem;
+}
+
+.readout-label {
+  font-size: 0.65rem;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: var(--text-faint);
+}
+
+.readout-value {
+  font-family: var(--font-mono);
+  font-size: 1.05rem;
+  font-weight: 600;
+  color: var(--text);
+  margin-top: 0.2rem;
+}
+
+.readout-unit {
+  font-size: 0.72rem;
+  font-weight: 500;
+  color: var(--text-faint);
+  margin-left: 0.25rem;
+}
+
+/* ---------- ML prediction panel ---------- */
+
+.ml-flow-state {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  font-size: 1.1rem;
+  font-weight: 700;
+  text-transform: capitalize;
+  color: var(--text);
+}
+
+.ml-flow-dot {
+  width: 11px;
+  height: 11px;
+  border-radius: 50%;
+}
+
+.ml-flow-dot[data-flow="healthy"] {
+  background: var(--flow-healthy);
+}
+
+.ml-flow-dot[data-flow="mild"] {
+  background: var(--flow-mild);
+}
+
+.ml-flow-dot[data-flow="moderate"] {
+  background: var(--flow-moderate);
+}
+
+.ml-flow-dot[data-flow="severe"] {
+  background: var(--flow-severe);
+}
+
+.confidence-track {
+  margin-top: 0.6rem;
+  height: 7px;
+  border-radius: 999px;
+  background: var(--neutral-soft);
+  overflow: hidden;
+}
+
+.confidence-fill {
+  height: 100%;
+  border-radius: 999px;
+  background: var(--accent);
+}
+
+.ml-meta-row {
+  display: flex;
+  justify-content: space-between;
+  margin-top: 0.55rem;
+  font-size: 0.78rem;
+  color: var(--text-muted);
+}
+
+.ml-meta-row .value {
+  font-family: var(--font-mono);
+  color: var(--text);
+}
+
+.ml-placeholder {
+  font-size: 0.85rem;
+  color: var(--text-faint);
+}
+
+/* ---------- Metrics / charts ---------- */
+
+.chart-figure {
+  margin: 0 0 1.1rem;
+}
+
+.chart-figure:last-of-type {
+  margin-bottom: 0;
+}
+
+.chart-figure figcaption {
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: var(--text-faint);
+  margin-bottom: 0.35rem;
+}
+
+.chart-figure svg {
+  width: 100%;
+  height: auto;
+  background: var(--surface-sunken);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+}
+
+.chart-legend {
+  list-style: none;
+  margin: 0.45rem 0 0;
+  padding: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem 1rem;
+  font-size: 0.76rem;
+  color: var(--text-muted);
+}
+
+.chart-legend li {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+.legend-swatch {
+  width: 14px;
+  height: 3px;
+  border-radius: 2px;
+  flex-shrink: 0;
+}
+
+.derived-metrics-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  gap: 0.6rem;
+  margin: 0;
+}
+
+.derived-metric dt {
+  font-size: 0.64rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--text-faint);
+}
+
+.derived-metric dd {
+  margin: 0.15rem 0 0;
+  font-family: var(--font-mono);
+  font-size: 0.86rem;
+  color: var(--text);
+}
+
+.metrics-empty-state,
+.canvas-empty-state {
+  font-size: 0.85rem;
+  color: var(--text-faint);
+  padding: 1.25rem 0;
+  text-align: center;
+}
+
+/* ---------- Backend status card (compact rows) ---------- */
+
+.backend-status-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 0.7rem;
+}
+
+.status-row-label {
+  font-size: 0.64rem;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: var(--text-faint);
+}
+
+.status-row-value {
+  margin-top: 0.2rem;
+  font-size: 0.86rem;
+  color: var(--text);
+  font-weight: 500;
+}
+
+/* ---------- Accessibility helpers ---------- */
+
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}

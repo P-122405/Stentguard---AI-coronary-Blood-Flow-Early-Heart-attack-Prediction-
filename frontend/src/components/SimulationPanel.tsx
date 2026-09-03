@@ -104,92 +104,176 @@ export function SimulationPanel() {
   }, [simulation.scenarioId]);
 
   const sessionActive = ACTIVE_STATUSES.has(simulation.status);
+  const frame = simulation.latestFrame;
 
   return (
-    <section aria-label="Simulation controls">
-      <h2>Simulation</h2>
+    <div className="dashboard">
+      <div className="col-stack">
+        <section aria-label="Simulation controls" className="card">
+          <div className="card-header">
+            <h2>Simulation</h2>
+            {simulation.status !== "idle" && (
+              <span className="status-badge" data-status={simulation.status} data-testid="simulation-status">
+                <span className="chip-dot" />
+                {`Status: ${simulation.status}`}
+              </span>
+            )}
+          </div>
 
-      {scenariosError && <p role="alert">Could not load scenarios: {scenariosError}</p>}
+          {scenariosError && <p role="alert" className="alert">Could not load scenarios: {scenariosError}</p>}
 
-      <label>
-        Scenario
-        <select
-          value={selectedScenarioId}
-          onChange={(event) => setSelectedScenarioId(event.target.value)}
-          disabled={scenarios.length === 0 || sessionActive}
-        >
-          {scenarios.map((scenario) => (
-            <option key={scenario.id} value={scenario.id}>
-              {scenario.label}
-            </option>
-          ))}
-        </select>
-      </label>
+          <div className="sim-controls-row">
+            <div className="field">
+              <label htmlFor="scenario-select">Scenario</label>
+              <select
+                id="scenario-select"
+                className="select"
+                value={selectedScenarioId}
+                onChange={(event) => setSelectedScenarioId(event.target.value)}
+                disabled={scenarios.length === 0 || sessionActive}
+              >
+                {scenarios.map((scenario) => (
+                  <option key={scenario.id} value={scenario.id}>
+                    {scenario.label}
+                  </option>
+                ))}
+              </select>
+            </div>
+          </div>
 
-      <button
-        type="button"
-        onClick={() => simulation.start(selectedScenarioId)}
-        disabled={!selectedScenarioId || sessionActive}
-      >
-        Start
-      </button>
-      <button type="button" onClick={simulation.stop} disabled={simulation.sessionId === null || simulation.status === "stopping"}>
-        Stop
-      </button>
-      <button type="button" onClick={simulation.pause} disabled={simulation.status !== "running"}>
-        Pause
-      </button>
-      <button type="button" onClick={simulation.resume} disabled={simulation.status !== "paused"}>
-        Resume
-      </button>
+          <div className="btn-row">
+            <button
+              type="button"
+              className="btn btn-primary"
+              onClick={() => simulation.start(selectedScenarioId)}
+              disabled={!selectedScenarioId || sessionActive}
+            >
+              Start
+            </button>
+            <button
+              type="button"
+              className="btn btn-danger"
+              onClick={simulation.stop}
+              disabled={simulation.sessionId === null || simulation.status === "stopping"}
+            >
+              Stop
+            </button>
+            <button type="button" className="btn" onClick={simulation.pause} disabled={simulation.status !== "running"}>
+              Pause
+            </button>
+            <button type="button" className="btn" onClick={simulation.resume} disabled={simulation.status !== "paused"}>
+              Resume
+            </button>
+          </div>
 
-      {simulation.error && <p role="alert">{simulation.error}</p>}
+          {simulation.error && <p role="alert" className="alert">{simulation.error}</p>}
 
-      <VesselCanvas frame={simulation.latestFrame} stentPresent={stentPresent} />
-
-      <MetricsPanel history={history} sessionMetrics={metrics} metricsError={metricsError} />
-
-      <MLPredictionPanel
-        status={simulation.status}
-        prediction={simulation.latestFrame?.ml_prediction ?? null}
-        error={simulation.error}
-        modelVersion={modelVersion}
-      />
-
-      {simulation.sessionId && (
-        <dl>
-          <dt>Session ID</dt>
-          <dd data-testid="session-id">{simulation.sessionId}</dd>
-        </dl>
-      )}
-
-      {simulation.status !== "idle" && (
-        <div aria-label="Live stream" data-testid="stream-status">
-          <p data-testid="simulation-status">Status: {simulation.status}</p>
-
-          {simulation.latestFrame && (
-            <dl data-testid="latest-frame">
-              <dt>Simulation time (s)</dt>
-              <dd>{simulation.latestFrame.t.toFixed(3)}</dd>
-              <dt>Pressure, proximal / distal (mmHg)</dt>
-              <dd>
-                {simulation.latestFrame.pressure.proximal.toFixed(1)} /{" "}
-                {simulation.latestFrame.pressure.distal.toFixed(1)}
-              </dd>
-              <dt>Flow, proximal / distal (mL/s)</dt>
-              <dd>
-                {simulation.latestFrame.flow.proximal.toFixed(2)} / {simulation.latestFrame.flow.distal.toFixed(2)}
-              </dd>
-              <dt>ML prediction</dt>
-              <dd data-testid="ml-prediction">
-                {simulation.latestFrame.ml_prediction
-                  ? `${simulation.latestFrame.ml_prediction.flow_state} (confidence ${simulation.latestFrame.ml_prediction.confidence.toFixed(2)})`
-                  : "not yet available"}
-              </dd>
+          {simulation.sessionId && (
+            <dl className="session-meta">
+              <div className="session-meta-item">
+                <dt>Session ID</dt>
+                <dd data-testid="session-id">{simulation.sessionId}</dd>
+              </div>
+              <div className="session-meta-item">
+                <dt>Elapsed time</dt>
+                <dd>{frame ? `${frame.t.toFixed(2)} s` : "--"}</dd>
+              </div>
+              <div className="session-meta-item">
+                <dt>Scenario</dt>
+                <dd>{simulation.scenarioId}</dd>
+              </div>
             </dl>
           )}
-        </div>
-      )}
-    </section>
+        </section>
+
+        <section aria-label="Vessel visualization card" className="card">
+          <h2>Vessel Visualization</h2>
+          <VesselCanvas frame={frame} stentPresent={stentPresent} />
+        </section>
+      </div>
+
+      <div className="col-stack">
+        <section aria-label="Live readouts" className="card">
+          <h2>Live Readouts</h2>
+
+          {simulation.status !== "idle" && (
+            <div aria-label="Live stream" data-testid="stream-status">
+              {frame ? (
+                <>
+                  <div className="readout-grid">
+                    <div className="readout">
+                      <div className="readout-label">Pressure, proximal</div>
+                      <div className="readout-value">
+                        {frame.pressure.proximal.toFixed(1)}
+                        <span className="readout-unit">mmHg</span>
+                      </div>
+                    </div>
+                    <div className="readout">
+                      <div className="readout-label">Pressure, distal</div>
+                      <div className="readout-value">
+                        {frame.pressure.distal.toFixed(1)}
+                        <span className="readout-unit">mmHg</span>
+                      </div>
+                    </div>
+                    <div className="readout">
+                      <div className="readout-label">Flow, proximal</div>
+                      <div className="readout-value">
+                        {frame.flow.proximal.toFixed(2)}
+                        <span className="readout-unit">mL/s</span>
+                      </div>
+                    </div>
+                    <div className="readout">
+                      <div className="readout-label">Flow, distal</div>
+                      <div className="readout-value">
+                        {frame.flow.distal.toFixed(2)}
+                        <span className="readout-unit">mL/s</span>
+                      </div>
+                    </div>
+                  </div>
+                  {/* Kept as the historical machine-readable testid/format
+                      SimulationPanel.test.tsx asserts on -- visually hidden,
+                      not a second visible copy of the readouts above. */}
+                  <dl data-testid="latest-frame" className="visually-hidden">
+                    <dt>Simulation time (s)</dt>
+                    <dd>{frame.t.toFixed(3)}</dd>
+                    <dt>Pressure, proximal / distal (mmHg)</dt>
+                    <dd>
+                      {frame.pressure.proximal.toFixed(1)} / {frame.pressure.distal.toFixed(1)}
+                    </dd>
+                    <dt>Flow, proximal / distal (mL/s)</dt>
+                    <dd>
+                      {frame.flow.proximal.toFixed(2)} / {frame.flow.distal.toFixed(2)}
+                    </dd>
+                    <dt>ML prediction</dt>
+                    <dd data-testid="ml-prediction">
+                      {frame.ml_prediction
+                        ? `${frame.ml_prediction.flow_state} (confidence ${frame.ml_prediction.confidence.toFixed(2)})`
+                        : "not yet available"}
+                    </dd>
+                  </dl>
+                </>
+              ) : (
+                <p className="ml-placeholder">Waiting for the first simulation frame...</p>
+              )}
+            </div>
+          )}
+
+          {simulation.status === "idle" && (
+            <p className="ml-placeholder">Start a simulation to see live pressure/flow readouts.</p>
+          )}
+        </section>
+
+        <MLPredictionPanel
+          status={simulation.status}
+          prediction={frame?.ml_prediction ?? null}
+          error={simulation.error}
+          modelVersion={modelVersion}
+        />
+      </div>
+
+      <div className="dashboard-lower">
+        <MetricsPanel history={history} sessionMetrics={metrics} metricsError={metricsError} />
+      </div>
+    </div>
   );
 }

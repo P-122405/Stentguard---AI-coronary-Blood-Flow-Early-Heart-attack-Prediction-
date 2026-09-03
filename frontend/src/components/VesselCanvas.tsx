@@ -268,12 +268,14 @@ export function VesselCanvas({ frame, stentPresent }: VesselCanvasProps) {
 
   return (
     <div aria-label="Vessel visualization" data-testid="vessel-canvas">
-      <div ref={containerRef} style={{ width: "100%", height: 220 }}>
+      <div className="vessel-frame" ref={containerRef} style={{ width: "100%", height: 220 }}>
         <canvas ref={canvasRef} aria-hidden="true" style={{ display: "block", width: "100%", height: "100%" }} />
       </div>
-      <p data-testid="vessel-summary">{describeFrame(frame, stentPresent)}</p>
-      <p>
-        <em>Schematic educational visualization -- not an anatomically accurate rendering, and not a diagnostic tool.</em>
+      <p className="vessel-summary" data-testid="vessel-summary">
+        {describeFrame(frame, stentPresent)}
+      </p>
+      <p className="vessel-caption">
+        Schematic educational visualization -- not an anatomically accurate rendering, and not a diagnostic tool.
       </p>
     </div>
   );

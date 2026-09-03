@@ -93,12 +93,12 @@ export function useSimulation(): UseSimulationResult {
   const stoppingRef = useRef(false);
   const mountedRef = useRef(true);
 
-  useEffect(
-    () => () => {
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
       mountedRef.current = false;
-    },
-    []
-  );
+    };
+  }, []);
 
   // connecting -> running, once the socket actually opens.
   useEffect(() => {

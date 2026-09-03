@@ -38,49 +38,70 @@ function useLoadable<T>(load: () => Promise<{ ok: boolean; data?: T; error?: { m
   return state;
 }
 
+function dotState(status: Loadable<unknown>["status"]): "is-ok" | "is-warn" | "is-error" {
+  if (status === "success") return "is-ok";
+  if (status === "error") return "is-error";
+  return "is-warn";
+}
+
 export function StatusOverview() {
   const health = useLoadable<HealthResponse>(getHealth);
   const models = useLoadable<ModelsResponse>(getModels);
   const datasets = useLoadable<DatasetsResponse>(getDatasets);
 
   return (
-    <section aria-label="Backend status">
-      <h2>Backend status</h2>
+    <section aria-label="Backend status" className="card">
+      <h2 className="visually-hidden">Backend status</h2>
 
-      <div data-testid="health-status">
-        {health.status === "loading" && <p>Checking backend health...</p>}
-        {health.status === "error" && <p role="alert">Backend unreachable: {health.message}</p>}
-        {health.status === "success" && (
-          <p>
-            Status: {health.data.status} (model loaded: {String(health.data.model_service_loaded)})
-          </p>
-        )}
-      </div>
+      <div className="backend-status-grid">
+        <div data-testid="health-status">
+          <span className={`chip-dot ${dotState(health.status)}`} style={{ display: "inline-block", marginRight: "0.4rem" }} />
+          {health.status === "loading" && <span className="status-row-value">Checking backend health...</span>}
+          {health.status === "error" && (
+            <span className="status-row-value" role="alert">
+              Backend unreachable: {health.message}
+            </span>
+          )}
+          {health.status === "success" && (
+            <span className="status-row-value">
+              Status: {health.data.status} (model loaded: {String(health.data.model_service_loaded)})
+            </span>
+          )}
+        </div>
 
-      <div data-testid="model-status">
-        {models.status === "loading" && <p>Loading model info...</p>}
-        {models.status === "error" && <p role="alert">Could not load model info: {models.message}</p>}
-        {models.status === "success" &&
-          (models.data.models.length > 0 ? (
-            <p>
-              Model: {models.data.models[0].model_version} ({models.data.models[0].model_type})
-            </p>
-          ) : (
-            <p>No model currently served.</p>
-          ))}
-      </div>
+        <div data-testid="model-status">
+          <div className="status-row-label">Model</div>
+          {models.status === "loading" && <div className="status-row-value">Loading model info...</div>}
+          {models.status === "error" && (
+            <div className="status-row-value" role="alert">
+              Could not load model info: {models.message}
+            </div>
+          )}
+          {models.status === "success" &&
+            (models.data.models.length > 0 ? (
+              <div className="status-row-value">
+                {models.data.models[0].model_version} ({models.data.models[0].model_type})
+              </div>
+            ) : (
+              <div className="status-row-value">No model currently served.</div>
+            ))}
+        </div>
 
-      <div data-testid="dataset-status">
-        {datasets.status === "loading" && <p>Loading dataset info...</p>}
-        {datasets.status === "error" && (
-          <p role="alert">Could not load dataset info: {datasets.message}</p>
-        )}
-        {datasets.status === "success" &&
-          (datasets.data.datasets.length > 0 ? (
-            <p>Dataset: {datasets.data.datasets[0].dataset_version}</p>
-          ) : (
-            <p>No dataset metadata available.</p>
-          ))}
+        <div data-testid="dataset-status">
+          <div className="status-row-label">Dataset</div>
+          {datasets.status === "loading" && <div className="status-row-value">Loading dataset info...</div>}
+          {datasets.status === "error" && (
+            <div className="status-row-value" role="alert">
+              Could not load dataset info: {datasets.message}
+            </div>
+          )}
+          {datasets.status === "success" &&
+            (datasets.data.datasets.length > 0 ? (
+              <div className="status-row-value">{datasets.data.datasets[0].dataset_version}</div>
+            ) : (
+              <div className="status-row-value">No dataset metadata available.</div>
+            ))}
+        </div>
       </div>
     </section>
   );

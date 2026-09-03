@@ -41,7 +41,7 @@ export interface MLPredictionPanelProps {
 
 export function MLPredictionPanel({ status, prediction, error, modelVersion }: MLPredictionPanelProps) {
   return (
-    <section aria-label="ML flow-state prediction" data-testid="ml-prediction-panel">
+    <section aria-label="ML flow-state prediction" data-testid="ml-prediction-panel" className="card">
       <h2>ML Prediction</h2>
       {renderBody({ status, prediction, error, modelVersion })}
     </section>
@@ -50,45 +50,71 @@ export function MLPredictionPanel({ status, prediction, error, modelVersion }: M
 
 function renderBody({ status, prediction, error, modelVersion }: MLPredictionPanelProps) {
   if (status === "idle") {
-    return <p data-testid="ml-idle">Start a simulation to see ML predictions.</p>;
+    return (
+      <p className="ml-placeholder" data-testid="ml-idle">
+        Start a simulation to see ML predictions.
+      </p>
+    );
   }
 
   if (status === "error") {
     return (
-      <p role="alert" data-testid="ml-error">
+      <p role="alert" className="alert" data-testid="ml-error">
         {error ?? "The simulation encountered an error."}
       </p>
     );
   }
 
   if (prediction) {
+    const confidencePct = prediction.confidence * 100;
     return (
       <>
-        <dl data-testid="ml-available">
-          <dt>Predicted flow state</dt>
-          <dd data-testid="ml-flow-state">{prediction.flow_state}</dd>
-          <dt>Model confidence</dt>
-          <dd data-testid="ml-confidence">{(prediction.confidence * 100).toFixed(1)}%</dd>
+        <div data-testid="ml-available">
+          <div className="readout-label">Predicted flow state</div>
+          <span className="ml-flow-state">
+            <span className="ml-flow-dot" data-flow={prediction.flow_state} />
+            <span data-testid="ml-flow-state">{prediction.flow_state}</span>
+          </span>
+
+          <div className="confidence-track" aria-hidden="true">
+            <div className="confidence-fill" style={{ width: `${confidencePct}%` }} />
+          </div>
+
+          <div className="ml-meta-row">
+            <span>Model confidence</span>
+            <span className="value" data-testid="ml-confidence">
+              {confidencePct.toFixed(1)}%
+            </span>
+          </div>
+
           {modelVersion && (
-            <>
-              <dt>Model version</dt>
-              <dd data-testid="ml-model-version">{modelVersion}</dd>
-            </>
+            <div className="ml-meta-row">
+              <span>Model version</span>
+              <span className="value" data-testid="ml-model-version">
+                {modelVersion}
+              </span>
+            </div>
           )}
-        </dl>
-        <p>
-          <em>
-            Model confidence from a classifier trained only on synthetic simulation data -- not a diagnostic
-            probability or medical assessment.
-          </em>
+        </div>
+        <p className="card-note">
+          Model confidence from a classifier trained only on synthetic simulation data -- not a diagnostic
+          probability or medical assessment.
         </p>
       </>
     );
   }
 
   if (status === "stopped") {
-    return <p data-testid="ml-none-before-stop">Simulation ended before a prediction was produced.</p>;
+    return (
+      <p className="ml-placeholder" data-testid="ml-none-before-stop">
+        Simulation ended before a prediction was produced.
+      </p>
+    );
   }
 
-  return <p data-testid="ml-warmup">Prediction warming up -- more simulation data is required.</p>;
+  return (
+    <p className="ml-placeholder" data-testid="ml-warmup">
+      Prediction warming up -- more simulation data is required.
+    </p>
+  );
 }

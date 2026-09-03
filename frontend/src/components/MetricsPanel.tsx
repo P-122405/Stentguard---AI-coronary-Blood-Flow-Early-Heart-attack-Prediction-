@@ -80,9 +80,10 @@ function LineChart({ testId, title, unit, series }: { testId: string; title: str
   const allValues = series.flatMap((s) => s.values);
   const min = Math.min(...allValues);
   const max = Math.max(...allValues);
+  const midY = CHART_PADDING + (CHART_HEIGHT - CHART_PADDING * 2) / 2;
 
   return (
-    <figure data-testid={testId}>
+    <figure className="chart-figure" data-testid={testId}>
       <figcaption>
         {title} ({unit})
       </figcaption>
@@ -90,12 +91,35 @@ function LineChart({ testId, title, unit, series }: { testId: string; title: str
         viewBox={`0 0 ${CHART_WIDTH} ${CHART_HEIGHT}`}
         role="img"
         aria-label={`${title} over time, in ${unit}, ranging from ${min.toFixed(1)} to ${max.toFixed(1)}`}
-        style={{ width: "100%", height: "auto" }}
       >
-        <text x={CHART_PADDING} y={14} fontSize={10}>
+        <line
+          x1={CHART_PADDING}
+          y1={CHART_PADDING}
+          x2={CHART_WIDTH - CHART_PADDING}
+          y2={CHART_PADDING}
+          stroke="currentColor"
+          strokeOpacity={0.12}
+        />
+        <line
+          x1={CHART_PADDING}
+          y1={midY}
+          x2={CHART_WIDTH - CHART_PADDING}
+          y2={midY}
+          stroke="currentColor"
+          strokeOpacity={0.12}
+        />
+        <line
+          x1={CHART_PADDING}
+          y1={CHART_HEIGHT - CHART_PADDING}
+          x2={CHART_WIDTH - CHART_PADDING}
+          y2={CHART_HEIGHT - CHART_PADDING}
+          stroke="currentColor"
+          strokeOpacity={0.12}
+        />
+        <text x={CHART_PADDING} y={14} fontSize={10} fill="currentColor" opacity={0.55}>
           {max.toFixed(1)}
         </text>
-        <text x={CHART_PADDING} y={CHART_HEIGHT - 8} fontSize={10}>
+        <text x={CHART_PADDING} y={CHART_HEIGHT - 8} fontSize={10} fill="currentColor" opacity={0.55}>
           {min.toFixed(1)}
         </text>
         {series.map((s) => (
@@ -105,14 +129,17 @@ function LineChart({ testId, title, unit, series }: { testId: string; title: str
             fill="none"
             stroke={s.color}
             strokeWidth={2}
+            strokeLinejoin="round"
+            strokeLinecap="round"
             strokeDasharray={s.dash}
             points={scaleToPoints(s.values, CHART_WIDTH, CHART_HEIGHT, CHART_PADDING, min, max)}
           />
         ))}
       </svg>
-      <ul>
+      <ul className="chart-legend">
         {series.map((s) => (
           <li key={s.id}>
+            <span className="legend-swatch" style={{ background: s.color }} />
             {s.label} ({s.dash ? "dashed line" : "solid line"}): latest {s.values[s.values.length - 1].toFixed(2)}{" "}
             {unit}
           </li>
@@ -175,9 +202,11 @@ export interface MetricsPanelProps {
 export function MetricsPanel({ history, sessionMetrics, metricsError }: MetricsPanelProps) {
   if (history.length === 0) {
     return (
-      <section aria-label="Simulation metrics" data-testid="metrics-panel">
+      <section aria-label="Simulation metrics" data-testid="metrics-panel" className="card">
         <h2>Metrics</h2>
-        <p data-testid="metrics-empty">No simulation data yet -- charts will appear once a simulation is running.</p>
+        <p className="metrics-empty-state" data-testid="metrics-empty">
+          No simulation data yet -- charts will appear once a simulation is running.
+        </p>
       </section>
     );
   }
@@ -187,7 +216,7 @@ export function MetricsPanel({ history, sessionMetrics, metricsError }: MetricsP
   const flowProximal = history.map((f) => f.flow.proximal);
 
   return (
-    <section aria-label="Simulation metrics" data-testid="metrics-panel">
+    <section aria-label="Simulation metrics" data-testid="metrics-panel" className="card">
       <h2>Metrics</h2>
 
       <LineChart
@@ -222,12 +251,16 @@ export function MetricsPanel({ history, sessionMetrics, metricsError }: MetricsP
 
       <div data-testid="derived-metrics">
         <h3>Session-level derived metrics</h3>
-        {metricsError && <p role="alert">{metricsError}</p>}
-        {!metricsError && !sessionMetrics && <p>Loading session metrics...</p>}
+        {metricsError && (
+          <p role="alert" className="alert">
+            {metricsError}
+          </p>
+        )}
+        {!metricsError && !sessionMetrics && <p className="ml-placeholder">Loading session metrics...</p>}
         {sessionMetrics && (
-          <dl>
+          <dl className="derived-metrics-grid">
             {buildMetricRows(sessionMetrics).map((row) => (
-              <div key={row.label}>
+              <div className="derived-metric" key={row.label}>
                 <dt>{row.label}</dt>
                 <dd>
                   {row.value.toFixed(3)} {unitLabel(sessionMetrics, row.unitCategory)}
