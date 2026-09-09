@@ -32,8 +32,10 @@ from datetime import datetime, timezone
 
 from backend.app.schemas.scenario import ScenarioConfig
 from backend.app.schemas.simulation import SessionStatus
+from simulation.stentguard_sim.dense_vessel_state import DEFAULT_DENSE_NODE_COUNT, dense_vessel_state_from_result
 from simulation.stentguard_sim.results import SimulationResult
 from simulation.stentguard_sim.scenarios.presets import simulate, simulate_after_stent
+from simulation.stentguard_sim.vessel_state import VesselState
 
 
 class SessionNotFoundError(KeyError):
@@ -54,6 +56,74 @@ class SimulationSession:
     created_at: str
     result: SimulationResult
     stopped_at: str | None = None
+
+
+def dense_vessel_state_for_session(
+    session: SimulationSession,
+    idx: int,
+    *,
+    n_samples: int = DEFAULT_DENSE_NODE_COUNT,
+    vessel_id: str | None = None,
+    stent_effectiveness: float | None = None,
+) -> VesselState:
+    """Core Phase 2E integration seam:
+    ``SimulationSession`` -> ``dense_vessel_state_from_result`` (Core
+    Phase 2D, unmodified) -> the canonical ``VesselState``. Reuses
+    ``session.result`` -- the exact same already-computed, already-
+    cached ``SimulationResult`` the WebSocket stream layer
+    (``backend.app.services.simulation_stream``) already replays --
+    with zero new physics, geometry, or numerical logic: every value
+    on the returned ``VesselState`` traces back to either an
+    already-tested pure geometry function (2B/2C) or an
+    already-computed ``SimulationResult`` field, exactly as
+    ``dense_vessel_state_from_result``'s own docstring documents.
+
+    WHY THIS MODULE, NOT ``simulation_stream.py``: that module is
+    "the existing place the stream is constructed from
+    ``SimulationResult``" (its own ``_build_frame``) -- but it also
+    unconditionally imports ``backend.app.services.inference`` at
+    module load time, which requires ``sklearn``. ``SimulationSession``
+    /``SimulationSessionStore`` (this module) is the actual foundational
+    session data model both the REST ``/start`` endpoint and the WS
+    stream layer already build on -- ``simulation_stream.py`` already
+    imports ``SimulationSession`` from here, never the reverse -- so
+    placing the seam here keeps it reachable from both the REST and WS
+    layers without adding a new dependency edge, and without coupling
+    this integration point to ``sklearn`` any more tightly than it
+    already is.
+
+    NOT WIRED INTO THE WS WIRE PAYLOAD: ``StreamFrame``/
+    ``GeometrySummary`` (``backend.app.schemas.simulation``) are
+    unmodified by Phase 2E, and this function is not called anywhere
+    in ``simulation_stream.py``'s per-tick loop -- computing a dense
+    mesh on every emitted frame for a value nothing yet consumes would
+    be wasted work with no purpose. This establishes the integration
+    seam only; wiring it into the wire contract is explicitly Phase 2F
+    scope, not this function's.
+
+    ``vessel_id``/``stent_effectiveness``: ``SimulationSession`` alone
+    carries neither a linked Phase 1 ``Vessel`` record id nor a
+    stent-effectiveness value today -- ``ScenarioConfig.stent
+    .effectiveness`` is only known at session-*start* time
+    (``_run_scenario`` below already folds it into the residual
+    ``stenosis_percentage`` baked into ``session.result.scenario``,
+    per the existing, already-tested Phase 5 Step 6B behavior) and is
+    not retained on ``SimulationSession`` itself. Exposed here as
+    optional pass-throughs, mirroring ``dense_vessel_state_from_result``
+    exactly, for a caller that separately has that context; wiring a
+    *real* value sourced from the session itself would require adding
+    a new field to ``SimulationSession`` -- a genuine but out-of-scope-
+    for-this-phase data-model change, deliberately left unresolved
+    rather than silently done. Both default to ``None``, matching
+    today's actual honest state: no stent region, no vessel linkage.
+    """
+    return dense_vessel_state_from_result(
+        session.result,
+        idx,
+        n_samples=n_samples,
+        vessel_id=vessel_id,
+        stent_effectiveness=stent_effectiveness,
+    )
 
 
 def _run_scenario(config: ScenarioConfig) -> SimulationResult:
