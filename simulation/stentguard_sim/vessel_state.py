@@ -25,26 +25,34 @@ Lesion/Stent domain, read from SQLite) -- this module's ``VesselState``
 is a different, *dynamic*, per-simulation-tick concept and deliberately
 does not share that name to avoid the collision.
 
-SCOPE (Core Phase 2A only -- see the Phase 2 architecture review,
-Section 16, stage 2A): this module defines the DATA MODEL and one
+SCOPE (Core Phase 2A/2C -- see the Phase 2 architecture review,
+Section 16, stages 2A/2C): this module defines the DATA MODEL and one
 TRANSITIONAL adapter that reshapes today's already-real, already-
 computed 0D simulation output into the new N-node-capable shape. It
 does not implement:
   - Phase 2B: real curved centerline geometry (nodes here lay out on a
     straight line, x_mm/y_mm are placeholders -- see
     ``vessel_state_from_result``'s own docstring)
-  - Phase 2C: real lesion/stent *location* modeling (``s_start_frac``/
-    ``s_end_frac`` stay ``None`` from this adapter)
   - Phase 2D: a real spatial hemodynamic solver (only 3 nodes exist,
     matching today's actual 2-segment baseline/stenosis physics
     resolution -- not a dense N-point sampling)
   - Phase 2E: real stent-effect wiring (the adapter accepts an already-
     known ``stent_effectiveness`` as a plain pass-through parameter; it
     computes nothing about stenting itself)
+As of Core Phase 2C, ``StenosisRegion.s_start_frac``/``s_end_frac``
+ARE populated by ``vessel_state_from_result`` -- a deterministic
+lesion interval derived from ``ScenarioParams.stenosis_length_mm``/
+``vessel_length_mm`` (see ``centered_lesion_interval_frac`` below),
+never a fabricated or clinically-derived location. ``StentRegion``'s
+own ``s_start_frac``/``s_end_frac`` remain ``None`` -- real stent
+*location* modeling is out of Phase 2C's "stenosis geometry coupling
+only" scope.
 No new physics, formula, or numerical scheme is introduced anywhere in
 this file -- every value ``vessel_state_from_result`` places into the
 model is copied unmodified from an already-computed, already-tested
-``SimulationResult`` field.
+``SimulationResult`` field, except the Phase 2C lesion interval, which
+is pure geometry (two length fields already on ``ScenarioParams``),
+never a hemodynamic quantity.
 
 UNITS: mm / mmHg / mL/s / m/s (display/API units), matching
 ``results.SimulationResult`` and ``backend/app/schemas/simulation.py``
@@ -86,6 +94,45 @@ location is Phase 2C scope."""
 def _require(condition: bool, message: str) -> None:
     if not condition:
         raise ValueError(message)
+
+
+def centered_lesion_interval_frac(
+    vessel_length_mm: float,
+    stenosis_length_mm: float,
+    *,
+    center_frac: float = PLACEHOLDER_STENOSIS_CENTER_S_FRAC,
+) -> tuple[float, float]:
+    """Deterministic ``(s_start_frac, s_end_frac)`` lesion interval
+    (Core Phase 2C), derived from the two length fields
+    ``ScenarioParams`` already carries (``vessel_length_mm``,
+    ``stenosis_length_mm``) -- no new public parameter is introduced,
+    per the Phase 2C brief's own location decision ("if the existing
+    scenario data provides enough information ... use that existing
+    information rather than inventing a new public parameter").
+
+    Mirrors the exact convention already implemented independently by
+    ``frontend/src/components/VesselCanvas.tsx``'s own
+    ``stenosisSegmentFrac`` (half-width = ``stenosis_length_mm /
+    vessel_length_mm / 2``, centered at the same
+    ``PLACEHOLDER_STENOSIS_CENTER_S_FRAC`` this module already uses
+    for the throat node) -- re-derived here, not imported, since this
+    module has zero frontend dependency and, per the Phase 2C brief,
+    Python is now the authoritative geometry definition.
+
+    ``ScenarioParams.__post_init__`` already guarantees
+    ``0 < stenosis_length_mm <= vessel_length_mm``, so at the default
+    ``center_frac == 0.5`` the returned interval always lies within
+    ``[0.0, 1.0]`` (the extreme case -- a lesion spanning the entire
+    vessel -- yields exactly ``[0.0, 1.0]``); clamped below regardless,
+    defensively, in case a future caller ever supplies an off-center
+    ``center_frac``.
+    """
+    _require(vessel_length_mm > 0.0, "vessel_length_mm must be > 0")
+    _require(stenosis_length_mm > 0.0, "stenosis_length_mm must be > 0")
+    half_width_frac = stenosis_length_mm / vessel_length_mm / 2.0
+    start = max(0.0, center_frac - half_width_frac)
+    end = min(1.0, center_frac + half_width_frac)
+    return start, end
 
 
 @dataclass(frozen=True)
@@ -239,6 +286,15 @@ def vessel_state_from_result(
     from a stented run; a caller that already knows (e.g. Phase 1's
     ``ScenarioConfig.stent``) must supply it. Wiring a real caller
     through is Phase 2E scope, not this function's.
+
+    ``StenosisRegion.s_start_frac``/``s_end_frac`` (Core Phase 2C): set
+    to ``centered_lesion_interval_frac(scenario.vessel_length_mm,
+    scenario.stenosis_length_mm)`` whenever a stenosis is present --
+    real, explicit spatial bounds derived from two length fields
+    ``ScenarioParams`` already carries, not fabricated and not a new
+    public parameter. Left ``None`` when no stenosis is present,
+    matching ``severity_pct``'s own existing None-when-absent
+    convention.
     """
     _require(0 <= idx < len(result.time), f"idx {idx} out of range for a {len(result.time)}-sample trajectory")
 
@@ -275,9 +331,17 @@ def vessel_state_from_result(
     )
 
     stenosis_present = scenario.stenosis_percentage > 0.0
+    if stenosis_present:
+        lesion_start_frac, lesion_end_frac = centered_lesion_interval_frac(
+            scenario.vessel_length_mm, scenario.stenosis_length_mm
+        )
+    else:
+        lesion_start_frac = lesion_end_frac = None
     stenosis = StenosisRegion(
         present=stenosis_present,
         severity_pct=scenario.stenosis_percentage if stenosis_present else None,
+        s_start_frac=lesion_start_frac,
+        s_end_frac=lesion_end_frac,
     )
 
     stent_present = stent_effectiveness is not None

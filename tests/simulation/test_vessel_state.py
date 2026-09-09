@@ -26,6 +26,7 @@ from simulation.stentguard_sim.vessel_state import (
     StenosisRegion,
     StentRegion,
     VesselState,
+    centered_lesion_interval_frac,
     vessel_state_from_result,
 )
 
@@ -137,12 +138,35 @@ def test_stenosis_region_present_with_severity(severe_result):
     assert state.stenosis.severity_pct == severe_result.scenario.stenosis_percentage
 
 
-def test_stenosis_region_location_is_unmodeled_placeholder_in_phase_2a(severe_result):
-    """Location fields stay None from the transitional adapter -- real
-    lesion-location modeling is Phase 2C scope, not fabricated here."""
+def test_stenosis_region_location_is_derived_from_length_fields_in_phase_2c(severe_result):
+    """Core Phase 2C: location fields are now real, deterministic
+    spatial bounds derived from the scenario's own vessel/stenosis
+    length fields -- no longer left None, and not a clinically
+    meaningful location invented out of thin air."""
     state = vessel_state_from_result(severe_result, idx=0)
+    scenario = severe_result.scenario
+    expected_start, expected_end = centered_lesion_interval_frac(
+        scenario.vessel_length_mm, scenario.stenosis_length_mm
+    )
+    assert state.stenosis.s_start_frac == pytest.approx(expected_start)
+    assert state.stenosis.s_end_frac == pytest.approx(expected_end)
+    # The throat node still sits at the lesion's center, unchanged from Phase 2A.
+    assert state.stenosis.s_start_frac < PLACEHOLDER_STENOSIS_CENTER_S_FRAC < state.stenosis.s_end_frac
+
+
+def test_stenosis_region_location_stays_none_when_no_stenosis_present(healthy_result):
+    state = vessel_state_from_result(healthy_result, idx=0)
+    assert state.stenosis.present is False
     assert state.stenosis.s_start_frac is None
     assert state.stenosis.s_end_frac is None
+
+
+def test_stenosis_region_location_widens_with_a_longer_stenosis_length():
+    narrow = vessel_state_from_result(simulate(stenosis_percentage=40.0, stenosis_length_mm=4.0), idx=0)
+    wide = vessel_state_from_result(simulate(stenosis_percentage=40.0, stenosis_length_mm=12.0), idx=0)
+    narrow_width = narrow.stenosis.s_end_frac - narrow.stenosis.s_start_frac
+    wide_width = wide.stenosis.s_end_frac - wide.stenosis.s_start_frac
+    assert wide_width > narrow_width
 
 
 def test_stenosis_region_rejects_severity_without_present():
@@ -333,3 +357,31 @@ def test_works_against_a_custom_continuous_severity_scenario():
     result = simulate(stenosis_percentage=42.0)
     state = vessel_state_from_result(result, idx=0)
     assert state.stenosis.severity_pct == 42.0
+
+
+# --------------------------------------------------------------------------
+# centered_lesion_interval_frac (Core Phase 2C location derivation).
+# --------------------------------------------------------------------------
+
+
+def test_centered_lesion_interval_is_symmetric_around_the_default_center():
+    start, end = centered_lesion_interval_frac(vessel_length_mm=40.0, stenosis_length_mm=8.0)
+    assert start == pytest.approx(0.4)
+    assert end == pytest.approx(0.6)
+    assert (start + end) / 2 == pytest.approx(PLACEHOLDER_STENOSIS_CENTER_S_FRAC)
+
+
+def test_centered_lesion_interval_clamps_to_the_full_vessel_span():
+    start, end = centered_lesion_interval_frac(vessel_length_mm=40.0, stenosis_length_mm=40.0)
+    assert start == pytest.approx(0.0)
+    assert end == pytest.approx(1.0)
+
+
+def test_centered_lesion_interval_rejects_non_positive_vessel_length():
+    with pytest.raises(ValueError, match="vessel_length_mm must be > 0"):
+        centered_lesion_interval_frac(vessel_length_mm=0.0, stenosis_length_mm=6.0)
+
+
+def test_centered_lesion_interval_rejects_non_positive_stenosis_length():
+    with pytest.raises(ValueError, match="stenosis_length_mm must be > 0"):
+        centered_lesion_interval_frac(vessel_length_mm=40.0, stenosis_length_mm=0.0)
