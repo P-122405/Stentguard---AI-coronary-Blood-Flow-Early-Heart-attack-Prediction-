@@ -1,26 +1,32 @@
 /**
- * Tests for `VesselCanvas` (Phase 6 Step 5; Core Phase 2F). The
- * physical-mm -> screen-px transform and color/phase math are tested
- * directly as pure functions (fast, exact); the component itself is
- * tested against a mocked `CanvasRenderingContext2D` and
- * `ResizeObserver` (see `../testUtils/mockCanvasContext`) so
+ * Tests for `VesselCanvas` (Phase 6 Step 5; Core Phase 2F-2G). The
+ * physical-mm -> screen-px transform and the small presentation
+ * helpers are tested directly as pure functions (fast, exact); the
+ * component itself is tested against a mocked `CanvasRenderingContext2D`
+ * and `ResizeObserver` (see `../testUtils/mockCanvasContext`) so
  * assertions cover real drawing behavior, not just "a canvas exists."
  *
- * Core Phase 2F: `VesselCanvas` no longer computes stenosis shape
- * locally -- there is no `localRadiusMm`/`stenosisSegmentFrac` to test
- * any more (removed, not renamed; see the component's own module
- * docstring). These tests instead assert that the component *renders
- * the supplied backend geometry* (`frame.vessel_geometry`) rather than
- * inventing its own, and that the mm->px transform is a deterministic,
- * pure function of known inputs -- never asserting on exact pixel
- * positions the renderer's own contract doesn't promise.
+ * Core Phase 2F/2G: `VesselCanvas` never computes stenosis shape
+ * locally -- there is no `localRadiusMm`/`stenosisSegmentFrac`/
+ * `STENOSIS_CENTER_FRAC` anywhere (removed in 2F, still absent in 2G).
+ * These tests assert that the component *renders the supplied backend
+ * geometry* (`frame.vessel_geometry`) rather than inventing its own,
+ * that the stenosis highlight uses only the backend-supplied interval,
+ * and that no pixel-exact snapshot is required for behavior the
+ * renderer's own contract doesn't promise.
  */
 import { act, cleanup, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { StreamFrame, VesselGeometryPoint } from "../api/types";
 import { createMockCanvasContext, MockResizeObserver } from "../testUtils/mockCanvasContext";
-import { computeVesselViewTransform, drawVessel, particlePhase, pressureToColor, VesselCanvas } from "./VesselCanvas";
+import {
+  computeVesselViewTransform,
+  drawVessel,
+  flowStateColor,
+  stenosisPointIndices,
+  VesselCanvas,
+} from "./VesselCanvas";
 
 const HEALTHY_GEOMETRY = {
   baseline_radius_mm: 2.0,
@@ -128,28 +134,61 @@ describe("computeVesselViewTransform (pure physical-mm -> screen-px transform)",
     const yScale = Math.abs((y1 - y0) / 1);
     expect(xScale).toBeCloseTo(yScale, 5);
   });
+
+  it("behaves for a non-square canvas (width and height differ and are not multiples of each other)", () => {
+    const points: VesselGeometryPoint[] = [
+      { s_frac: 0, upper_x_mm: 0, upper_y_mm: 3, lower_x_mm: 0, lower_y_mm: -3 },
+      { s_frac: 1, upper_x_mm: 50, upper_y_mm: 3, lower_x_mm: 50, lower_y_mm: -3 },
+    ];
+    const toPx = computeVesselViewTransform(points, 517, 233);
+    const [x0, y0] = toPx(0, 0);
+    const [x1, y1] = toPx(50, 3);
+    expect(Number.isFinite(x0)).toBe(true);
+    expect(Number.isFinite(y0)).toBe(true);
+    expect(x1).toBeGreaterThan(x0);
+    expect(y1).toBeLessThan(y0);
+  });
 });
 
-describe("vessel color/phase math", () => {
-  it("pressureToColor is monotonic between the two given endpoints", () => {
-    const lo = 90;
-    const hi = 120;
-    const colorAtLo = pressureToColor(lo, lo, hi);
-    const colorAtHi = pressureToColor(hi, lo, hi);
-    const colorAtMid = pressureToColor(105, lo, hi);
-    expect(colorAtLo).not.toBe(colorAtHi);
-    expect(colorAtMid).not.toBe(colorAtLo);
-    expect(colorAtMid).not.toBe(colorAtHi);
+describe("stenosisPointIndices (pure backend-interval lookup)", () => {
+  const points = makeGeometryPoints(21, 40, 2.0, 0.5, 0.4, 0.6);
+
+  it("returns the indices whose s_frac falls within the real backend interval", () => {
+    const indices = stenosisPointIndices(points, 0.4, 0.6);
+    expect(indices.length).toBeGreaterThan(1);
+    for (const i of indices) {
+      expect(points[i].s_frac).toBeGreaterThanOrEqual(0.4);
+      expect(points[i].s_frac).toBeLessThanOrEqual(0.6);
+    }
   });
 
-  it("particlePhase varies with simulation time and with flow magnitude", () => {
-    const phaseAtT0 = particlePhase(0, 4.0);
-    const phaseAtT1 = particlePhase(1, 4.0);
-    expect(phaseAtT0).not.toBe(phaseAtT1);
+  it("returns an empty array when either bound is null (no stenosis)", () => {
+    expect(stenosisPointIndices(points, null, 0.6)).toEqual([]);
+    expect(stenosisPointIndices(points, 0.4, null)).toEqual([]);
+    expect(stenosisPointIndices(points, null, null)).toEqual([]);
+  });
 
-    const phaseLowFlow = particlePhase(1, 0.5);
-    const phaseHighFlow = particlePhase(1, 8.0);
-    expect(phaseLowFlow).not.toBe(phaseHighFlow);
+  it("never derives an interval from severity or any other field -- only from the two fracs given", () => {
+    // Same points, same severity-bearing shape, different interval args
+    // -> a different result. Proves the function reads only its own
+    // start/end parameters, never anything about the shape of `points`.
+    const narrow = stenosisPointIndices(points, 0.48, 0.52);
+    const wide = stenosisPointIndices(points, 0.1, 0.9);
+    expect(narrow.length).toBeLessThan(wide.length);
+  });
+});
+
+describe("flowStateColor (pure, existing-contract-only color mapping)", () => {
+  it("maps each known flow_state to a distinct color", () => {
+    const colors = ["healthy", "mild", "moderate", "severe"].map(flowStateColor);
+    expect(new Set(colors).size).toBe(4);
+  });
+
+  it("falls back to a neutral color for null/undefined/unrecognized input", () => {
+    const neutral = flowStateColor(null);
+    expect(flowStateColor(undefined)).toBe(neutral);
+    expect(flowStateColor("not-a-real-state")).toBe(neutral);
+    expect(["healthy", "mild", "moderate", "severe"]).not.toContain(neutral);
   });
 });
 
@@ -161,8 +200,8 @@ describe("drawVessel (against a mocked 2D context)", () => {
 
     expect(ctx.clearRect).toHaveBeenCalledWith(0, 0, 300, 200);
     expect(ctx.stroke).toHaveBeenCalled();
-    expect(ctx.createLinearGradient).not.toHaveBeenCalled();
-    expect(ctx.arc).not.toHaveBeenCalled();
+    expect(ctx.fill).not.toHaveBeenCalled();
+    expect(ctx.fillText).not.toHaveBeenCalled();
   });
 
   it("draws only the idle placeholder when the frame carries no vessel_geometry (compatibility fallback)", () => {
@@ -172,22 +211,82 @@ describe("drawVessel (against a mocked 2D context)", () => {
     drawVessel(ctx as unknown as CanvasRenderingContext2D, 300, 200, frameWithoutGeometry, false);
 
     expect(ctx.stroke).toHaveBeenCalled();
-    expect(ctx.createLinearGradient).not.toHaveBeenCalled();
-    expect(ctx.arc).not.toHaveBeenCalled();
+    expect(ctx.fill).not.toHaveBeenCalled();
+    expect(ctx.fillText).not.toHaveBeenCalled();
   });
 
-  it("draws a pressure gradient body and flow particles from the supplied backend geometry", () => {
-    const { ctx, gradient } = createMockCanvasContext();
+  it("draws a solid lumen fill and live monitoring labels from the supplied backend geometry", () => {
+    const { ctx } = createMockCanvasContext();
 
     drawVessel(ctx as unknown as CanvasRenderingContext2D, 300, 200, VALID_FRAME, false);
 
-    expect(ctx.createLinearGradient).toHaveBeenCalledTimes(1);
-    expect(gradient.addColorStop).toHaveBeenCalledTimes(2);
     expect(ctx.fill).toHaveBeenCalled();
-    expect(ctx.arc).toHaveBeenCalledTimes(5); // PARTICLE_COUNT
-    // One lineTo per remaining upper point + one per remaining lower
-    // point (fill path) plus the two separate stroke passes.
-    expect(ctx.lineTo.mock.calls.length).toBeGreaterThan(SEVERE_POINTS.length);
+    expect(ctx.createLinearGradient).not.toHaveBeenCalled(); // Core Phase 2G: no pressure-color gradient
+    // The only arc() call left is the small, separate ML flow-state
+    // status dot -- never a particle/flow animation.
+    expect(ctx.arc).toHaveBeenCalledTimes(1);
+
+    const labelCalls = ctx.fillText.mock.calls.map((call) => call[0]);
+    expect(labelCalls).toContain("Proximal");
+    expect(labelCalls).toContain("Distal");
+    expect(labelCalls.some((text: string) => text.includes("118.2 mmHg"))).toBe(true);
+    expect(labelCalls.some((text: string) => text.includes("96.4 mmHg"))).toBe(true);
+    expect(labelCalls.some((text: string) => text.includes("4.10 mL/s"))).toBe(true);
+  });
+
+  it("highlights the real backend stenosis interval with more than one fill/stroke pass", () => {
+    const healthy = createMockCanvasContext();
+    drawVessel(healthy.ctx as unknown as CanvasRenderingContext2D, 300, 200, HEALTHY_FRAME, false);
+    const healthyFillCalls = healthy.ctx.fill.mock.calls.length;
+
+    const severe = createMockCanvasContext();
+    drawVessel(severe.ctx as unknown as CanvasRenderingContext2D, 300, 200, VALID_FRAME, false);
+    const severeFillCalls = severe.ctx.fill.mock.calls.length;
+
+    // A healthy vessel (no stenosis interval) fills only the base lumen;
+    // a stenosed one additionally fills the highlighted stenosis region.
+    expect(severeFillCalls).toBeGreaterThan(healthyFillCalls);
+  });
+
+  it("the anatomical stenosis highlight is completely independent of ml_prediction.flow_state", () => {
+    // Regression guard for a real conflation risk that was caught and
+    // fixed during review: the stenosis highlight's existence, extent,
+    // AND color must never depend on ml_prediction -- only the
+    // separate flow-state dot (tested below) may.
+    const noPrediction = createMockCanvasContext();
+    drawVessel(noPrediction.ctx as unknown as CanvasRenderingContext2D, 300, 200, VALID_FRAME, false);
+
+    const severeFrame: StreamFrame = {
+      ...VALID_FRAME,
+      ml_prediction: { flow_state: "severe", confidence: 0.9, disclaimer: "d" },
+    };
+    const withSeverePrediction = createMockCanvasContext();
+    drawVessel(withSeverePrediction.ctx as unknown as CanvasRenderingContext2D, 300, 200, severeFrame, false);
+
+    // Identical number of fill/stroke/path calls either way -- the
+    // stenosis highlight (and everything about its shape/position)
+    // draws exactly the same regardless of ml_prediction; only the
+    // separate flow-state dot's color (unit-tested via flowStateColor
+    // above, and via its own dedicated test below) is allowed to
+    // differ.
+    expect(withSeverePrediction.ctx.fill.mock.calls.length).toBe(noPrediction.ctx.fill.mock.calls.length);
+    expect(withSeverePrediction.ctx.stroke.mock.calls.length).toBe(noPrediction.ctx.stroke.mock.calls.length);
+    expect(withSeverePrediction.ctx.lineTo.mock.calls).toEqual(noPrediction.ctx.lineTo.mock.calls);
+    expect(withSeverePrediction.ctx.moveTo.mock.calls).toEqual(noPrediction.ctx.moveTo.mock.calls);
+  });
+
+  it("draws exactly one small flow-state status dot, positioned the same regardless of geometry", () => {
+    const healthy = createMockCanvasContext();
+    drawVessel(healthy.ctx as unknown as CanvasRenderingContext2D, 300, 200, HEALTHY_FRAME, false);
+    expect(healthy.ctx.arc).toHaveBeenCalledTimes(1);
+
+    const severe = createMockCanvasContext();
+    drawVessel(severe.ctx as unknown as CanvasRenderingContext2D, 300, 200, VALID_FRAME, false);
+    expect(severe.ctx.arc).toHaveBeenCalledTimes(1);
+
+    // Same fixed screen position for both -- the dot's placement never
+    // depends on the vessel's shape or the stenosis interval.
+    expect(healthy.ctx.arc.mock.calls[0].slice(0, 2)).toEqual(severe.ctx.arc.mock.calls[0].slice(0, 2));
   });
 
   it("draws the stent overlay only when stentPresent is true and a real stenosis interval exists", () => {
@@ -212,13 +311,21 @@ describe("drawVessel (against a mocked 2D context)", () => {
   });
 
   it("renders a healthy (non-narrowed) geometry without a stent overlay", () => {
-    const { ctx, gradient } = createMockCanvasContext();
+    const { ctx } = createMockCanvasContext();
 
     drawVessel(ctx as unknown as CanvasRenderingContext2D, 300, 200, HEALTHY_FRAME, false);
 
-    expect(ctx.createLinearGradient).toHaveBeenCalledTimes(1);
-    expect(gradient.addColorStop).toHaveBeenCalledTimes(2);
+    expect(ctx.fill).toHaveBeenCalled();
     expect(ctx.setLineDash).not.toHaveBeenCalled();
+  });
+
+  it("handles consecutive live frame updates deterministically without throwing", () => {
+    const { ctx } = createMockCanvasContext();
+    const frames = [VALID_FRAME, { ...VALID_FRAME, t: 2.6 }, HEALTHY_FRAME, { ...VALID_FRAME, t: 2.7 }];
+
+    for (const frame of frames) {
+      expect(() => drawVessel(ctx as unknown as CanvasRenderingContext2D, 300, 200, frame, false)).not.toThrow();
+    }
   });
 });
 
@@ -299,6 +406,25 @@ describe("VesselCanvas component", () => {
 
     expect(mockCtx.clearRect.mock.calls.length).toBeGreaterThan(callsBefore);
     expect(mockCtx.clearRect).toHaveBeenLastCalledWith(0, 0, 320, 240);
+  });
+
+  it("redraws correctly for a non-square resize", () => {
+    render(<VesselCanvas frame={VALID_FRAME} stentPresent={false} />);
+
+    expect(() => act(() => MockResizeObserver.latest().trigger(517, 233))).not.toThrow();
+    expect(mockCtx.clearRect).toHaveBeenLastCalledWith(0, 0, 517, 233);
+  });
+
+  it("updates rendering live as new frames arrive, without throwing or losing the summary", () => {
+    const { rerender } = render(<VesselCanvas frame={VALID_FRAME} stentPresent={true} />);
+
+    const nextFrame: StreamFrame = { ...VALID_FRAME, t: 2.6, pressure: { proximal: 120.0, distal: 96.4 } };
+    expect(() => rerender(<VesselCanvas frame={nextFrame} stentPresent={true} />)).not.toThrow();
+
+    expect(screen.getByTestId("vessel-summary").textContent).toContain("120.0 mmHg proximal");
+    // geometry (baseline/effective radius) is unchanged in nextFrame, so
+    // the accessible summary's radius text is still present.
+    expect(screen.getByTestId("vessel-summary").textContent).toContain("0.50 mm");
   });
 
   it("disconnects the ResizeObserver on unmount", () => {

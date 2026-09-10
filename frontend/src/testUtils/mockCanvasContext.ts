@@ -5,7 +5,9 @@
  * add a heavy new dependency for no real benefit here, so this stubs
  * just the handful of methods `VesselCanvas` actually calls, letting
  * tests assert real drawing behavior (call counts/args) instead of
- * merely asserting a `<canvas>` element exists.
+ * merely asserting a `<canvas>` element exists. Core Phase 2G adds
+ * `fillText`/`font`/`textAlign`/`textBaseline` for the new proximal/
+ * distal and live-value text labels.
  */
 import { vi } from "vitest";
 
@@ -30,6 +32,10 @@ export function createMockCanvasContext() {
     restore: vi.fn(),
     setLineDash: vi.fn(),
     createLinearGradient: vi.fn(() => gradient),
+    fillText: vi.fn(),
+    font: "",
+    textAlign: "start" as CanvasTextAlign,
+    textBaseline: "alphabetic" as CanvasTextBaseline,
   };
   return { ctx, gradient };
 }

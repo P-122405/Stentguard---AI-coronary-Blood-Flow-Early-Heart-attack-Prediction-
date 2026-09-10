@@ -19,6 +19,15 @@
  * implemented in Phase 5) and passing it down as a plain prop --
  * `VesselCanvas` itself never gains API knowledge.
  *
+ * Core Phase 2G: the "Vessel Visualization" card is retitled "Live
+ * Vessel Monitor" and moved to read as this session's primary
+ * monitoring view rather than an isolated decorative canvas -- purely
+ * a heading/label change plus reusing the already-existing
+ * `simulation.status`/`sessionId` values this component already
+ * computes for the controls card, passed down as plain props. No new
+ * API call, no new state, no change to `VesselCanvas`'s own data
+ * contract (`frame`/`stentPresent`, unchanged).
+ *
  * Step 6 adds `MetricsPanel` (time-series pressure/flow charts + the
  * real `GET /metrics/{session_id}` summary) the same way: this
  * component owns `useMetricsHistory()` (the accumulation/fetch logic)
@@ -186,8 +195,16 @@ export function SimulationPanel() {
           )}
         </section>
 
-        <section aria-label="Vessel visualization card" className="card">
-          <h2>Vessel Visualization</h2>
+        <section aria-label="Live vessel monitor card" className="card">
+          <div className="card-header">
+            <h2>Live Vessel Monitor</h2>
+            {simulation.status !== "idle" && (
+              <span className="status-badge" data-status={simulation.status}>
+                <span className="chip-dot" />
+                {`Status: ${simulation.status}`}
+              </span>
+            )}
+          </div>
           <VesselCanvas frame={frame} stentPresent={stentPresent} />
         </section>
       </div>

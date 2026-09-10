@@ -1,5 +1,5 @@
 /**
- * Phase 6 Step 5 / Core Phase 2F: Canvas 2D vessel visualization
+ * Phase 6 Step 5 / Core Phase 2F-2G: Canvas 2D clinical vessel monitor
  * (Section 28: "Canvas 2D ... the vessel is a tapered tube in
  * cross-section"). Purely presentational -- receives the real
  * `StreamFrame` (reused unmodified from `api/types.ts`) and a
@@ -10,10 +10,10 @@
  * or a new metric; see `describeFrame` and the drawing helpers below
  * for exactly what each visual element encodes and why.
  *
- * DATA OWNERSHIP (Core Phase 2F): the vessel's SHAPE -- where the
- * stenosis is, how wide it is, how severe the narrowing is, what the
- * centerline/radius profile looks like -- is decided exclusively by
- * the canonical backend simulation geometry
+ * DATA OWNERSHIP (Core Phase 2F, unchanged by 2G): the vessel's SHAPE
+ * -- where the stenosis is, how wide it is, how severe the narrowing
+ * is, what the centerline/radius profile looks like -- is decided
+ * exclusively by the canonical backend simulation geometry
  * (`simulation/stentguard_sim/vessel_state.py`/`vessel_geometry.py`/
  * `stenosis_profile.py`), reaches this component pre-computed as
  * `frame.vessel_geometry` (`VesselGeometryPayload`: an upper/lower
@@ -22,11 +22,52 @@
  * reinterpreted, or second-guessed. This component's only geometric
  * responsibility is the pure physical-mm -> screen-px transform
  * (`computeVesselViewTransform`, below), never a decision about the
- * vessel's actual shape. Earlier revisions of this component computed
- * a schematic stenosis shape locally (`STENOSIS_CENTER_FRAC`,
- * `localRadiusMm`, `stenosisSegmentFrac`); those are removed, not
- * renamed -- there is now exactly one source of vessel geometry truth,
- * and it is the backend's.
+ * vessel's actual shape. There is no `STENOSIS_CENTER_FRAC`/
+ * `localRadiusMm`/`stenosisSegmentFrac` equivalent anywhere in this
+ * file, or ever again -- there is exactly one source of vessel
+ * geometry truth, and it is the backend's.
+ *
+ * CORE PHASE 2G -- CLINICAL MONITORING INTEGRATION: this revision
+ * replaces two Phase 2F rendering choices that risked reading as more
+ * physically meaningful than they were:
+ *   - the pressure-interpolated color GRADIENT across the whole lumen
+ *     is removed (smearing two real endpoint numbers into a
+ *     continuous fill invites misreading it as a spatially-resolved
+ *     pressure field, which this model does not have);
+ *   - the animated flow "particles" are removed (decorative motion
+ *     that could be misread as simulated blood flow/velocity, which
+ *     this component must never imply).
+ * In their place: a solid, flat clinical lumen fill; a distinct
+ * stenosis-region highlight drawn ONLY across the real backend
+ * `stenosis_s_start_frac`/`stenosis_s_end_frac` interval, in a FIXED
+ * color that never depends on any prediction (never inferred from
+ * severity here, and never conflated with the ML signal below either);
+ * and plain text labels placing each of `frame.pressure.proximal`/
+ * `distal` at its own real corresponding end (never one scalar
+ * smeared across every node) alongside "Proximal"/"Distal"
+ * orientation labels.
+ *
+ * The ONLY normal/abnormal-style visual state this component
+ * introduces is a small, separate status dot (`drawFlowStateIndicator`)
+ * -- deliberately NOT the same element as the stenosis highlight, and
+ * deliberately not sharing its color. Whether/where a stenosis
+ * highlight appears is decided ENTIRELY by backend geometry;
+ * `frame.ml_prediction.flow_state` (the already-existing, already-
+ * tested categorical contract `MLPredictionPanel`'s own `ml-flow-dot`
+ * already uses the identical `--flow-*` palette for) drives ONLY that
+ * separate dot's color -- neutral gray whenever no prediction yet
+ * exists, exactly matching `MLPredictionPanel`'s own honest "not yet
+ * available" framing. This split is intentional: an earlier draft of
+ * this revision colored the stenosis highlight itself by
+ * `flow_state`, which risked visually implying the ML classification
+ * had determined the lesion's location/shape/severity -- it had not,
+ * structurally (`stenosisIndices` never reads `ml_prediction` at all),
+ * but the shared color made that easy to misread. Keeping the two
+ * visually and chromatically separate is the fix. No animation is
+ * used anywhere in this file: Section 28's original "the vessel is a
+ * tapered tube" framing plus a live monitoring readout does not need
+ * one, and a redraw already happens synchronously on every real
+ * frame.
  *
  * COMPATIBILITY FALLBACK: `vessel_geometry` is optional/nullable on
  * `StreamFrame` purely so an older backend (or a test fixture that
@@ -50,18 +91,50 @@
  *
  * Render loop: there is none. A redraw happens synchronously whenever
  * `frame`/`stentPresent`/container size change -- driven entirely by
- * the already-paced WS stream (Step 3), never a second clock. Flow
- * "particles" are positioned by a deterministic function of the
- * current frame's own `t` and `flow.proximal` (`particlePhase`), never
- * interpolated between frames or advanced independently.
+ * the already-paced WS stream (Step 3), never a second clock.
  */
 import { useEffect, useRef, useState } from "react";
 
 import type { StreamFrame, VesselGeometryPoint } from "../api/types";
 
-const PARTICLE_COUNT = 5;
-const PARTICLE_RADIUS_PX = 3;
 const MARGIN_FRAC = 0.06;
+
+// Clinical rendering palette. Canvas 2D cannot read CSS custom
+// properties, so these mirror (never derive from) `index.css`'s
+// light-mode tokens -- kept as plain hex constants, the same
+// hardcoded-color convention this file already used pre-2G (e.g. the
+// existing wall stroke below).
+const LUMEN_FILL = "#c9d3e0"; // neutral vessel-interior tone, not a pressure/flow encoding
+const WALL_STROKE = "#2b2f36";
+const WALL_LINE_WIDTH = 2.5;
+const LABEL_COLOR = "#55657a"; // mirrors index.css's --text-muted
+const IDLE_STROKE = "#9aa5b1";
+const STENT_STROKE = "#6b7280";
+// Fixed, ML-independent "region of interest" shading for the real
+// backend stenosis interval -- reuses the same ink as the wall stroke
+// (never a status/severity color) so the anatomical highlight cannot
+// be mistaken for the separate ML flow-state indicator below. This is
+// the deliberate fix for a conflation risk: coloring the geometric
+// highlight itself by `flow_state` would visually fuse "where/whether
+// the backend says there's a lesion" with "what the ML pipeline
+// currently classifies," even though the two are structurally
+// independent (see `drawVessel`'s own comment on `stenosisIndices`).
+const STENOSIS_HIGHLIGHT_COLOR = WALL_STROKE;
+const FLOW_STATE_DOT_RADIUS_PX = 4;
+
+// Mirrors index.css's --flow-healthy/mild/moderate/severe (light mode)
+// -- the exact same categorical palette `MLPredictionPanel`'s own
+// `ml-flow-dot` already uses for these same four values. Reusing it
+// here, rather than inventing a new color scale, is what keeps the
+// stenosis highlight an already-defined-contract visual state, not a
+// new clinical claim.
+const FLOW_STATE_COLORS: Record<string, string> = {
+  healthy: "#1a8a5f",
+  mild: "#7a9a1f",
+  moderate: "#b3760a",
+  severe: "#c23b3b",
+};
+const NEUTRAL_FLOW_COLOR = "#64748b"; // mirrors index.css's --neutral
 
 export interface VesselCanvasProps {
   /** Most recent validated stream frame, or `null` before one has arrived / after a session ends. */
@@ -115,26 +188,37 @@ export function computeVesselViewTransform(
   ];
 }
 
-/** Maps an mmHg value to a color between the two real proximal/distal
- * readings (`lo`/`hi`) -- a relative rendering scale, not a fixed
- * clinical threshold, and deliberately not a red/green pairing so
- * meaning is never carried by color alone (see the accessible summary
- * text for the actual numbers). */
-export function pressureToColor(mmHg: number, lo: number, hi: number): string {
-  const span = hi - lo;
-  const t = span > 0 ? Math.min(1, Math.max(0, (mmHg - lo) / span)) : 0.5;
-  const hue = 210 - t * 150; // cool blue (lower) -> warm amber (higher)
-  return `hsl(${hue}, 65%, 50%)`;
+/** Indices of `points` whose `s_frac` falls within the real backend
+ * stenosis interval `[startFrac, endFrac]` (inclusive) -- `[]` when
+ * either bound is `null` (no stenosis) or fewer than 2 points fall
+ * inside it (nothing meaningful to highlight). Pure presentation-space
+ * lookup over an already-real interval; never computes or infers the
+ * interval itself. Exported for direct testing. */
+export function stenosisPointIndices(
+  points: readonly VesselGeometryPoint[],
+  startFrac: number | null,
+  endFrac: number | null
+): number[] {
+  if (startFrac === null || endFrac === null) return [];
+  const indices: number[] = [];
+  points.forEach((p, i) => {
+    if (p.s_frac >= startFrac && p.s_frac <= endFrac) indices.push(i);
+  });
+  return indices.length >= 2 ? indices : [];
 }
 
-/** Animation phase (0..1) for a flow particle, as a deterministic
- * function of the current frame's own simulation time and flow rate.
- * The speed scale below is an illustrative visual mapping only -- it
- * is never displayed as a value and is not a physical velocity. */
-export function particlePhase(simTimeS: number, flowMlS: number): number {
-  const cyclesPerSecond = 0.15 + Math.min(0.6, Math.abs(flowMlS) * 0.05);
-  const phase = (simTimeS * cyclesPerSecond) % 1;
-  return phase < 0 ? phase + 1 : phase;
+/** Maps the ML pipeline's own existing categorical `flow_state`
+ * (`frame.ml_prediction.flow_state`) to a display color -- the ONLY
+ * normal/abnormal-style visual state this component introduces, and
+ * it is derived exclusively from that already-defined, already-tested
+ * contract (never from a raw pressure/flow scalar, and never from
+ * severity). `null`/unrecognized -> neutral, matching
+ * `MLPredictionPanel`'s own "not yet available" framing -- no color
+ * is ever implied before a real prediction exists. Exported for
+ * direct testing. */
+export function flowStateColor(flowState: string | null | undefined): string {
+  if (!flowState) return NEUTRAL_FLOW_COLOR;
+  return FLOW_STATE_COLORS[flowState] ?? NEUTRAL_FLOW_COLOR;
 }
 
 function formatStentStatus(stentPresent: boolean | null): string {
@@ -163,7 +247,7 @@ function describeFrame(frame: StreamFrame | null, stentPresent: boolean | null):
 function drawIdlePlaceholder(ctx: CanvasRenderingContext2D, marginX: number, drawWidth: number, height: number): void {
   const centerY = height / 2;
   const idleHalfPx = height * 0.12;
-  ctx.strokeStyle = "#9aa5b1";
+  ctx.strokeStyle = IDLE_STROKE;
   ctx.lineWidth = 2;
   ctx.beginPath();
   ctx.moveTo(marginX, centerY - idleHalfPx);
@@ -171,6 +255,149 @@ function drawIdlePlaceholder(ctx: CanvasRenderingContext2D, marginX: number, dra
   ctx.moveTo(marginX, centerY + idleHalfPx);
   ctx.lineTo(marginX + drawWidth, centerY + idleHalfPx);
   ctx.stroke();
+}
+
+function tracePath(ctx: CanvasRenderingContext2D, points: readonly PixelPoint[]): void {
+  ctx.moveTo(points[0][0], points[0][1]);
+  for (const [x, y] of points.slice(1)) ctx.lineTo(x, y);
+}
+
+/** Draws the closed lumen/wall body: a solid clinical fill (never a
+ * pressure-derived gradient -- see module docstring) bounded by the
+ * real backend upper/lower boundary, with a distinct wall stroke. */
+function drawLumenAndWall(ctx: CanvasRenderingContext2D, upperPx: PixelPoint[], lowerPx: PixelPoint[]): void {
+  ctx.beginPath();
+  tracePath(ctx, upperPx);
+  tracePath(ctx, [...lowerPx].reverse());
+  ctx.closePath();
+  ctx.fillStyle = LUMEN_FILL;
+  ctx.fill();
+
+  ctx.strokeStyle = WALL_STROKE;
+  ctx.lineWidth = WALL_LINE_WIDTH;
+  ctx.beginPath();
+  tracePath(ctx, upperPx);
+  ctx.stroke();
+  ctx.beginPath();
+  tracePath(ctx, lowerPx);
+  ctx.stroke();
+}
+
+/** Highlights the real backend stenosis interval (`indices`, already
+ * resolved by `stenosisPointIndices` from the canonical
+ * `stenosis_s_start_frac`/`s_end_frac` -- never recomputed from
+ * severity here) with a translucent fill plus a defining stroke, in a
+ * FIXED color (`STENOSIS_HIGHLIGHT_COLOR`) that never depends on
+ * `ml_prediction`. This is the visual step that makes the narrowing
+ * "obvious" per the clinical visualization requirement -- whether and
+ * where it appears is decided ENTIRELY by backend geometry; see
+ * `drawFlowStateIndicator` for the separate, ML-derived visual
+ * element, kept spatially and chromatically distinct from this one on
+ * purpose. */
+function drawStenosisHighlight(
+  ctx: CanvasRenderingContext2D,
+  upperPx: PixelPoint[],
+  lowerPx: PixelPoint[],
+  indices: number[]
+): void {
+  const upperSlice = indices.map((i) => upperPx[i]);
+  const lowerSlice = indices.map((i) => lowerPx[i]);
+
+  ctx.save();
+  ctx.beginPath();
+  tracePath(ctx, upperSlice);
+  tracePath(ctx, [...lowerSlice].reverse());
+  ctx.closePath();
+  ctx.globalAlpha = 0.4;
+  ctx.fillStyle = STENOSIS_HIGHLIGHT_COLOR;
+  ctx.fill();
+  ctx.restore();
+
+  ctx.strokeStyle = STENOSIS_HIGHLIGHT_COLOR;
+  ctx.lineWidth = 1.5;
+  ctx.beginPath();
+  tracePath(ctx, upperSlice);
+  ctx.stroke();
+  ctx.beginPath();
+  tracePath(ctx, lowerSlice);
+  ctx.stroke();
+}
+
+/** The pre-existing "visual cue only, not a geometric simulation"
+ * stent mesh (Section 28), drawn across the same real stenosis
+ * interval -- see module docstring for why there is no separate real
+ * stent location to draw it against instead. */
+function drawStentOverlay(ctx: CanvasRenderingContext2D, upperPx: PixelPoint[], lowerPx: PixelPoint[], indices: number[]): void {
+  ctx.save();
+  ctx.strokeStyle = STENT_STROKE;
+  ctx.lineWidth = 1;
+  ctx.setLineDash([4, 3]);
+  ctx.beginPath();
+  tracePath(ctx, indices.map((i) => upperPx[i]));
+  tracePath(ctx, indices.map((i) => lowerPx[i]));
+  const braceCount = Math.min(4, indices.length - 1);
+  for (let k = 0; k <= braceCount; k++) {
+    const i = indices[Math.round((k / braceCount) * (indices.length - 1))];
+    ctx.moveTo(...upperPx[i]);
+    ctx.lineTo(...lowerPx[i]);
+  }
+  ctx.stroke();
+  ctx.restore();
+}
+
+/** Live monitoring text: "Proximal"/"Distal" orientation labels plus
+ * each real endpoint pressure placed at its OWN corresponding real
+ * end (never one scalar smeared across every node -- see module
+ * docstring), and the single real flow value (proximal == distal for
+ * this non-branching, non-compliant model) centered beneath. Plain
+ * text, no animation, no new computed quantity. */
+function drawMonitoringLabels(
+  ctx: CanvasRenderingContext2D,
+  width: number,
+  height: number,
+  marginX: number,
+  upperPx: PixelPoint[],
+  frame: StreamFrame
+): void {
+  ctx.save();
+  ctx.fillStyle = LABEL_COLOR;
+  ctx.font = "11px sans-serif";
+
+  ctx.textAlign = "left";
+  ctx.textBaseline = "top";
+  ctx.fillText("Proximal", marginX, 4);
+  ctx.fillText(`${frame.pressure.proximal.toFixed(1)} mmHg`, marginX, upperPx[0][1] + 6);
+
+  ctx.textAlign = "right";
+  ctx.fillText("Distal", width - marginX, 4);
+  ctx.fillText(`${frame.pressure.distal.toFixed(1)} mmHg`, width - marginX, upperPx[upperPx.length - 1][1] + 6);
+
+  ctx.textAlign = "center";
+  ctx.textBaseline = "bottom";
+  ctx.fillText(`Flow ${frame.flow.proximal.toFixed(2)} mL/s`, width / 2, height - 4);
+  ctx.restore();
+}
+
+/** The ONLY visual element this component derives from
+ * `frame.ml_prediction.flow_state` -- a small status dot, deliberately
+ * separate in both position (top-center, never over the vessel body
+ * or the stenosis highlight) and color source from
+ * `drawStenosisHighlight`'s fixed anatomical color, so the ML
+ * classification can never read as "this is what determined the
+ * lesion's shape/location/severity." Mirrors `MLPredictionPanel`'s own
+ * `ml-flow-dot` convention (same colors, same meaning: a model
+ * confidence signal, never a diagnostic probability) rather than
+ * inventing a new one. Always drawn once a frame exists -- neutral
+ * gray (via `flowStateColor`) before a real prediction exists, exactly
+ * matching `MLPredictionPanel`'s own honest "not yet available"
+ * framing; never hidden or omitted based on the vessel's own shape. */
+function drawFlowStateIndicator(ctx: CanvasRenderingContext2D, width: number, flowState: string | null | undefined): void {
+  ctx.save();
+  ctx.beginPath();
+  ctx.arc(width / 2, FLOW_STATE_DOT_RADIUS_PX + 2, FLOW_STATE_DOT_RADIUS_PX, 0, Math.PI * 2);
+  ctx.fillStyle = flowStateColor(flowState);
+  ctx.fill();
+  ctx.restore();
 }
 
 /** Pure(-ish) draw pass: given a 2D context already sized to
@@ -202,91 +429,32 @@ export function drawVessel(
     return;
   }
 
-  const { pressure, flow, t } = frame;
   const points = vesselGeometry.points;
   const toPx = computeVesselViewTransform(points, width, height);
   const upperPx: PixelPoint[] = points.map((p) => toPx(p.upper_x_mm, p.upper_y_mm));
   const lowerPx: PixelPoint[] = points.map((p) => toPx(p.lower_x_mm, p.lower_y_mm));
-  const centerlinePx: PixelPoint[] = points.map((_, i) => [
-    (upperPx[i][0] + lowerPx[i][0]) / 2,
-    (upperPx[i][1] + lowerPx[i][1]) / 2,
-  ]);
 
-  // Filled body: a pressure color gradient between the model's two
-  // known real endpoint values (Section 28: "Pressure: color gradient
-  // along the vessel wall") -- the model has no continuous spatial
-  // pressure field to sample, so this is a rendering interpolation
-  // between two real numbers, not a fabricated profile.
-  const lo = Math.min(pressure.proximal, pressure.distal);
-  const hi = Math.max(pressure.proximal, pressure.distal);
-  const gradient = ctx.createLinearGradient(upperPx[0][0], 0, upperPx[upperPx.length - 1][0], 0);
-  gradient.addColorStop(0, pressureToColor(pressure.proximal, lo, hi));
-  gradient.addColorStop(1, pressureToColor(pressure.distal, lo, hi));
+  drawLumenAndWall(ctx, upperPx, lowerPx);
 
-  ctx.beginPath();
-  ctx.moveTo(upperPx[0][0], upperPx[0][1]);
-  for (const [x, y] of upperPx.slice(1)) ctx.lineTo(x, y);
-  for (const [x, y] of [...lowerPx].reverse()) ctx.lineTo(x, y);
-  ctx.closePath();
-  ctx.fillStyle = gradient;
-  ctx.fill();
-
-  ctx.strokeStyle = "#2b2f36";
-  ctx.lineWidth = 2;
-  ctx.beginPath();
-  ctx.moveTo(upperPx[0][0], upperPx[0][1]);
-  for (const [x, y] of upperPx.slice(1)) ctx.lineTo(x, y);
-  ctx.stroke();
-  ctx.beginPath();
-  ctx.moveTo(lowerPx[0][0], lowerPx[0][1]);
-  for (const [x, y] of lowerPx.slice(1)) ctx.lineTo(x, y);
-  ctx.stroke();
-
-  // Stent overlay -- "visual cue only, not a geometric simulation"
-  // (Section 28) -- drawn only when the real scenario config says so,
-  // across the real backend-supplied stenosis interval (see module
-  // docstring: the backend has no separate real stent location).
-  const { stenosis_s_start_frac: start, stenosis_s_end_frac: end } = vesselGeometry;
-  if (stentPresent && start !== null && end !== null) {
-    const indices = points.reduce<number[]>((acc, p, i) => {
-      if (p.s_frac >= start && p.s_frac <= end) acc.push(i);
-      return acc;
-    }, []);
-
-    if (indices.length >= 2) {
-      ctx.save();
-      ctx.strokeStyle = "#6b7280";
-      ctx.lineWidth = 1;
-      ctx.setLineDash([4, 3]);
-      ctx.beginPath();
-      ctx.moveTo(...upperPx[indices[0]]);
-      for (const i of indices.slice(1)) ctx.lineTo(...upperPx[i]);
-      ctx.moveTo(...lowerPx[indices[0]]);
-      for (const i of indices.slice(1)) ctx.lineTo(...lowerPx[i]);
-      const braceCount = Math.min(4, indices.length - 1);
-      for (let k = 0; k <= braceCount; k++) {
-        const i = indices[Math.round((k / braceCount) * (indices.length - 1))];
-        ctx.moveTo(...upperPx[i]);
-        ctx.lineTo(...lowerPx[i]);
-      }
-      ctx.stroke();
-      ctx.restore();
+  // `stenosisIndices` -- both its existence and its exact extent --
+  // comes entirely from the backend's own `stenosis_s_start_frac`/
+  // `s_end_frac`. `frame.ml_prediction` plays no part in this
+  // decision; it only selects a color for the completely separate
+  // `drawFlowStateIndicator` dot below.
+  const stenosisIndices = stenosisPointIndices(
+    points,
+    vesselGeometry.stenosis_s_start_frac,
+    vesselGeometry.stenosis_s_end_frac
+  );
+  if (stenosisIndices.length > 0) {
+    drawStenosisHighlight(ctx, upperPx, lowerPx, stenosisIndices);
+    if (stentPresent) {
+      drawStentOverlay(ctx, upperPx, lowerPx, stenosisIndices);
     }
   }
 
-  // Flow direction/magnitude: particles moving proximal -> distal
-  // (the model's only flow direction), following the real centerline
-  // and positioned by the frame's own t/flow -- never a second clock,
-  // never interpolated between frames.
-  ctx.fillStyle = "#1f6feb";
-  for (let i = 0; i < PARTICLE_COUNT; i++) {
-    const phase = (particlePhase(t, flow.proximal) + i / PARTICLE_COUNT) % 1;
-    const idx = Math.min(centerlinePx.length - 1, Math.round(phase * (centerlinePx.length - 1)));
-    const [x, y] = centerlinePx[idx];
-    ctx.beginPath();
-    ctx.arc(x, y, PARTICLE_RADIUS_PX, 0, Math.PI * 2);
-    ctx.fill();
-  }
+  drawMonitoringLabels(ctx, width, height, marginX, upperPx, frame);
+  drawFlowStateIndicator(ctx, width, frame.ml_prediction?.flow_state);
 }
 
 export function VesselCanvas({ frame, stentPresent }: VesselCanvasProps) {
@@ -335,6 +503,8 @@ export function VesselCanvas({ frame, stentPresent }: VesselCanvasProps) {
       </p>
       <p className="vessel-caption">
         Schematic educational visualization -- not an anatomically accurate rendering, and not a diagnostic tool.
+        The shaded region marks the simulated lesion's real extent. The small status dot reflects the current ML
+        flow-state classification only -- it does not determine the lesion's location, shape, or severity.
       </p>
     </div>
   );
