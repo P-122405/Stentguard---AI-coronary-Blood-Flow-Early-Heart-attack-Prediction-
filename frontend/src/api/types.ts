@@ -221,15 +221,52 @@ export interface MLPredictionFrame {
   disclaimer: string;
 }
 
+/**
+ * Core Phase 2F: one rendering sample along the vessel's canonical,
+ * backend-derived shape. Mirrors `backend/app/schemas/simulation.py`'s
+ * `VesselGeometryPoint` field-for-field. Carries ONLY position -- the
+ * frontend must never derive a second, competing radius/location from
+ * these coordinates; the upper/lower offset already encodes the real
+ * radius at this `s_frac`.
+ */
+export interface VesselGeometryPoint {
+  s_frac: number;
+  upper_x_mm: number;
+  upper_y_mm: number;
+  lower_x_mm: number;
+  lower_y_mm: number;
+}
+
+/**
+ * Core Phase 2F: the canonical vessel SHAPE for rendering, additive to
+ * (and distinct from) `GeometrySummary`'s existing lumped scalars.
+ * Mirrors `VesselGeometryPayload` field-for-field. `stenosis_s_start
+ * _frac`/`stenosis_s_end_frac` are `null` for a healthy vessel -- the
+ * real, backend-derived lesion interval, never a value this frontend
+ * invents. `points` is ordered by non-decreasing `s_frac`, always
+ * spanning `0.0` to `1.0`.
+ */
+export interface VesselGeometryPayload {
+  points: VesselGeometryPoint[];
+  stenosis_s_start_frac: number | null;
+  stenosis_s_end_frac: number | null;
+}
+
 /** One server->client WebSocket push (Section 24). `ml_prediction` is
  * `null` until the first complete post-warmup feature window exists
- * for this session's trajectory. */
+ * for this session's trajectory. `vessel_geometry` (Core Phase 2F) is
+ * optional/nullable purely for backward compatibility with an older
+ * backend or a test fixture that predates this field -- a real,
+ * current backend always populates it identically on every frame of a
+ * session (see that module's own docstring for why "every frame", not
+ * a separate one-time message). */
 export interface StreamFrame {
   t: number;
   pressure: PressureReading;
   flow: FlowReading;
   geometry: GeometrySummary;
   ml_prediction: MLPredictionFrame | null;
+  vessel_geometry?: VesselGeometryPayload | null;
 }
 
 /** Client->server WebSocket control message (Section 24): exactly the

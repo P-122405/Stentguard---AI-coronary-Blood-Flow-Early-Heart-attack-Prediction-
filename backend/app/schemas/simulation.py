@@ -154,6 +154,67 @@ class StreamFrame(BaseModel):
     flow: FlowReading
     geometry: GeometrySummary
     ml_prediction: MLPredictionFrame | None = None
+    vessel_geometry: VesselGeometryPayload | None = None
+    """Core Phase 2F: the canonical backend-derived vessel SHAPE
+    (`VesselGeometryPayload`), additive and backward-compatible --
+    an older client that doesn't know this field simply never reads
+    it. Populated identically on every frame of a given session
+    (computed once per WebSocket connection, never recomputed per
+    tick -- see `simulation_stream.py`'s own docstring) because the
+    real 0D engine's vessel shape does not change over a run; sending
+    the same value on every frame (rather than a separate one-time
+    message) is the simplest design that needs no new WS lifecycle
+    concept on either side. `None` only if this session's shape could
+    not be derived (never expected in practice, but never fabricated
+    either)."""
+
+
+class VesselGeometryPoint(BaseModel):
+    """One rendering sample along the vessel's derived shape (Core
+    Phase 2F). Mirrors ``simulation.stentguard_sim.vessel_geometry
+    .VesselGeometry``'s per-index ``nodes``/``upper_boundary``/
+    ``lower_boundary`` correspondence exactly, flattened into one flat
+    record per index so the frontend never has to zip three parallel
+    arrays back together. Carries ONLY position -- no radius, no
+    pressure/flow/velocity -- since a renderer needs only the already-
+    offset boundary to draw the vessel's outline; every hemodynamic
+    quantity a renderer needs is already carried separately by
+    ``StreamFrame.pressure``/``flow`` (unchanged by this phase)."""
+
+    s_frac: float = Field(..., description="Position along the vessel centerline, 0 (proximal) to 1 (distal).")
+    upper_x_mm: float
+    upper_y_mm: float
+    lower_x_mm: float
+    lower_y_mm: float
+
+
+class VesselGeometryPayload(BaseModel):
+    """Additive, backward-compatible wire DTO (Core Phase 2F) carrying
+    the canonical, backend-derived vessel SHAPE for rendering --
+    distinct from (and additional to) ``GeometrySummary``'s existing
+    lumped scalars, which are unchanged and still drive the frame's
+    accessible text summary. Deliberately minimal: only what a
+    renderer needs to draw the real outline and (optionally) highlight
+    the real lesion interval -- never a raw dump of
+    ``vessel_state.VesselState``/``vessel_geometry.VesselGeometry``'s
+    internal Python types (those also carry pressure/flow/velocity and
+    a ``radius_mm`` a renderer can derive from the boundary points
+    anyway, so exposing them here would just invite a second, redundant
+    representation on the wire).
+
+    ``stenosis_s_start_frac``/``stenosis_s_end_frac`` are ``None`` when
+    the scenario has no stenosis -- the real
+    ``vessel_state.StenosisRegion`` convention, reused unmodified, never
+    a fabricated interval. There is no analogous stent-location field:
+    ``vessel_state.StentRegion.s_start_frac``/``s_end_frac`` remain
+    ``None`` even for a stented scenario (real stent *location*
+    modeling is still out of scope, per Core Phase 2C/2E) -- omitted
+    here rather than wired through as an always-``None`` field that
+    would invite a future reader to assume it is sometimes populated."""
+
+    points: list[VesselGeometryPoint]
+    stenosis_s_start_frac: float | None = None
+    stenosis_s_end_frac: float | None = None
 
 
 class StreamControlMessage(BaseModel):

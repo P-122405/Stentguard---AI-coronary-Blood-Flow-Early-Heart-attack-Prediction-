@@ -150,7 +150,7 @@ def test_connect_and_receive_a_frame(client, fast_scenario):
     session_id = _start(client)
     with client.websocket_connect(f"/simulation/{session_id}/stream") as ws:
         frame = ws.receive_json()
-        assert set(frame.keys()) == {"t", "pressure", "flow", "geometry", "ml_prediction"}
+        assert set(frame.keys()) == {"t", "pressure", "flow", "geometry", "ml_prediction", "vessel_geometry"}
         assert frame["t"] > 0.0
         ws.send_json({"action": "stop"})
 
@@ -192,6 +192,78 @@ def test_geometry_reflects_the_scenario_configuration(client, fast_scenario):
         assert geometry["stenosis_length_mm"] == fast_scenario.stenosis.length_mm
         assert 0.0 < geometry["effective_radius_mm"] <= geometry["baseline_radius_mm"]
         ws.send_json({"action": "stop"})
+
+
+# --------------------------------------------------------------------------
+# Core Phase 2F: vessel_geometry (canonical backend-derived shape).
+# --------------------------------------------------------------------------
+
+
+def test_vessel_geometry_matches_the_dedicated_adapter(client, fast_scenario):
+    from backend.app.services.simulation_session import get_session_store
+    from backend.app.services.vessel_geometry_payload import build_vessel_geometry_payload
+
+    session_id = _start(client)
+    with client.websocket_connect(f"/simulation/{session_id}/stream") as ws:
+        frame = ws.receive_json()
+        ws.send_json({"action": "stop"})
+
+    session = get_session_store().get(session_id)
+    expected = build_vessel_geometry_payload(session).model_dump()
+    assert frame["vessel_geometry"] == expected
+
+
+def test_vessel_geometry_is_identical_across_every_frame(client, fast_scenario):
+    """The real 0D engine's vessel shape does not vary over a
+    trajectory -- every emitted frame must carry the exact same
+    `vessel_geometry` value, proving it is computed once per
+    connection, never independently regenerated per tick."""
+    session_id = _start(client)
+    with client.websocket_connect(f"/simulation/{session_id}/stream") as ws:
+        frames = [ws.receive_json() for _ in range(5)]
+        ws.send_json({"action": "stop"})
+
+    first = frames[0]["vessel_geometry"]
+    assert first is not None
+    for frame in frames[1:]:
+        assert frame["vessel_geometry"] == first
+
+
+def test_vessel_geometry_is_computed_exactly_once_per_connection(client, fast_scenario, monkeypatch):
+    import backend.app.services.simulation_stream as stream_module
+
+    calls = []
+    real_builder = stream_module.build_vessel_geometry_payload
+
+    def _spy(session):
+        calls.append(1)
+        return real_builder(session)
+
+    monkeypatch.setattr(stream_module, "build_vessel_geometry_payload", _spy)
+
+    session_id = _start(client)
+    with client.websocket_connect(f"/simulation/{session_id}/stream") as ws:
+        for _ in range(10):
+            ws.receive_json()
+        ws.send_json({"action": "stop"})
+
+    assert len(calls) == 1
+
+
+def test_vessel_geometry_stenosis_interval_matches_stenosis_config(client, fast_scenario):
+    session_id = _start(client)
+    with client.websocket_connect(f"/simulation/{session_id}/stream") as ws:
+        frame = ws.receive_json()
+        ws.send_json({"action": "stop"})
+
+    vessel_geometry = frame["vessel_geometry"]
+    assert vessel_geometry["stenosis_s_start_frac"] is not None
+    assert vessel_geometry["stenosis_s_end_frac"] is not None
+    assert vessel_geometry["stenosis_s_start_frac"] < vessel_geometry["stenosis_s_end_frac"]
+
+    s_fracs = [p["s_frac"] for p in vessel_geometry["points"]]
+    assert s_fracs[0] == 0.0
+    assert s_fracs[-1] == 1.0
 
 
 def test_frames_advance_t_monotonically(client, fast_scenario):

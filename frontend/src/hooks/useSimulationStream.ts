@@ -29,7 +29,15 @@
  */
 import { useCallback, useEffect, useRef, useState } from "react";
 
-import type { GeometrySummary, MLPredictionFrame, PressureReading, StreamControlMessage, StreamFrame } from "../api/types";
+import type {
+  GeometrySummary,
+  MLPredictionFrame,
+  PressureReading,
+  StreamControlMessage,
+  StreamFrame,
+  VesselGeometryPayload,
+  VesselGeometryPoint,
+} from "../api/types";
 import { resolveStreamUrl } from "../api/wsUrl";
 
 // Mirrors backend.app.services.simulation_stream's WS_CLOSE_* constants
@@ -97,6 +105,27 @@ function isMlPredictionFrame(value: unknown): value is MLPredictionFrame {
   return typeof r.flow_state === "string" && typeof r.confidence === "number";
 }
 
+function isVesselGeometryPoint(value: unknown): value is VesselGeometryPoint {
+  if (!value || typeof value !== "object") return false;
+  const r = value as Record<string, unknown>;
+  return (
+    typeof r.s_frac === "number" &&
+    typeof r.upper_x_mm === "number" &&
+    typeof r.upper_y_mm === "number" &&
+    typeof r.lower_x_mm === "number" &&
+    typeof r.lower_y_mm === "number"
+  );
+}
+
+function isVesselGeometryPayload(value: unknown): value is VesselGeometryPayload {
+  if (!value || typeof value !== "object") return false;
+  const r = value as Record<string, unknown>;
+  if (!Array.isArray(r.points) || !r.points.every(isVesselGeometryPoint)) return false;
+  if (r.stenosis_s_start_frac !== null && typeof r.stenosis_s_start_frac !== "number") return false;
+  if (r.stenosis_s_end_frac !== null && typeof r.stenosis_s_end_frac !== "number") return false;
+  return true;
+}
+
 function isStreamFrame(value: unknown): value is StreamFrame {
   if (!value || typeof value !== "object") return false;
   const r = value as Record<string, unknown>;
@@ -105,6 +134,15 @@ function isStreamFrame(value: unknown): value is StreamFrame {
   if (!isFlowReading(r.flow)) return false;
   if (!isGeometrySummary(r.geometry)) return false;
   if (r.ml_prediction !== null && !isMlPredictionFrame(r.ml_prediction)) return false;
+  // Core Phase 2F: optional/nullable for backward compatibility (an
+  // older backend or fixture may omit it entirely) -- never required.
+  if (
+    r.vessel_geometry !== undefined &&
+    r.vessel_geometry !== null &&
+    !isVesselGeometryPayload(r.vessel_geometry)
+  ) {
+    return false;
+  }
   return true;
 }
 

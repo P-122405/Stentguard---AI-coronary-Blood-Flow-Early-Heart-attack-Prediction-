@@ -33,6 +33,19 @@ Reuses, never duplicates: ``datasets.stentguard_datasets.features
 singleton, unmodified) to score each completed window. No new physics,
 windowing, or ML logic exists in this module.
 
+CORE PHASE 2F: ``StreamFrame.vessel_geometry`` (the canonical
+backend-derived vessel shape for rendering) is computed exactly ONCE
+per WS connection -- via ``vessel_geometry_payload.build_vessel_geometry
+_payload`` -- right where ``windows`` already is, then reused unchanged
+on every emitted frame. The real 0D engine's vessel shape does not vary
+across a trajectory (see that module's own docstring), so recomputing
+it on every ~40ms tick would be pure waste for a value that never
+changes; this mirrors ``_compute_windows``'s own existing "once per
+session, not per tick" pattern. The geometry-construction logic itself
+lives entirely in ``vessel_geometry_payload.py``, not here -- this
+module only calls it and threads the one resulting value into
+``_build_frame``.
+
 Pause/resume/stop (Section 24's WS control messages) and disconnect
 -timeout cleanup are scoped entirely to this module's own per-session
 connection state (``_ConnectionState``) -- Step 6B's
@@ -74,6 +87,7 @@ from backend.app.schemas.simulation import (
     SessionStatus,
     StreamControlMessage,
     StreamFrame,
+    VesselGeometryPayload,
 )
 from backend.app.schemas.inference import CANONICAL_CLASS_LABELS, InferenceRequest
 from backend.app.services.inference import InferenceService, get_inference_service
@@ -82,6 +96,7 @@ from backend.app.services.simulation_session import (
     SimulationSession,
     SimulationSessionStore,
 )
+from backend.app.services.vessel_geometry_payload import build_vessel_geometry_payload
 from datasets.stentguard_datasets.features import extract_features_from_result
 from ml.stentguard_ml.features.loader import MODEL_FEATURE_COLUMNS
 from simulation.stentguard_sim.units import m_to_mm
@@ -193,6 +208,7 @@ def _build_frame(
     windows: list[dict[str, Any]],
     elapsed_s: float,
     inference_service: InferenceService,
+    vessel_geometry: VesselGeometryPayload,
 ) -> StreamFrame:
     result = session.result
     scenario = result.scenario
@@ -209,6 +225,7 @@ def _build_frame(
             stenosis_length_mm=scenario.stenosis_length_mm,
         ),
         ml_prediction=_latest_ml_prediction(windows, elapsed_s, inference_service),
+        vessel_geometry=vessel_geometry,
     )
 
 
@@ -258,6 +275,7 @@ async def stream_session(websocket: WebSocket, session_id: str, store: Simulatio
     windows = _compute_windows(session)
     inference_service = get_inference_service()
     time_grid = session.result.time
+    vessel_geometry = build_vessel_geometry_payload(session)
 
     loop = asyncio.get_event_loop()
     start = loop.time()
@@ -309,7 +327,7 @@ async def stream_session(websocket: WebSocket, session_id: str, store: Simulatio
 
             elapsed = loop.time() - start - paused_duration
             idx = _trajectory_index_at(elapsed, time_grid)
-            frame = _build_frame(session, idx, windows, elapsed, inference_service)
+            frame = _build_frame(session, idx, windows, elapsed, inference_service, vessel_geometry)
             await websocket.send_json(frame.model_dump())
 
             if idx >= len(time_grid) - 1:

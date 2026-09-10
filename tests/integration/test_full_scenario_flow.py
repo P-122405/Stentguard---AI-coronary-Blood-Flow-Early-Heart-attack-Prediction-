@@ -200,7 +200,7 @@ def test_stream_frame_keys_match_the_documented_frontend_contract(client, fast_s
         frame = ws.receive_json()
         ws.send_json({"action": "stop"})
 
-    assert set(frame.keys()) == {"t", "pressure", "flow", "geometry", "ml_prediction"}
+    assert set(frame.keys()) == {"t", "pressure", "flow", "geometry", "ml_prediction", "vessel_geometry"}
     assert set(frame["pressure"].keys()) == {"proximal", "distal"}
     assert set(frame["flow"].keys()) == {"proximal", "distal"}
     assert set(frame["geometry"].keys()) == {
@@ -208,6 +208,20 @@ def test_stream_frame_keys_match_the_documented_frontend_contract(client, fast_s
         "effective_radius_mm",
         "vessel_length_mm",
         "stenosis_length_mm",
+    }
+    # Core Phase 2F: the additive vessel_geometry field mirrors exactly
+    # these keys on frontend/src/api/types.ts's VesselGeometryPayload.
+    assert set(frame["vessel_geometry"].keys()) == {
+        "points",
+        "stenosis_s_start_frac",
+        "stenosis_s_end_frac",
+    }
+    assert set(frame["vessel_geometry"]["points"][0].keys()) == {
+        "s_frac",
+        "upper_x_mm",
+        "upper_y_mm",
+        "lower_x_mm",
+        "lower_y_mm",
     }
 
 
