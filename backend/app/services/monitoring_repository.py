@@ -120,12 +120,28 @@ class MonitoringRepository:
         return self._conn.execute("SELECT * FROM measurements WHERE measurement_id = ?", (measurement_id,)).fetchone()
 
     def list_measurements(self, session_id: str, limit: int | None = None) -> list[sqlite3.Row]:
-        query = "SELECT * FROM measurements WHERE session_id = ? ORDER BY recorded_at"
-        params: tuple = (session_id,)
-        if limit is not None:
-            query = "SELECT * FROM (" + query + " DESC LIMIT ?) ORDER BY recorded_at"
-            params = (session_id, limit)
-        return self._conn.execute(query, params).fetchall()
+        """`rowid` (SQLite's own insertion-order column) is always the
+        tiebreaker alongside `recorded_at`: `recorded_at` has only
+        whatever resolution `datetime.now()` gives on the host platform,
+        and a tight insert loop (e.g. streaming measurements once per
+        WS tick) can produce two rows with an identical string value --
+        `ORDER BY recorded_at` alone then has no defined order for that
+        pair. `rowid` is monotonically assigned on insert and can never
+        tie, so it always resolves the order the same way real insertion
+        order did."""
+        if limit is None:
+            query = "SELECT * FROM measurements WHERE session_id = ? ORDER BY recorded_at, rowid"
+            return self._conn.execute(query, (session_id,)).fetchall()
+
+        # Select the N most recent by rowid-tiebroken descending order,
+        # then reverse in Python -- a derived table (the old
+        # `SELECT * FROM (subquery)` wrapping this used) does not carry
+        # `rowid` through, so re-ordering ASC in a second SQL pass can't
+        # reference it there. Reversing an already-fetched, already-small
+        # (`limit`-bounded) list avoids that problem entirely.
+        query = "SELECT * FROM measurements WHERE session_id = ? ORDER BY recorded_at DESC, rowid DESC LIMIT ?"
+        rows = self._conn.execute(query, (session_id, limit)).fetchall()
+        return list(reversed(rows))
 
     # -- predictions ----------------------------------------------------------
 

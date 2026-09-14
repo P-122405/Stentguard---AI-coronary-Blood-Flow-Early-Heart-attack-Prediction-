@@ -110,6 +110,25 @@ def test_list_measurements_respects_limit_and_stays_chronological(repo, session_
     assert recent[0]["sim_time_s"] < recent[1]["sim_time_s"]
 
 
+def test_list_measurements_breaks_recorded_at_ties_by_insertion_order(repo, conn, session_id):
+    # Forces the exact tie `datetime.now()` can produce under a fast
+    # insert loop (observed on this platform's clock resolution) by
+    # inserting identical `recorded_at` values directly, so the
+    # regression is deterministic rather than timing-dependent.
+    for i in range(4):
+        conn.execute(
+            "INSERT INTO measurements (measurement_id, session_id, recorded_at, sim_time_s) VALUES (?, ?, ?, ?)",
+            (f"m{i}", session_id, "2026-01-01T00:00:00.000000+00:00", float(i)),
+        )
+    conn.commit()
+
+    rows = repo.list_measurements(session_id)
+    assert [row["sim_time_s"] for row in rows] == [0.0, 1.0, 2.0, 3.0]
+
+    recent = repo.list_measurements(session_id, limit=2)
+    assert [row["sim_time_s"] for row in recent] == [2.0, 3.0]
+
+
 def test_record_and_list_predictions(repo, session_id):
     repo.record_prediction(session_id, "severe", 0.91, "random_forest_v1", "disclaimer text")
     rows = repo.list_predictions(session_id)
