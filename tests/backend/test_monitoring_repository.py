@@ -62,6 +62,19 @@ def test_start_session_transitions_to_running(repo, patient_id):
     assert started["started_at"] is not None
 
 
+def test_start_session_with_simulation_session_id_records_it(repo, patient_id):
+    session = repo.create_session(patient_id, None, "severe", None)
+    started = repo.start_session(session["session_id"], simulation_session_id="sim-123")
+    assert started["status"] == "running"
+    assert started["simulation_session_id"] == "sim-123"
+
+
+def test_start_session_without_simulation_session_id_leaves_it_null(repo, patient_id):
+    session = repo.create_session(patient_id, None, None, None)
+    started = repo.start_session(session["session_id"])
+    assert started["simulation_session_id"] is None
+
+
 def test_start_session_twice_raises(repo, patient_id):
     session = repo.create_session(patient_id, None, None, None)
     repo.start_session(session["session_id"])

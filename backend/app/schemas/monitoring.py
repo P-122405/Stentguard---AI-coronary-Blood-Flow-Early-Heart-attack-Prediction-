@@ -8,13 +8,18 @@ an ephemeral, in-memory, immediately-started physics run
 `MonitoringSession` is a persisted, patient/procedure-scoped tracking
 record with its own create -> start -> stop lifecycle (Core Phase 1
 API design: "create session" is listed separately from "start/stop
-session lifecycle"). `simulation_session_id` is the optional seam
-between the two -- a `MonitoringSession` MAY reference a real MVP
-simulation session id, but Phase 1 never creates that link
-automatically (no code here calls `POST /simulation/start` or touches
-`backend.app.services.simulation_session`); wiring that up for real is
-explicitly later-phase scope (Core Phase 2/5: "Advanced cardiovascular
-simulation" / "Digital twin").
+session lifecycle"). `simulation_session_id` is the seam between the
+two -- a caller MAY supply one directly at `create` time (unvalidated
+against the live store, unchanged from Phase 1), and (sprint fix)
+`POST /monitoring/sessions/{id}/start` now populates it for real when
+one wasn't already given: if the session has a `scenario_id` and no
+`simulation_session_id` yet, starting it also starts a real
+`SimulationSessionStore` session for that scenario and records its id
+here -- the clinical/simulation runtime "translation boundary" this
+schema was always meant to be, not duplicated data (this table never
+stores pressure/flow/geometry values themselves; it only points at the
+simulation session that owns them). See
+`backend.app.api.monitoring.start_monitoring_session`.
 
 `Measurement`/`Prediction`/`Event` are append-only, session-scoped
 records. Only their read paths are exposed as API endpoints in Phase 1
@@ -62,6 +67,16 @@ class MonitoringSessionResponse(BaseModel):
     ended_at: str | None
     created_at: str
     updated_at: str
+    ws_url: str | None = Field(
+        default=None,
+        description=(
+            "Sprint fix: the live-stream WebSocket path for this session's "
+            "simulation_session_id (WS /simulation/{id}/stream), populated "
+            "whenever simulation_session_id is set. Additive/backward-"
+            "compatible -- null for a session with no linked simulation "
+            "(no scenario_id, or not yet started)."
+        ),
+    )
 
 
 class MonitoringSessionListResponse(BaseModel):

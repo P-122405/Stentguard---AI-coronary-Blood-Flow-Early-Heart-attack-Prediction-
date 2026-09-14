@@ -22,6 +22,7 @@ from backend.app.services.monitoring_repository import MonitoringRepository, res
 from backend.app.services.patient_repository import reset_patient_repository
 from backend.app.services.procedure_repository import reset_procedure_repository
 from backend.app.services.scenario_registry import reset_scenario_registry_cache
+from backend.app.services.simulation_session import reset_session_store
 
 
 @pytest.fixture(autouse=True)
@@ -32,12 +33,14 @@ def _clear_caches(monkeypatch):
     reset_patient_repository()
     reset_procedure_repository()
     reset_monitoring_repository()
+    reset_session_store()
     yield
     reset_scenario_registry_cache()
     reset_connection()
     reset_patient_repository()
     reset_procedure_repository()
     reset_monitoring_repository()
+    reset_session_store()
 
 
 @pytest.fixture()
@@ -176,6 +179,53 @@ def test_stop_before_start_returns_409(client, patient_id):
     session = client.post("/monitoring/sessions", json={"patient_id": patient_id}).json()
     response = client.post(f"/monitoring/sessions/{session['session_id']}/stop")
     assert response.status_code == 409
+
+
+# --------------------------------------------------------------------------
+# clinical/simulation integration (sprint fix): starting a scenario-bearing
+# monitoring session also starts a real SimulationSessionStore session.
+# --------------------------------------------------------------------------
+
+
+def test_start_with_scenario_id_links_a_real_simulation_session(client, patient_id):
+    session = client.post("/monitoring/sessions", json={"patient_id": patient_id, "scenario_id": "severe"}).json()
+    assert session["simulation_session_id"] is None
+    assert session["ws_url"] is None
+
+    response = client.post(f"/monitoring/sessions/{session['session_id']}/start")
+    assert response.status_code == 200
+    body = response.json()
+    assert body["simulation_session_id"] is not None
+    assert body["ws_url"] == f"/simulation/{body['simulation_session_id']}/stream"
+
+    # The linked id is a real, live session -- streamable right now.
+    with client.websocket_connect(body["ws_url"]) as ws:
+        frame = ws.receive_json()
+        assert "vessel_geometry" in frame
+        ws.send_json({"action": "stop"})
+
+
+def test_start_without_scenario_id_does_not_touch_simulation_session_id(client, patient_id):
+    session = client.post("/monitoring/sessions", json={"patient_id": patient_id}).json()
+    response = client.post(f"/monitoring/sessions/{session['session_id']}/start")
+    assert response.status_code == 200
+    body = response.json()
+    assert body["simulation_session_id"] is None
+    assert body["ws_url"] is None
+
+
+def test_start_with_an_already_linked_simulation_session_id_is_not_overwritten(client, patient_id):
+    session = client.post(
+        "/monitoring/sessions",
+        json={"patient_id": patient_id, "scenario_id": "severe", "simulation_session_id": "manually-linked"},
+    ).json()
+    response = client.post(f"/monitoring/sessions/{session['session_id']}/start")
+    assert response.status_code == 200
+    body = response.json()
+    assert body["simulation_session_id"] == "manually-linked"
+    # Not a real live session, so no ws_url fabrication beyond the path
+    # convention -- the caller who manually linked it owns that contract.
+    assert body["ws_url"] == "/simulation/manually-linked/stream"
 
 
 # --------------------------------------------------------------------------

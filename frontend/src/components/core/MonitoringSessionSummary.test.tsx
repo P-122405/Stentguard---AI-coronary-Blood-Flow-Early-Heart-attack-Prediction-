@@ -16,6 +16,7 @@ const SESSION: MonitoringSession = {
   ended_at: null,
   created_at: "t",
   updated_at: "t",
+  ws_url: null,
 };
 
 describe("MonitoringSessionSummary", () => {

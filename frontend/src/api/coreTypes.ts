@@ -119,6 +119,12 @@ export interface MonitoringSession {
   ended_at: string | null;
   created_at: string;
   updated_at: string;
+  /** Sprint fix: populated once simulation_session_id is set (starting a
+   * scenario-bearing session now links a real simulation session -- see
+   * backend/app/schemas/monitoring.py's module docstring). Resolve
+   * against the same API base URL api/wsUrl.ts already uses for the MVP
+   * SimulationStartResponse.ws_url field. */
+  ws_url: string | null;
 }
 
 export interface MonitoringSessionCreateRequest {

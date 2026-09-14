@@ -44,22 +44,35 @@ from backend.app.services.monitoring_repository import (
 from backend.app.services.patient_repository import PatientRepository, get_patient_repository
 from backend.app.services.procedure_repository import ProcedureNotFoundError, ProcedureRepository, get_procedure_repository
 from backend.app.services.scenario_registry import get_scenario_registry
+from backend.app.services.simulation_session import SimulationSessionStore, get_session_store
 
 router = APIRouter(tags=["monitoring"])
 
 
+def _ws_url(simulation_session_id: str) -> str:
+    """Mirrors `backend.app.api.simulation._ws_url` exactly (same
+    relative-path convention) -- duplicated rather than imported across
+    routers, matching this codebase's existing tolerance for a small,
+    independently-tested restatement over a cross-router dependency
+    (e.g. `stenosis_profile.py` re-deriving a formula instead of
+    importing across a module-ownership boundary)."""
+    return f"/simulation/{simulation_session_id}/stream"
+
+
 def _session_response(row: sqlite3.Row) -> MonitoringSessionResponse:
+    simulation_session_id = row["simulation_session_id"]
     return MonitoringSessionResponse(
         session_id=row["session_id"],
         patient_id=row["patient_id"],
         procedure_id=row["procedure_id"],
-        simulation_session_id=row["simulation_session_id"],
+        simulation_session_id=simulation_session_id,
         scenario_id=row["scenario_id"],
         status=row["status"],
         started_at=row["started_at"],
         ended_at=row["ended_at"],
         created_at=row["created_at"],
         updated_at=row["updated_at"],
+        ws_url=_ws_url(simulation_session_id) if simulation_session_id else None,
     )
 
 
@@ -184,6 +197,16 @@ def list_monitoring_sessions_for_patient(
     "/monitoring/sessions/{session_id}/start",
     response_model=MonitoringSessionResponse,
     summary="Transition a monitoring session from created to running",
+    description=(
+        "Sprint fix (clinical/simulation integration): if this session has a "
+        "scenario_id and no simulation_session_id yet, this also starts a "
+        "real SimulationSessionStore session for that scenario (the same "
+        "engine POST /simulation/start uses) and records its id here -- the "
+        "seam that previously existed as an unused column. A session created "
+        "without a scenario_id, or one that already has a "
+        "simulation_session_id (set explicitly at create time), only "
+        "transitions status, exactly as before."
+    ),
     responses={
         404: {"description": "No monitoring session with this id exists."},
         409: {"description": "The session is not in the 'created' state."},
@@ -192,11 +215,27 @@ def list_monitoring_sessions_for_patient(
 def start_monitoring_session(
     session_id: str,
     monitoring: MonitoringRepository = Depends(get_monitoring_repository),
+    scenarios: dict[str, ScenarioConfig] = Depends(get_scenario_registry),
+    sim_store: SimulationSessionStore = Depends(get_session_store),
 ) -> MonitoringSessionResponse:
     try:
-        row = monitoring.start_session(session_id)
+        session = monitoring.get_session(session_id)
     except MonitoringSessionNotFoundError:
         raise HTTPException(status_code=404, detail=f"unknown monitoring session id: {session_id!r}")
+
+    if session["status"] != "created":
+        raise HTTPException(
+            status_code=409, detail=f"session {session_id} is {session['status']!r}, not 'created'"
+        )
+
+    new_simulation_session_id: str | None = None
+    if session["scenario_id"] and not session["simulation_session_id"]:
+        scenario_config = scenarios[session["scenario_id"]]
+        sim_session = sim_store.start(scenario_config)
+        new_simulation_session_id = sim_session.session_id
+
+    try:
+        row = monitoring.start_session(session_id, simulation_session_id=new_simulation_session_id)
     except InvalidSessionTransitionError as exc:
         raise HTTPException(status_code=409, detail=str(exc))
     return _session_response(row)

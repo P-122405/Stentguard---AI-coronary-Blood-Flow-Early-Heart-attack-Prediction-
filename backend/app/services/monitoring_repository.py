@@ -73,15 +73,34 @@ class MonitoringRepository:
             "SELECT * FROM monitoring_sessions WHERE patient_id = ? ORDER BY created_at", (patient_id,)
         ).fetchall()
 
-    def start_session(self, session_id: str) -> sqlite3.Row:
+    def start_session(self, session_id: str, simulation_session_id: str | None = None) -> sqlite3.Row:
+        """`simulation_session_id`, when given, is written alongside the
+        status transition -- the clinical/simulation integration seam
+        (sprint work): the router links a real, already-started
+        `SimulationSessionStore` session id here the first time a
+        scenario-bearing `MonitoringSession` is started, rather than
+        leaving the column permanently unpopulated. Omit (default
+        `None`) to only transition status, unchanged from before this
+        parameter existed -- an already-linked id (passed to
+        `create_session` directly) is never overwritten by this method
+        one way or the other; the router only ever passes a value here
+        when the row didn't already have one.
+        """
         session = self.get_session(session_id)
         if session["status"] != "created":
             raise InvalidSessionTransitionError(f"session {session_id} is {session['status']!r}, not 'created'")
         now = _now()
-        self._conn.execute(
-            "UPDATE monitoring_sessions SET status = 'running', started_at = ?, updated_at = ? WHERE session_id = ?",
-            (now, now, session_id),
-        )
+        if simulation_session_id is not None:
+            self._conn.execute(
+                "UPDATE monitoring_sessions SET status = 'running', started_at = ?, updated_at = ?, "
+                "simulation_session_id = ? WHERE session_id = ?",
+                (now, now, simulation_session_id, session_id),
+            )
+        else:
+            self._conn.execute(
+                "UPDATE monitoring_sessions SET status = 'running', started_at = ?, updated_at = ? WHERE session_id = ?",
+                (now, now, session_id),
+            )
         self._conn.commit()
         return self.get_session(session_id)
 
