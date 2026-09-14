@@ -21,7 +21,7 @@ from backend.app.main import app
 from backend.app.services.monitoring_repository import MonitoringRepository, reset_monitoring_repository
 from backend.app.services.patient_repository import reset_patient_repository
 from backend.app.services.procedure_repository import reset_procedure_repository
-from backend.app.services.scenario_registry import reset_scenario_registry_cache
+from backend.app.services.scenario_registry import get_scenario_registry, reset_scenario_registry_cache
 from backend.app.services.simulation_session import reset_session_store
 
 
@@ -226,6 +226,87 @@ def test_start_with_an_already_linked_simulation_session_id_is_not_overwritten(c
     # Not a real live session, so no ws_url fabrication beyond the path
     # convention -- the caller who manually linked it owns that contract.
     assert body["ws_url"] == "/simulation/manually-linked/stream"
+
+
+# --------------------------------------------------------------------------
+# GET /monitoring/sessions/by-simulation/{id} -- reverse lookup
+# (Core Phase 2H, Requirement 7: "which patient/procedure/vessel does
+# this live simulation belong to").
+# --------------------------------------------------------------------------
+
+
+def test_by_simulation_lookup_finds_the_real_linked_context_and_reports_it_live(client, patient_id):
+    session = client.post(
+        "/monitoring/sessions", json={"patient_id": patient_id, "scenario_id": "severe"}
+    ).json()
+    started = client.post(f"/monitoring/sessions/{session['session_id']}/start").json()
+    sim_id = started["simulation_session_id"]
+    assert sim_id is not None
+
+    response = client.get(f"/monitoring/sessions/by-simulation/{sim_id}")
+    assert response.status_code == 200
+    body = response.json()
+    assert body["monitoring_session_id"] == session["session_id"]
+    assert body["patient_id"] == patient_id
+    assert body["scenario_id"] == "severe"
+    assert body["monitoring_status"] == "running"
+    assert body["simulation_session_id"] == sim_id
+    assert body["simulation_session_live"] is True
+
+
+def test_by_simulation_lookup_returns_404_for_an_unlinked_simulation_session(client):
+    response = client.get("/monitoring/sessions/by-simulation/never-linked-anywhere")
+    assert response.status_code == 404
+
+
+def test_by_simulation_lookup_reports_stale_once_the_simulation_session_itself_is_stopped(client, patient_id):
+    """The named 'stale monitoring session' error case: the clinical
+    record (MonitoringSession) is real and found, but the live
+    simulation runtime it points at is gone -- simulation_session_live
+    must say so explicitly, never silently claim it is still live."""
+    session = client.post(
+        "/monitoring/sessions", json={"patient_id": patient_id, "scenario_id": "severe"}
+    ).json()
+    started = client.post(f"/monitoring/sessions/{session['session_id']}/start").json()
+    sim_id = started["simulation_session_id"]
+
+    # Stop the simulation session directly (not via the monitoring
+    # endpoint) -- the MonitoringSession row still says "running" and
+    # still references sim_id; only the simulation runtime actually ended.
+    stop_response = client.post(f"/simulation/{sim_id}/stop")
+    assert stop_response.status_code == 200
+
+    response = client.get(f"/monitoring/sessions/by-simulation/{sim_id}")
+    assert response.status_code == 200
+    body = response.json()
+    assert body["monitoring_status"] == "running"  # the clinical record itself is untouched
+    assert body["simulation_session_live"] is False  # but the runtime it points at is gone
+
+
+def test_start_returns_409_not_a_raw_500_if_the_linked_scenario_vanishes_before_start(client, patient_id):
+    """Core Phase 2H error-handling requirement: 'simulation start
+    failure' must never surface as an unhandled exception. Not
+    reachable in real operation (create_monitoring_session already
+    validates scenario_id against the same registry, which never
+    changes at runtime) -- exercised here via the standard FastAPI
+    dependency-override mechanism to simulate the scenario having
+    disappeared between create and start."""
+    session = client.post(
+        "/monitoring/sessions", json={"patient_id": patient_id, "scenario_id": "severe"}
+    ).json()
+
+    app.dependency_overrides[get_scenario_registry] = lambda: {}
+    try:
+        response = client.post(f"/monitoring/sessions/{session['session_id']}/start")
+    finally:
+        app.dependency_overrides.clear()
+
+    assert response.status_code == 409
+    assert "no longer registered" in response.json()["detail"]
+    # No orphaned simulation session and no partial state change.
+    refetched = client.get(f"/monitoring/sessions/{session['session_id']}").json()
+    assert refetched["status"] == "created"
+    assert refetched["simulation_session_id"] is None
 
 
 # --------------------------------------------------------------------------

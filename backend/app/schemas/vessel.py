@@ -95,3 +95,16 @@ class VesselStateResponse(BaseModel):
     vessel: VesselResponse
     lesions: list[LesionResponse]
     stents: list[StentResponse]
+
+
+class VesselListResponse(BaseModel):
+    """Core Phase 2H: `GET /procedures/{procedure_id}/vessels` -- the
+    read side of "a Procedure must identify its Vessel". `vessels
+    .procedure_id` (Core Phase 1 schema) already carries this
+    relationship; this is simply the first endpoint that queries it in
+    the procedure -> vessel direction. `vessels` is `[]`, never an
+    error, for a procedure with none recorded yet -- matches
+    `VesselStateResponse.lesions`/`.stents`'s own "empty, not missing"
+    convention."""
+
+    vessels: list[VesselResponse]

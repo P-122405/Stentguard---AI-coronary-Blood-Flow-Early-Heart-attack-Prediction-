@@ -75,6 +75,23 @@ def test_start_session_without_simulation_session_id_leaves_it_null(repo, patien
     assert started["simulation_session_id"] is None
 
 
+# -- reverse lookup (Core Phase 2H, Requirement 7) -----------------------------
+
+
+def test_get_by_simulation_session_id_finds_the_linking_session(repo, patient_id):
+    session = repo.create_session(patient_id, None, "severe", None)
+    repo.start_session(session["session_id"], simulation_session_id="sim-xyz")
+
+    found = repo.get_by_simulation_session_id("sim-xyz")
+    assert found is not None
+    assert found["session_id"] == session["session_id"]
+    assert found["patient_id"] == patient_id
+
+
+def test_get_by_simulation_session_id_returns_none_when_unlinked(repo):
+    assert repo.get_by_simulation_session_id("no-such-simulation-session") is None
+
+
 def test_start_session_twice_raises(repo, patient_id):
     session = repo.create_session(patient_id, None, None, None)
     repo.start_session(session["session_id"])

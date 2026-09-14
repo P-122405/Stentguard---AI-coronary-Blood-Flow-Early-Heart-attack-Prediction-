@@ -33,8 +33,10 @@ from backend.app.schemas.monitoring import (
     MonitoringSessionResponse,
     PredictionListResponse,
     PredictionResponse,
+    SimulationClinicalContextResponse,
 )
 from backend.app.schemas.scenario import ScenarioConfig
+from backend.app.schemas.simulation import SessionStatus as SimulationSessionStatus
 from backend.app.services.monitoring_repository import (
     InvalidSessionTransitionError,
     MonitoringRepository,
@@ -44,7 +46,7 @@ from backend.app.services.monitoring_repository import (
 from backend.app.services.patient_repository import PatientRepository, get_patient_repository
 from backend.app.services.procedure_repository import ProcedureNotFoundError, ProcedureRepository, get_procedure_repository
 from backend.app.services.scenario_registry import get_scenario_registry
-from backend.app.services.simulation_session import SimulationSessionStore, get_session_store
+from backend.app.services.simulation_session import SessionNotFoundError, SimulationSessionStore, get_session_store
 
 router = APIRouter(tags=["monitoring"])
 
@@ -193,6 +195,60 @@ def list_monitoring_sessions_for_patient(
     )
 
 
+@router.get(
+    "/monitoring/sessions/by-simulation/{simulation_session_id}",
+    response_model=SimulationClinicalContextResponse,
+    summary="Resolve the clinical context (patient/procedure) for a live simulation session, if any",
+    description=(
+        "Core Phase 2H, Requirement 7: the reverse lookup of the clinical -> "
+        "simulation link POST .../start establishes. 404 if no MonitoringSession "
+        "was ever linked to this simulation_session_id (the normal case for a "
+        "session started via the plain, non-clinical POST /simulation/start). "
+        "When found, simulation_session_live reports whether the simulation "
+        "session is still actually present in the (in-memory, non-persistent) "
+        "SimulationSessionStore right now -- false for a 'stale' monitoring "
+        "session (e.g. after a backend restart, or once the session has ended) "
+        "without that being an error."
+    ),
+    responses={404: {"description": "No monitoring session references this simulation_session_id."}},
+)
+def get_clinical_context_for_simulation_session(
+    simulation_session_id: str,
+    monitoring: MonitoringRepository = Depends(get_monitoring_repository),
+    sim_store: SimulationSessionStore = Depends(get_session_store),
+) -> SimulationClinicalContextResponse:
+    row = monitoring.get_by_simulation_session_id(simulation_session_id)
+    if row is None:
+        raise HTTPException(
+            status_code=404,
+            detail=f"no monitoring session references simulation session id: {simulation_session_id!r}",
+        )
+
+    try:
+        sim_session = sim_store.get(simulation_session_id)
+        # "Live" means still actually streamable, not merely "the id is
+        # known" -- a STOPPED session (trajectory finished, explicitly
+        # stopped, or stopped via a different surface entirely, as in
+        # the reverse-lookup test for this exact case) would otherwise
+        # be reported live even though reconnecting its WS immediately
+        # closes with 4409. A SessionNotFoundError (unknown id, or the
+        # in-memory store lost it across a backend restart) is the
+        # other, more obviously "stale" case -- both resolve to False.
+        simulation_session_live = sim_session.status == SimulationSessionStatus.RUNNING
+    except SessionNotFoundError:
+        simulation_session_live = False
+
+    return SimulationClinicalContextResponse(
+        monitoring_session_id=row["session_id"],
+        patient_id=row["patient_id"],
+        procedure_id=row["procedure_id"],
+        scenario_id=row["scenario_id"],
+        monitoring_status=row["status"],
+        simulation_session_id=simulation_session_id,
+        simulation_session_live=simulation_session_live,
+    )
+
+
 @router.post(
     "/monitoring/sessions/{session_id}/start",
     response_model=MonitoringSessionResponse,
@@ -230,7 +286,20 @@ def start_monitoring_session(
 
     new_simulation_session_id: str | None = None
     if session["scenario_id"] and not session["simulation_session_id"]:
-        scenario_config = scenarios[session["scenario_id"]]
+        # Defensive, not reachable in normal operation: create_monitoring_session
+        # already validated scenario_id against this same registry, which is
+        # loaded once at startup and never mutated at runtime. Guarded anyway
+        # (Core Phase 2H error-handling requirement: "simulation start failure"
+        # must never surface as an unhandled 500/raw KeyError) rather than
+        # trusting an invariant this handler doesn't itself enforce.
+        scenario_config = scenarios.get(session["scenario_id"])
+        if scenario_config is None:
+            raise HTTPException(
+                status_code=409,
+                detail=(
+                    f"cannot start simulation: scenario {session['scenario_id']!r} is no longer registered"
+                ),
+            )
         sim_session = sim_store.start(scenario_config)
         new_simulation_session_id = sim_session.session_id
 

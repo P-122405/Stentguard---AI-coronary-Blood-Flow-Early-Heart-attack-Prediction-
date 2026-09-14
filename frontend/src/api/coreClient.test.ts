@@ -22,11 +22,13 @@ import {
   getSessionEvents,
   getSessionMeasurements,
   getSessionPredictions,
+  getSimulationClinicalContext,
   getVessel,
   getVesselState,
   listMonitoringSessionsForPatient,
   listPatients,
   listProceduresForPatient,
+  listVesselsForProcedure,
   startMonitoringSession,
   stopMonitoringSession,
 } from "./coreClient";
@@ -137,6 +139,12 @@ describe("Core API client", () => {
     expect(init.method).toBe("POST");
   });
 
+  it("listVesselsForProcedure GETs /procedures/{id}/vessels", async () => {
+    fetchMock.mockResolvedValueOnce(jsonResponse({ vessels: [] }));
+    await listVesselsForProcedure("proc1");
+    expect(fetchMock.mock.calls[0][0]).toBe(`${getApiBaseUrl()}/procedures/proc1/vessels`);
+  });
+
   it("getVessel GETs /vessels/{id}", async () => {
     fetchMock.mockResolvedValueOnce(jsonResponse({}));
     await getVessel("v1");
@@ -183,6 +191,23 @@ describe("Core API client", () => {
     const [url, init] = fetchMock.mock.calls[0];
     expect(url).toBe(`${getApiBaseUrl()}/monitoring/sessions/s1/stop`);
     expect(init.method).toBe("POST");
+  });
+
+  it("getSimulationClinicalContext GETs /monitoring/sessions/by-simulation/{id}", async () => {
+    fetchMock.mockResolvedValueOnce(
+      jsonResponse({
+        monitoring_session_id: "mon1",
+        patient_id: "p1",
+        procedure_id: null,
+        scenario_id: "severe",
+        monitoring_status: "running",
+        simulation_session_id: "sim1",
+        simulation_session_live: true,
+      })
+    );
+    const result = await getSimulationClinicalContext("sim1");
+    expect(fetchMock.mock.calls[0][0]).toBe(`${getApiBaseUrl()}/monitoring/sessions/by-simulation/sim1`);
+    expect(result.ok && result.data.simulation_session_live).toBe(true);
   });
 
   it("getSessionMeasurements GETs /monitoring/sessions/{id}/measurements", async () => {

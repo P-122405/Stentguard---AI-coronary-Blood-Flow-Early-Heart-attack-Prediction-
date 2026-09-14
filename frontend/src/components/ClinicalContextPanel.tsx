@@ -18,12 +18,14 @@
  * to create a `MonitoringSession` -- it never reports simulation or
  * hemodynamic state, which this component has no knowledge of at all.
  *
- * No vessel-listing endpoint exists (`GET /vessels/{id}` needs an id
- * you already have; there is no `GET /patients/{id}/vessels`) -- this
- * panel does not invent one. It tracks the single most-recently-created
- * vessel for the current patient/procedure in local state, which is
- * sufficient for one clinical-context session at a time; browsing a
- * patient's full vessel history is out of scope for this sprint.
+ * Core Phase 2H, Requirement 2 ("a Procedure must identify its
+ * Vessel"): `GET /procedures/{id}/vessels` now exists, so once a
+ * procedure is selected this panel offers its real recorded vessel(s)
+ * in a select dropdown, alongside "create a new one" -- selecting one
+ * calls the same `GET /vessels/{id}/state` the create flow already
+ * uses to populate `VesselSummary`, never a second, invented read
+ * path. A procedure with none yet shows only the create form, exactly
+ * as before this endpoint existed.
  */
 import { useEffect, useState } from "react";
 
@@ -37,6 +39,7 @@ import {
   getVesselState,
   listPatients,
   listProceduresForPatient,
+  listVesselsForProcedure,
 } from "../api/coreClient";
 import type { MonitoringEvent, MonitoringSession, Patient, Procedure, Vessel, VesselState } from "../api/coreTypes";
 import { EventTimeline } from "./core/EventTimeline";
@@ -81,6 +84,8 @@ export function ClinicalContextPanel({ onContextChange, monitoringSession, disab
 
   const [vessel, setVessel] = useState<Vessel | null>(null);
   const [vesselState, setVesselState] = useState<VesselState | null>(null);
+  const [existingVessels, setExistingVessels] = useState<Vessel[]>([]);
+  const [vesselsError, setVesselsError] = useState<string | null>(null);
   const [newVesselName, setNewVesselName] = useState("LAD segment 1");
   const [newVesselRadiusMm, setNewVesselRadiusMm] = useState("2.0");
   const [newVesselLengthMm, setNewVesselLengthMm] = useState("40.0");
@@ -135,7 +140,30 @@ export function ClinicalContextPanel({ onContextChange, monitoringSession, disab
   useEffect(() => {
     setVessel(null);
     setVesselState(null);
+    setExistingVessels([]);
+    if (!selectedProcedureId) return;
+    let cancelled = false;
+    listVesselsForProcedure(selectedProcedureId).then((result) => {
+      if (cancelled) return;
+      if (result.ok) setExistingVessels(result.data.vessels);
+      else setVesselsError(result.error.message);
+    });
+    return () => {
+      cancelled = true;
+    };
   }, [selectedProcedureId]);
+
+  async function handleSelectExistingVessel(vesselId: string) {
+    if (!vesselId) {
+      setVessel(null);
+      setVesselState(null);
+      return;
+    }
+    const selected = existingVessels.find((v) => v.vessel_id === vesselId);
+    if (!selected) return;
+    setVessel(selected);
+    await refreshVesselState(vesselId);
+  }
 
   useEffect(() => {
     if (!monitoringSession) {
@@ -211,6 +239,9 @@ export function ClinicalContextPanel({ onContextChange, monitoringSession, disab
     setVesselBusy(false);
     if (result.ok) {
       setVessel(result.data);
+      if (selectedProcedureId && result.data.procedure_id === selectedProcedureId) {
+        setExistingVessels((prev) => [...prev, result.data]);
+      }
       await refreshVesselState(result.data.vessel_id);
     } else {
       setVesselFormError(result.error.message);
@@ -359,6 +390,28 @@ export function ClinicalContextPanel({ onContextChange, monitoringSession, disab
 
         {selectedPatientId && (
           <>
+            {vesselsError && <p role="alert" className="alert">Could not load vessels: {vesselsError}</p>}
+            {selectedProcedureId && existingVessels.length > 0 && (
+              <div className="field-row">
+                <div className="field">
+                  <label htmlFor="existing-vessel-select">Existing vessel for this procedure</label>
+                  <select
+                    id="existing-vessel-select"
+                    className="select"
+                    value={vessel && existingVessels.some((v) => v.vessel_id === vessel.vessel_id) ? vessel.vessel_id : ""}
+                    onChange={(event) => handleSelectExistingVessel(event.target.value)}
+                    disabled={disabled}
+                  >
+                    <option value="">-- select an existing vessel --</option>
+                    {existingVessels.map((v) => (
+                      <option key={v.vessel_id} value={v.vessel_id}>
+                        {v.name} ({v.baseline_radius_mm} mm x {v.baseline_length_mm} mm)
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              </div>
+            )}
             <div className="field-row">
               <div className="field">
                 <label htmlFor="new-vessel-name">Vessel name</label>

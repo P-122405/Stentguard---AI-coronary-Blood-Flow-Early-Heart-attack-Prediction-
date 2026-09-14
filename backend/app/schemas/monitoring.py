@@ -83,6 +83,37 @@ class MonitoringSessionListResponse(BaseModel):
     sessions: list[MonitoringSessionResponse]
 
 
+class SimulationClinicalContextResponse(BaseModel):
+    """Core Phase 2H, Requirement 7: "the backend must be able to
+    answer: which patient/procedure/vessel does this live simulation
+    belong to" -- the reverse direction of the link
+    `start_monitoring_session` already establishes forward
+    (`MonitoringSession -> simulation_session_id`). `GET /vessels`
+    has no patient/procedure-scoped listing today, so "vessel" is
+    resolved by the caller chaining `GET /procedures/{procedure_id}
+    /vessels` (Core Phase 2H) off `procedure_id` here, rather than this
+    response duplicating vessel data it does not own.
+
+    `simulation_session_live` is the explicit "stale monitoring
+    session" signal named in the Core Phase 2H error-handling
+    requirements: `SimulationSessionStore` is in-memory only (a backend
+    restart, or the session naturally completing/being stopped, empties
+    it) while `monitoring_sessions` is persisted SQLite -- so a
+    `MonitoringSession` can reference a `simulation_session_id` that is
+    perfectly real clinical history but is no longer an actually
+    streamable session. `False` is not an error; it is an honest,
+    structurally-expected answer, never silently reported as `True`.
+    """
+
+    monitoring_session_id: str
+    patient_id: str
+    procedure_id: str | None
+    scenario_id: str | None
+    monitoring_status: str
+    simulation_session_id: str
+    simulation_session_live: bool
+
+
 class MeasurementResponse(BaseModel):
     measurement_id: str
     session_id: str

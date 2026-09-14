@@ -63,6 +63,12 @@ as of this writing — see [Testing](#testing)):
   scenario-bearing `MonitoringSession` also starts a real simulation session
   and links the two — see
   [Clinical + simulation demo walkthrough](#clinical--simulation-demo-walkthrough).
+- **Clinical/simulation bridge (Core Phase 2H)** — `GET /procedures/{id}/vessels`
+  resolves a procedure's real recorded vessel(s); `GET /monitoring/sessions/
+  by-simulation/{simulation_session_id}` answers "which patient/procedure does
+  this live simulation belong to" from the simulation side alone, and reports
+  `simulation_session_live: false` (never a fabricated `true`) once the
+  runtime session it points at is no longer actually running.
 - **Scenario registry** — five preset scenarios (`healthy`, `mild`,
   `moderate`, `severe`, `stented`) loaded and schema-validated from
   `config/scenarios/*.yaml` at startup; a malformed file fails fast.
@@ -218,8 +224,8 @@ npm run typecheck # tsc -b
 npm run build     # tsc -b && vite build
 ```
 
-As of this writing, `pytest` reports **1473 passed** and `npm test`
-(`frontend/`) reports **213 passed** — a snapshot at the time this document
+As of this writing, `pytest` reports **1494 passed** and `npm test`
+(`frontend/`) reports **218 passed** — a snapshot at the time this document
 was written, not a guaranteed count going forward.
 
 ## ML / evaluation artifacts

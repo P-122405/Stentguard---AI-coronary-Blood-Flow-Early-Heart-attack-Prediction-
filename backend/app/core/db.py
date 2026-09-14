@@ -113,6 +113,7 @@ CREATE TABLE IF NOT EXISTS monitoring_sessions (
     updated_at             TEXT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS idx_monitoring_sessions_patient ON monitoring_sessions(patient_id);
+CREATE INDEX IF NOT EXISTS idx_monitoring_sessions_simulation ON monitoring_sessions(simulation_session_id);
 
 CREATE TABLE IF NOT EXISTS measurements (
     measurement_id  TEXT PRIMARY KEY,

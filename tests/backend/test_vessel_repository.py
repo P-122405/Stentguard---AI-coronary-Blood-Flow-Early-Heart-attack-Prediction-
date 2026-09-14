@@ -7,6 +7,7 @@ import pytest
 
 from backend.app.core.db import init_db
 from backend.app.services.patient_repository import PatientRepository
+from backend.app.services.procedure_repository import ProcedureRepository
 from backend.app.services.vessel_repository import VesselNotFoundError, VesselRepository
 
 
@@ -67,3 +68,19 @@ def test_add_stent_and_list_stents(repo, patient_id):
 def test_list_stents_empty_when_none_added(repo, patient_id):
     vessel = repo.create_vessel(patient_id, None, "LAD", None, 2.0, 40.0)
     assert repo.list_stents(vessel["vessel_id"]) == []
+
+
+def test_list_for_procedure_returns_only_that_procedures_vessel(repo, conn, patient_id):
+    procedures = ProcedureRepository(conn)
+    proc_1 = procedures.create(patient_id, "diagnostic_angiography", "2026-09-01T10:00:00Z", "LAD", "planned", None)
+    proc_2 = procedures.create(patient_id, "pci", "2026-09-02T10:00:00Z", "RCA", "planned", None)
+
+    vessel = repo.create_vessel(patient_id, proc_1["procedure_id"], "LAD", None, 2.0, 40.0)
+    repo.create_vessel(patient_id, proc_2["procedure_id"], "RCA", None, 2.2, 35.0)
+
+    rows = repo.list_for_procedure(proc_1["procedure_id"])
+    assert [row["vessel_id"] for row in rows] == [vessel["vessel_id"]]
+
+
+def test_list_for_procedure_empty_when_none_recorded(repo):
+    assert repo.list_for_procedure("does-not-exist") == []

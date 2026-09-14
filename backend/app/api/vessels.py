@@ -8,6 +8,18 @@ Patient/procedure ownership validation on `create_vessel` mirrors
 "patient must exist" / "procedure, if given, must belong to that
 patient" checks, same 404 convention) -- no new validation pattern is
 introduced.
+
+Core Phase 2H: no longer a `prefix="/vessels"` router -- Requirement 2
+("a Procedure must identify its Vessel") adds `GET /procedures/{id}
+/vessels`, a route this router owns (it returns `VesselResponse`
+objects) but which doesn't sit under `/vessels` at all. Every existing
+route's path is now written out explicitly instead (`"/vessels"`,
+`"/vessels/{vessel_id}"`, ...) -- the exact same hybrid-router shape
+`backend.app.api.procedures`/`backend.app.api.monitoring` already use,
+for an identical reason (each owns routes nested under a different
+resource's path). No existing route's path actually changes for a
+caller -- this is a router-internal restructuring, not a contract
+change.
 """
 from __future__ import annotations
 
@@ -21,6 +33,7 @@ from backend.app.schemas.vessel import (
     StentCreateRequest,
     StentResponse,
     VesselCreateRequest,
+    VesselListResponse,
     VesselResponse,
     VesselStateResponse,
 )
@@ -28,7 +41,7 @@ from backend.app.services.patient_repository import PatientRepository, get_patie
 from backend.app.services.procedure_repository import ProcedureNotFoundError, ProcedureRepository, get_procedure_repository
 from backend.app.services.vessel_repository import VesselNotFoundError, VesselRepository, get_vessel_repository
 
-router = APIRouter(prefix="/vessels", tags=["vessels"])
+router = APIRouter(tags=["vessels"])
 
 
 def _vessel_response(row: sqlite3.Row) -> VesselResponse:
@@ -71,7 +84,7 @@ def _stent_response(row: sqlite3.Row) -> StentResponse:
 
 
 @router.post(
-    "",
+    "/vessels",
     response_model=VesselResponse,
     summary="Create a vessel for an existing patient",
     responses={404: {"description": "patient_id, or procedure_id if given, does not exist / does not belong to patient_id."}},
@@ -108,7 +121,7 @@ def create_vessel(
 
 
 @router.get(
-    "/{vessel_id}",
+    "/vessels/{vessel_id}",
     response_model=VesselResponse,
     summary="Retrieve one vessel",
     responses={404: {"description": "No vessel with this id exists."}},
@@ -125,7 +138,7 @@ def get_vessel(
 
 
 @router.get(
-    "/{vessel_id}/state",
+    "/vessels/{vessel_id}/state",
     response_model=VesselStateResponse,
     summary="Retrieve a vessel's current geometry plus its lesion(s) and stent(s)",
     responses={404: {"description": "No vessel with this id exists."}},
@@ -147,7 +160,7 @@ def get_vessel_state(
 
 
 @router.post(
-    "/{vessel_id}/lesions",
+    "/vessels/{vessel_id}/lesions",
     response_model=LesionResponse,
     summary="Add a lesion to an existing vessel",
     responses={404: {"description": "No vessel with this id exists."}},
@@ -167,7 +180,7 @@ def create_lesion(
 
 
 @router.post(
-    "/{vessel_id}/stents",
+    "/vessels/{vessel_id}/stents",
     response_model=StentResponse,
     summary="Add a stent to an existing vessel",
     responses={404: {"description": "No vessel with this id exists."}},
@@ -186,3 +199,26 @@ def create_stent(
         vessel_id, request.model_name, request.location_frac, request.deployment_state, request.effectiveness
     )
     return _stent_response(row)
+
+
+@router.get(
+    "/procedures/{procedure_id}/vessels",
+    response_model=VesselListResponse,
+    summary="List all vessels recorded for one procedure",
+    responses={404: {"description": "No procedure with this id exists."}},
+)
+def list_vessels_for_procedure(
+    procedure_id: str,
+    repository: VesselRepository = Depends(get_vessel_repository),
+    procedures: ProcedureRepository = Depends(get_procedure_repository),
+) -> VesselListResponse:
+    """Core Phase 2H, Requirement 2 ("a Procedure must identify its
+    Vessel"). 404 on an unknown `procedure_id` (mirrors
+    `list_procedures_for_patient`'s own "validate the parent exists"
+    convention) -- distinct from an empty `vessels: []`, which means
+    "this real procedure has no vessel recorded yet"."""
+    try:
+        procedures.get(procedure_id)
+    except ProcedureNotFoundError:
+        raise HTTPException(status_code=404, detail=f"unknown procedure id: {procedure_id!r}")
+    return VesselListResponse(vessels=[_vessel_response(row) for row in repository.list_for_procedure(procedure_id)])

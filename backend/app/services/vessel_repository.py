@@ -61,6 +61,18 @@ class VesselRepository:
             raise VesselNotFoundError(vessel_id)
         return row
 
+    def list_for_procedure(self, procedure_id: str) -> list[sqlite3.Row]:
+        """Core Phase 2H: the read side of "a Procedure must identify
+        its Vessel" -- `vessels.procedure_id` already exists as a real
+        FK (Core Phase 1 schema); this was simply never queryable in
+        that direction. Returns `[]` for a procedure with no vessel
+        recorded yet -- never an error, exactly like `list_lesions`/
+        `list_stents` already treat "none yet" as a normal, empty
+        result rather than a failure."""
+        return self._conn.execute(
+            "SELECT * FROM vessels WHERE procedure_id = ? ORDER BY created_at", (procedure_id,)
+        ).fetchall()
+
     # -- lesions ----------------------------------------------------------
 
     def add_lesion(

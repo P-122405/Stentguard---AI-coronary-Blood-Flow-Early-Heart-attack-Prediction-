@@ -29,10 +29,12 @@ import type {
   Procedure,
   ProcedureCreateRequest,
   ProcedureListResponse,
+  SimulationClinicalContext,
   Stent,
   StentCreateRequest,
   Vessel,
   VesselCreateRequest,
+  VesselListResponse,
   VesselState,
 } from "./coreTypes";
 
@@ -62,6 +64,12 @@ export function getProcedure(procedureId: string): Promise<ApiResult<Procedure>>
 
 export function listProceduresForPatient(patientId: string): Promise<ApiResult<ProcedureListResponse>> {
   return request<ProcedureListResponse>(`/patients/${encodeURIComponent(patientId)}/procedures`);
+}
+
+/** Core Phase 2H, Requirement 2 ("a Procedure must identify its
+ * Vessel"). */
+export function listVesselsForProcedure(procedureId: string): Promise<ApiResult<VesselListResponse>> {
+  return request<VesselListResponse>(`/procedures/${encodeURIComponent(procedureId)}/vessels`);
 }
 
 // -- vessels --------------------------------------------------------------
@@ -120,6 +128,18 @@ export function stopMonitoringSession(sessionId: string): Promise<ApiResult<Moni
   });
 }
 
+/** Core Phase 2H, Requirement 7 ("which patient/procedure/vessel does
+ * this live simulation belong to") -- the reverse lookup, by
+ * simulation_session_id, of the forward link `startMonitoringSession`
+ * establishes. */
+export function getSimulationClinicalContext(
+  simulationSessionId: string
+): Promise<ApiResult<SimulationClinicalContext>> {
+  return request<SimulationClinicalContext>(
+    `/monitoring/sessions/by-simulation/${encodeURIComponent(simulationSessionId)}`
+  );
+}
+
 // -- session sub-resources (read-only in Phase 1) --------------------------------
 
 export function getSessionMeasurements(sessionId: string): Promise<ApiResult<MeasurementListResponse>> {
@@ -143,4 +163,15 @@ export function getSessionEvents(sessionId: string): Promise<ApiResult<EventList
   return request<EventListResponse>(`/monitoring/sessions/${encodeURIComponent(sessionId)}/events`);
 }
 
-export type { Lesion, Measurement, MonitoringSession, Patient, Prediction, Procedure, Stent, Vessel, VesselState };
+export type {
+  Lesion,
+  Measurement,
+  MonitoringSession,
+  Patient,
+  Prediction,
+  Procedure,
+  SimulationClinicalContext,
+  Stent,
+  Vessel,
+  VesselState,
+};

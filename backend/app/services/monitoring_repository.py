@@ -73,6 +73,25 @@ class MonitoringRepository:
             "SELECT * FROM monitoring_sessions WHERE patient_id = ? ORDER BY created_at", (patient_id,)
         ).fetchall()
 
+    def get_by_simulation_session_id(self, simulation_session_id: str) -> sqlite3.Row | None:
+        """Core Phase 2H: the reverse direction of the clinical/runtime
+        bridge -- "given a live simulation session, which patient/
+        procedure does it belong to" (requirement 7). Returns `None`,
+        never raises, when no `MonitoringSession` references this id --
+        a perfectly normal case for the many simulation sessions
+        started via the plain, non-clinical `POST /simulation/start`
+        path, which never touches this table at all. `simulation_session_id`
+        has no uniqueness constraint at the schema level, but in
+        practice is set exactly once, by exactly one `.../start` call,
+        from a freshly-minted `SimulationSessionStore` UUID (see
+        `backend.app.api.monitoring.start_monitoring_session`) -- so
+        `ORDER BY created_at DESC LIMIT 1` (most recent) is a defensive
+        tie-break, not a claim that duplicates are expected."""
+        return self._conn.execute(
+            "SELECT * FROM monitoring_sessions WHERE simulation_session_id = ? ORDER BY created_at DESC LIMIT 1",
+            (simulation_session_id,),
+        ).fetchone()
+
     def start_session(self, session_id: str, simulation_session_id: str | None = None) -> sqlite3.Row:
         """`simulation_session_id`, when given, is written alongside the
         status transition -- the clinical/simulation integration seam

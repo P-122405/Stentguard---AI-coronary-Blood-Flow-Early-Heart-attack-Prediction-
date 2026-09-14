@@ -119,6 +119,30 @@ export interface StentCreateRequest {
   effectiveness?: number | null;
 }
 
+/** Core Phase 2H, Requirement 2 ("a Procedure must identify its
+ * Vessel"): `GET /procedures/{id}/vessels`. */
+export interface VesselListResponse {
+  vessels: Vessel[];
+}
+
+/** Core Phase 2H, Requirement 7 ("which patient/procedure/vessel does
+ * this live simulation belong to"): `GET /monitoring/sessions/by-
+ * simulation/{simulation_session_id}`. Mirrors
+ * `backend/app/schemas/monitoring.py`'s `SimulationClinicalContextResponse`
+ * field-for-field -- see that class's own docstring for what
+ * `simulation_session_live: false` means (a real, found clinical link
+ * whose simulation runtime is no longer live -- the "stale monitoring
+ * session" case, not an error). */
+export interface SimulationClinicalContext {
+  monitoring_session_id: string;
+  patient_id: string;
+  procedure_id: string | null;
+  scenario_id: string | null;
+  monitoring_status: string;
+  simulation_session_id: string;
+  simulation_session_live: boolean;
+}
+
 /** `GET /vessels/{id}/state`: the vessel plus its current lesion(s)
  * and stent(s) in one response. */
 export interface VesselState {

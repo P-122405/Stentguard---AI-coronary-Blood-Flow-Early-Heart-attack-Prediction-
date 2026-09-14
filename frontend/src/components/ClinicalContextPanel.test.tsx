@@ -103,6 +103,7 @@ describe("ClinicalContextPanel", () => {
       "GET /patients": () => jsonResponse({ patients: [PATIENT] }),
       "GET /patients/p1/procedures": () => jsonResponse({ procedures: [] }),
       "POST /procedures": () => jsonResponse(PROCEDURE),
+      "GET /procedures/proc1/vessels": () => jsonResponse({ vessels: [] }),
     });
     render(<ClinicalContextPanel onContextChange={onContextChange} monitoringSession={null} disabled={false} />);
     await waitFor(() => expect(screen.getByRole("option", { name: "Demo Patient A" })).toBeTruthy());
@@ -115,6 +116,43 @@ describe("ClinicalContextPanel", () => {
       expect(screen.getByTestId("procedure-type").textContent).toBe("diagnostic_angiography")
     );
     expect(onContextChange).toHaveBeenLastCalledWith({ patientId: "p1", procedureId: "proc1" });
+  });
+
+  it("lists real existing vessels for the selected procedure and can select one instead of creating a new one", async () => {
+    const existingVessel = { ...VESSEL, vessel_id: "v-existing", name: "RCA prior" };
+    stubFetch({
+      "GET /patients": () => jsonResponse({ patients: [PATIENT] }),
+      "GET /patients/p1/procedures": () => jsonResponse({ procedures: [PROCEDURE] }),
+      "GET /procedures/proc1/vessels": () => jsonResponse({ vessels: [existingVessel] }),
+      "GET /vessels/v-existing/state": () => jsonResponse({ vessel: existingVessel, lesions: [], stents: [] }),
+    });
+    render(<ClinicalContextPanel onContextChange={onContextChange} monitoringSession={null} disabled={false} />);
+    await waitFor(() => expect(screen.getByRole("option", { name: "Demo Patient A" })).toBeTruthy());
+    fireEvent.change(screen.getByLabelText("Patient", { selector: "select" }), { target: { value: "p1" } });
+    await waitFor(() => expect(screen.getByRole("option", { name: /diagnostic_angiography/ })).toBeTruthy());
+
+    fireEvent.change(screen.getByLabelText("Procedure", { selector: "select" }), { target: { value: "proc1" } });
+
+    await waitFor(() => expect(screen.getByLabelText("Existing vessel for this procedure")).toBeTruthy());
+    fireEvent.change(screen.getByLabelText("Existing vessel for this procedure"), { target: { value: "v-existing" } });
+
+    await waitFor(() => expect(screen.getByTestId("vessel-name").textContent).toBe("RCA prior"));
+  });
+
+  it("shows no existing-vessel selector for a procedure with none recorded", async () => {
+    stubFetch({
+      "GET /patients": () => jsonResponse({ patients: [PATIENT] }),
+      "GET /patients/p1/procedures": () => jsonResponse({ procedures: [PROCEDURE] }),
+      "GET /procedures/proc1/vessels": () => jsonResponse({ vessels: [] }),
+    });
+    render(<ClinicalContextPanel onContextChange={onContextChange} monitoringSession={null} disabled={false} />);
+    await waitFor(() => expect(screen.getByRole("option", { name: "Demo Patient A" })).toBeTruthy());
+    fireEvent.change(screen.getByLabelText("Patient", { selector: "select" }), { target: { value: "p1" } });
+    await waitFor(() => expect(screen.getByRole("option", { name: /diagnostic_angiography/ })).toBeTruthy());
+    fireEvent.change(screen.getByLabelText("Procedure", { selector: "select" }), { target: { value: "proc1" } });
+
+    await waitFor(() => expect(screen.getByLabelText("Vessel name")).toBeTruthy());
+    expect(screen.queryByLabelText("Existing vessel for this procedure")).toBeNull();
   });
 
   it("creates a vessel and displays it via VesselSummary once created", async () => {

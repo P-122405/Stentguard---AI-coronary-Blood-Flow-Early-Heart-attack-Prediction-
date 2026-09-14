@@ -1,6 +1,7 @@
 """Tests for the vessel router: GET /vessels/{id}, GET /vessels/{id}/state,
 POST /vessels, POST /vessels/{id}/lesions, POST /vessels/{id}/stents
-(Core Phase 1 + sprint create-endpoint additions).
+(Core Phase 1 + sprint create-endpoint additions), and
+GET /procedures/{id}/vessels (Core Phase 2H, Requirement 2).
 
 The GET tests below seed a vessel/lesion/stent directly through
 `backend.app.services.vessel_repository.VesselRepository` (still valid
@@ -210,4 +211,81 @@ def test_create_stent_returns_200(client, vessel_id):
 
 def test_create_stent_unknown_vessel_returns_404(client):
     response = client.post("/vessels/does-not-exist/stents", json={})
+    assert response.status_code == 404
+
+
+# --------------------------------------------------------------------------
+# GET /procedures/{id}/vessels (Core Phase 2H, Requirement 2: "a Procedure
+# must identify its Vessel").
+# --------------------------------------------------------------------------
+
+
+@pytest.fixture()
+def procedure_id(client, patient_id) -> str:
+    response = client.post(
+        "/procedures",
+        json={
+            "patient_id": patient_id,
+            "procedure_type": "diagnostic_angiography",
+            "performed_at": "2026-09-01T10:00:00Z",
+            "target_vessel": "LAD",
+        },
+    )
+    return response.json()["procedure_id"]
+
+
+def test_list_vessels_for_procedure_returns_empty_before_any_vessel_exists(client, patient_id, procedure_id):
+    response = client.get(f"/procedures/{procedure_id}/vessels")
+    assert response.status_code == 200
+    assert response.json() == {"vessels": []}
+
+
+def test_list_vessels_for_procedure_returns_the_real_recorded_vessel(client, patient_id, procedure_id):
+    created = client.post(
+        "/vessels",
+        json={
+            "patient_id": patient_id,
+            "procedure_id": procedure_id,
+            "name": "LAD segment 1",
+            "baseline_radius_mm": 2.0,
+            "baseline_length_mm": 40.0,
+        },
+    ).json()
+
+    response = client.get(f"/procedures/{procedure_id}/vessels")
+    assert response.status_code == 200
+    vessels = response.json()["vessels"]
+    assert len(vessels) == 1
+    assert vessels[0]["vessel_id"] == created["vessel_id"]
+    assert vessels[0]["procedure_id"] == procedure_id
+
+
+def test_list_vessels_for_procedure_excludes_vessels_from_other_procedures(client, patient_id, procedure_id):
+    other_procedure_id = client.post(
+        "/procedures",
+        json={
+            "patient_id": patient_id,
+            "procedure_type": "pci",
+            "performed_at": "2026-09-02T10:00:00Z",
+            "target_vessel": "RCA",
+        },
+    ).json()["procedure_id"]
+    client.post(
+        "/vessels",
+        json={
+            "patient_id": patient_id,
+            "procedure_id": other_procedure_id,
+            "name": "RCA",
+            "baseline_radius_mm": 2.2,
+            "baseline_length_mm": 35.0,
+        },
+    )
+
+    response = client.get(f"/procedures/{procedure_id}/vessels")
+    assert response.status_code == 200
+    assert response.json() == {"vessels": []}
+
+
+def test_list_vessels_for_procedure_unknown_procedure_returns_404(client):
+    response = client.get("/procedures/does-not-exist/vessels")
     assert response.status_code == 404
