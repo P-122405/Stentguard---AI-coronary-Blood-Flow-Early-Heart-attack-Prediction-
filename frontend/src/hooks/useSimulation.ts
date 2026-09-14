@@ -70,6 +70,15 @@ export interface UseSimulationResult {
   error: string | null;
   /** Begins a new session for `scenarioId`. Ignored (no-op) if a session is already active. */
   start: (scenarioId: string) => void;
+  /** Sprint fix (clinical/simulation integration): attaches to an
+   * ALREADY-STARTED session -- e.g. the simulation_session_id/ws_url a
+   * `POST /monitoring/sessions/{id}/start` response now carries (see
+   * `backend/app/api/monitoring.py`). Skips `POST /simulation/start`
+   * entirely (that REST call already happened, server-side, as part of
+   * starting the monitoring session) and reuses the exact same
+   * connecting/running/pause/stop machinery `start()` uses from that
+   * point on. Ignored (no-op) if a session is already active. */
+  startExisting: (sessionId: string, scenarioId: string, wsUrl: string) => void;
   /** Sends the WS "pause" control. Ignored if not currently running. */
   pause: () => void;
   /** Sends the WS "resume" control. Ignored if not currently paused. */
@@ -167,6 +176,19 @@ export function useSimulation(): UseSimulationResult {
     [stream]
   );
 
+  const startExisting = useCallback(
+    (newSessionId: string, newScenarioId: string, wsUrl: string) => {
+      if (sessionActiveRef.current) return; // a session is already starting/active
+      sessionActiveRef.current = true;
+      setError(null);
+      setSessionId(newSessionId);
+      setScenarioId(newScenarioId);
+      setStatus("connecting");
+      stream.connect(wsUrl);
+    },
+    [stream]
+  );
+
   const pause = useCallback(() => {
     if (!stream.isStreaming || stream.isPaused) return;
     stream.pause();
@@ -212,6 +234,7 @@ export function useSimulation(): UseSimulationResult {
     latestFrame: stream.latestFrame,
     error,
     start,
+    startExisting,
     pause,
     resume,
     stop,

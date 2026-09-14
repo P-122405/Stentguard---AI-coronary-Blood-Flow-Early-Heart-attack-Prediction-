@@ -45,6 +45,9 @@ describe("App", () => {
         if (url.includes("/scenarios")) {
           return Promise.resolve(jsonResponse({ scenarios: [] }));
         }
+        if (url.includes("/patients")) {
+          return Promise.resolve(jsonResponse({ patients: [] }));
+        }
         return Promise.resolve(jsonResponse({}));
       })
     );

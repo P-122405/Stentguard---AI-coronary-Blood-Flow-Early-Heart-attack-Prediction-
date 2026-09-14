@@ -433,6 +433,28 @@ svg {
   cursor: not-allowed;
 }
 
+.input {
+  background: var(--surface);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  padding: 0.5rem 0.7rem;
+  font-size: 0.88rem;
+  color: var(--text);
+  font-family: inherit;
+}
+
+.input:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.field-row {
+  display: flex;
+  gap: 0.6rem;
+  flex-wrap: wrap;
+  align-items: flex-end;
+}
+
 .btn-row {
   display: flex;
   gap: 0.5rem;

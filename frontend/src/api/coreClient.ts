@@ -14,6 +14,8 @@ import { request } from "./client";
 import type { ApiResult } from "./types";
 import type {
   EventListResponse,
+  Lesion,
+  LesionCreateRequest,
   Measurement,
   MeasurementListResponse,
   MonitoringSession,
@@ -27,7 +29,10 @@ import type {
   Procedure,
   ProcedureCreateRequest,
   ProcedureListResponse,
+  Stent,
+  StentCreateRequest,
   Vessel,
+  VesselCreateRequest,
   VesselState,
 } from "./coreTypes";
 
@@ -61,12 +66,30 @@ export function listProceduresForPatient(patientId: string): Promise<ApiResult<P
 
 // -- vessels --------------------------------------------------------------
 
+export function createVessel(body: VesselCreateRequest): Promise<ApiResult<Vessel>> {
+  return request<Vessel>("/vessels", { method: "POST", body: JSON.stringify(body) });
+}
+
 export function getVessel(vesselId: string): Promise<ApiResult<Vessel>> {
   return request<Vessel>(`/vessels/${encodeURIComponent(vesselId)}`);
 }
 
 export function getVesselState(vesselId: string): Promise<ApiResult<VesselState>> {
   return request<VesselState>(`/vessels/${encodeURIComponent(vesselId)}/state`);
+}
+
+export function createLesion(vesselId: string, body: LesionCreateRequest): Promise<ApiResult<Lesion>> {
+  return request<Lesion>(`/vessels/${encodeURIComponent(vesselId)}/lesions`, {
+    method: "POST",
+    body: JSON.stringify(body),
+  });
+}
+
+export function createStent(vesselId: string, body: StentCreateRequest): Promise<ApiResult<Stent>> {
+  return request<Stent>(`/vessels/${encodeURIComponent(vesselId)}/stents`, {
+    method: "POST",
+    body: JSON.stringify(body),
+  });
 }
 
 // -- monitoring sessions --------------------------------------------------------
@@ -120,4 +143,4 @@ export function getSessionEvents(sessionId: string): Promise<ApiResult<EventList
   return request<EventListResponse>(`/monitoring/sessions/${encodeURIComponent(sessionId)}/events`);
 }
 
-export type { Measurement, MonitoringSession, Patient, Prediction, Procedure, Vessel, VesselState };
+export type { Lesion, Measurement, MonitoringSession, Patient, Prediction, Procedure, Stent, Vessel, VesselState };

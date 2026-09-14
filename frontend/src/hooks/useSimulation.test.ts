@@ -68,6 +68,43 @@ describe("useSimulation", () => {
     expect(result.current.error).toBeNull();
   });
 
+  it("startExisting attaches directly by session id/ws_url, skipping POST /simulation/start", async () => {
+    const { result } = renderHook(() => useSimulation());
+
+    act(() => {
+      result.current.startExisting("mon-linked-1", "severe", "/simulation/mon-linked-1/stream");
+    });
+
+    expect(result.current.status).toBe("connecting");
+    expect(result.current.sessionId).toBe("mon-linked-1");
+    expect(result.current.scenarioId).toBe("severe");
+    expect(MockWebSocket.latest().url).toBe("ws://localhost:8000/simulation/mon-linked-1/stream");
+    expect(startSimulationMock).not.toHaveBeenCalled();
+
+    act(() => {
+      MockWebSocket.latest().emitOpen();
+    });
+    expect(result.current.status).toBe("running");
+  });
+
+  it("startExisting is ignored while a session is already active", async () => {
+    startSimulationMock.mockResolvedValueOnce(startResponse());
+    const { result } = renderHook(() => useSimulation());
+
+    act(() => {
+      result.current.start("severe");
+    });
+    await waitFor(() => expect(result.current.status).toBe("connecting"));
+
+    act(() => {
+      result.current.startExisting("mon-linked-1", "healthy", "/simulation/mon-linked-1/stream");
+    });
+
+    // The original REST-started session is untouched.
+    expect(result.current.sessionId).toBe("session-1");
+    expect(result.current.scenarioId).toBe("severe");
+  });
+
   it("moves idle -> starting -> connecting -> running, connecting the real WS stream", async () => {
     startSimulationMock.mockResolvedValueOnce(startResponse());
     const { result } = renderHook(() => useSimulation());

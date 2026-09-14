@@ -37,6 +37,16 @@
  * `MetricsPanel.test.tsx` cover that hook's/component's own lifecycle
  * and rendering in detail; the tests here only check the real data
  * reaches it and that it doesn't disturb existing controls.
+ *
+ * Sprint note: `SimulationPanel` now also renders `ClinicalContextPanel`
+ * (its own dedicated `ClinicalContextPanel.test.tsx` covers patient/
+ * procedure/vessel creation in detail) and unifies Start with the
+ * clinical-linked flow when a patient is selected. The shared
+ * `beforeEach` mock answers `GET /patients` with an empty list so most
+ * tests here exercise the plain, non-clinical Start path unaffected;
+ * the dedicated "clinical-linked start" tests below install their own
+ * scoped mock with a real patient, mirroring the existing
+ * "preserves chart history..." test's own scoped-mock precedent.
  */
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -77,6 +87,12 @@ describe("SimulationPanel", () => {
           return Promise.resolve(
             jsonResponse({ scenarios: [{ id: "severe", label: "Severe stenosis", tags: [] }] })
           );
+        }
+        if (url.endsWith("/patients")) {
+          // ClinicalContextPanel's own list-on-mount fetch -- most
+          // SimulationPanel tests exercise the plain, non-clinical
+          // start path and don't need any patients to exist.
+          return Promise.resolve(jsonResponse({ patients: [] }));
         }
         if (url.endsWith("/ml/models")) {
           return Promise.resolve(
@@ -421,6 +437,12 @@ describe("SimulationPanel", () => {
             jsonResponse({ scenarios: [{ id: "severe", label: "Severe stenosis", tags: [] }] })
           );
         }
+        if (url.endsWith("/patients")) {
+          // ClinicalContextPanel's own list-on-mount fetch -- most
+          // SimulationPanel tests exercise the plain, non-clinical
+          // start path and don't need any patients to exist.
+          return Promise.resolve(jsonResponse({ patients: [] }));
+        }
         if (/\/metrics\/[^/]+$/.test(url)) {
           return Promise.resolve(
             jsonResponse({
@@ -554,5 +576,142 @@ describe("SimulationPanel", () => {
     });
 
     expect(MockWebSocket.instances).toHaveLength(1);
+  });
+
+  describe("clinical-linked start (sprint work)", () => {
+    function stubClinicalFetch() {
+      vi.stubGlobal(
+        "fetch",
+        vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
+          const url = typeof input === "string" ? input : input.toString();
+          const method = init?.method ?? "GET";
+          if (url.endsWith("/scenarios")) {
+            return Promise.resolve(jsonResponse({ scenarios: [{ id: "severe", label: "Severe stenosis", tags: [] }] }));
+          }
+          if (url.endsWith("/ml/models")) {
+            return Promise.resolve(jsonResponse({ models: [] }));
+          }
+          if (url.endsWith("/patients") && method === "GET") {
+            return Promise.resolve(jsonResponse({ patients: [] }));
+          }
+          if (url.endsWith("/patients") && method === "POST") {
+            return Promise.resolve(
+              jsonResponse({
+                patient_id: "p1",
+                label: "Demo Patient A",
+                age_years: null,
+                sex: null,
+                notes: null,
+                created_at: "t",
+                updated_at: "t",
+              })
+            );
+          }
+          if (url.endsWith("/patients/p1/procedures")) {
+            return Promise.resolve(jsonResponse({ procedures: [] }));
+          }
+          if (url.endsWith("/monitoring/sessions") && method === "POST") {
+            return Promise.resolve(
+              jsonResponse({
+                session_id: "mon-1",
+                patient_id: "p1",
+                procedure_id: null,
+                simulation_session_id: null,
+                scenario_id: "severe",
+                status: "created",
+                started_at: null,
+                ended_at: null,
+                created_at: "t",
+                updated_at: "t",
+                ws_url: null,
+              })
+            );
+          }
+          if (url.endsWith("/monitoring/sessions/mon-1/start")) {
+            return Promise.resolve(
+              jsonResponse({
+                session_id: "mon-1",
+                patient_id: "p1",
+                procedure_id: null,
+                simulation_session_id: "sim-linked-1",
+                scenario_id: "severe",
+                status: "running",
+                started_at: "t",
+                ended_at: null,
+                created_at: "t",
+                updated_at: "t",
+                ws_url: "/simulation/sim-linked-1/stream",
+              })
+            );
+          }
+          if (url.endsWith("/monitoring/sessions/mon-1/stop")) {
+            return Promise.resolve(
+              jsonResponse({
+                session_id: "mon-1",
+                patient_id: "p1",
+                procedure_id: null,
+                simulation_session_id: "sim-linked-1",
+                scenario_id: "severe",
+                status: "stopped",
+                started_at: "t",
+                ended_at: "t",
+                created_at: "t",
+                updated_at: "t",
+                ws_url: "/simulation/sim-linked-1/stream",
+              })
+            );
+          }
+          if (url.endsWith("/simulation/sim-linked-1/stop")) {
+            return Promise.resolve(jsonResponse({ session_id: "sim-linked-1", status: "stopped" }));
+          }
+          return Promise.reject(new Error(`unexpected fetch in test: ${method} ${url}`));
+        })
+      );
+    }
+
+    it("starting with a selected patient creates and starts a real MonitoringSession, and connects to its ws_url", async () => {
+      stubClinicalFetch();
+      render(<SimulationPanel />);
+      await waitFor(() => expect(screen.getByRole("option", { name: "Severe stenosis" })).toBeTruthy());
+
+      fireEvent.change(screen.getByLabelText("New patient label"), { target: { value: "Demo Patient A" } });
+      fireEvent.click(screen.getByRole("button", { name: "Create patient" }));
+      await waitFor(() => expect(screen.getByTestId("patient-label").textContent).toBe("Demo Patient A"));
+
+      expect(screen.getByRole("button", { name: "Start Monitoring" })).toBeTruthy();
+      fireEvent.click(screen.getByRole("button", { name: "Start Monitoring" }));
+
+      await waitFor(() => expect(screen.getByTestId("session-id").textContent).toBe("sim-linked-1"));
+      expect(MockWebSocket.latest().url).toBe("ws://localhost:8000/simulation/sim-linked-1/stream");
+      await waitFor(() => expect(screen.getByTestId("monitoring-session-id").textContent).toBe("mon-1"));
+      expect(screen.getByTestId("monitoring-status").textContent).toBe("Status: running");
+    });
+
+    it("stopping a clinically-linked session also stops the MonitoringSession", async () => {
+      stubClinicalFetch();
+      render(<SimulationPanel />);
+      await waitFor(() => expect(screen.getByRole("option", { name: "Severe stenosis" })).toBeTruthy());
+      fireEvent.change(screen.getByLabelText("New patient label"), { target: { value: "Demo Patient A" } });
+      fireEvent.click(screen.getByRole("button", { name: "Create patient" }));
+      await waitFor(() => expect(screen.getByTestId("patient-label").textContent).toBe("Demo Patient A"));
+      fireEvent.click(screen.getByRole("button", { name: "Start Monitoring" }));
+      await waitFor(() => expect(screen.getByTestId("session-id").textContent).toBe("sim-linked-1"));
+      act(() => {
+        MockWebSocket.latest().emitOpen();
+      });
+
+      fireEvent.click(screen.getByRole("button", { name: "Stop" }));
+
+      await waitFor(() => expect(screen.getByTestId("monitoring-status").textContent).toBe("Status: stopped"));
+    });
+
+    it("without a selected patient, Start still uses the original plain (non-clinical) flow", async () => {
+      stubClinicalFetch();
+      render(<SimulationPanel />);
+      await waitFor(() => expect(screen.getByRole("option", { name: "Severe stenosis" })).toBeTruthy());
+
+      expect(screen.getByRole("button", { name: "Start" })).toBeTruthy();
+      expect(screen.queryByRole("button", { name: "Start Monitoring" })).toBeNull();
+    });
   });
 });

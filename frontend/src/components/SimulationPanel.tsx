@@ -46,13 +46,32 @@
  * already-existing `GET /ml/models` (Step 2's `getModels()`) -- the
  * same read-only endpoint `StatusOverview` already uses, not a new
  * one.
+ *
+ * Sprint work (clinical/simulation integration): renders
+ * `ClinicalContextPanel` (patient/procedure/vessel/lesion/stent
+ * selection and creation) and unifies its result with the existing
+ * Start/Stop controls -- one button, one `useSimulation()` instance,
+ * not two competing session-start paths. When clinical context (a
+ * selected patient) is present, Start creates and starts a
+ * `MonitoringSession` (`POST /monitoring/sessions`, then
+ * `.../start`, which -- sprint fix -- now also starts a real
+ * simulation session server-side and returns its id/ws_url) and
+ * attaches to it via `simulation.startExisting(...)`; with no
+ * clinical context selected, Start falls back to the original plain
+ * `simulation.start(scenarioId)` path, unchanged. Stop mirrors this:
+ * it always stops the simulation session, and additionally stops the
+ * linked `MonitoringSession` (if any) so the clinical record's status
+ * doesn't drift from the simulation runtime it points at.
  */
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 
 import { getModels, getScenarios } from "../api/client";
 import type { ScenarioSummary } from "../api/types";
+import { createMonitoringSession, startMonitoringSession, stopMonitoringSession } from "../api/coreClient";
+import type { MonitoringSession } from "../api/coreTypes";
 import { useMetricsHistory } from "../hooks/useMetricsHistory";
 import { useSimulation } from "../hooks/useSimulation";
+import { ClinicalContextPanel } from "./ClinicalContextPanel";
 import { MetricsPanel } from "./MetricsPanel";
 import { MLPredictionPanel } from "./MLPredictionPanel";
 import { VesselCanvas } from "./VesselCanvas";
@@ -64,8 +83,20 @@ export function SimulationPanel() {
   const [scenariosError, setScenariosError] = useState<string | null>(null);
   const [selectedScenarioId, setSelectedScenarioId] = useState<string>("");
   const [modelVersion, setModelVersion] = useState<string | null>(null);
+  const [clinicalContext, setClinicalContext] = useState<{ patientId: string | null; procedureId: string | null }>({
+    patientId: null,
+    procedureId: null,
+  });
+  const [monitoringSession, setMonitoringSession] = useState<MonitoringSession | null>(null);
+  const [clinicalStartError, setClinicalStartError] = useState<string | null>(null);
+  const [starting, setStarting] = useState(false);
   const simulation = useSimulation();
   const { history, metrics, metricsError } = useMetricsHistory(simulation.sessionId, simulation.latestFrame);
+
+  const handleContextChange = useCallback(
+    (context: { patientId: string | null; procedureId: string | null }) => setClinicalContext(context),
+    []
+  );
 
   useEffect(() => {
     let cancelled = false;
@@ -102,8 +133,69 @@ export function SimulationPanel() {
   const frame = simulation.latestFrame;
   const stentPresent = frame?.vessel_geometry?.stent_present ?? null;
 
+  async function handleStart() {
+    if (!selectedScenarioId || sessionActive || starting) return;
+    setClinicalStartError(null);
+    setMonitoringSession(null);
+
+    if (!clinicalContext.patientId) {
+      simulation.start(selectedScenarioId);
+      return;
+    }
+
+    setStarting(true);
+    const created = await createMonitoringSession({
+      patient_id: clinicalContext.patientId,
+      procedure_id: clinicalContext.procedureId,
+      scenario_id: selectedScenarioId,
+    });
+    if (!created.ok) {
+      setStarting(false);
+      setClinicalStartError(created.error.message);
+      return;
+    }
+
+    const started = await startMonitoringSession(created.data.session_id);
+    setStarting(false);
+    if (!started.ok) {
+      setClinicalStartError(started.error.message);
+      return;
+    }
+    if (!started.data.simulation_session_id || !started.data.ws_url) {
+      // Should not happen for a scenario-bearing session (the backend
+      // always links one -- see backend/app/api/monitoring.py), but
+      // never fabricate a session to attach to if it somehow didn't.
+      setClinicalStartError("Monitoring session started but no simulation session was linked.");
+      return;
+    }
+    setMonitoringSession(started.data);
+    simulation.startExisting(started.data.simulation_session_id, selectedScenarioId, started.data.ws_url);
+  }
+
+  // Reconciles the linked MonitoringSession's status whenever the real
+  // simulation session ends, for ANY reason -- an explicit Stop click,
+  // the trajectory finishing naturally, or a stream error -- not just
+  // the button click. A single reconciliation path (rather than also
+  // calling stopMonitoringSession inline from the Stop handler) avoids
+  // a duplicate-call race between the two; a losing duplicate call is
+  // harmless (the backend's stop transition is strict and simply
+  // rejects an already-stopped session) but pointless to invite.
+  useEffect(() => {
+    if (!monitoringSession || monitoringSession.status !== "running") return;
+    if (simulation.status !== "stopped" && simulation.status !== "error") return;
+    stopMonitoringSession(monitoringSession.session_id).then((result) => {
+      if (result.ok) setMonitoringSession(result.data);
+    });
+  }, [simulation.status, monitoringSession]);
+
   return (
-    <div className="dashboard">
+    <>
+      <ClinicalContextPanel
+        onContextChange={handleContextChange}
+        monitoringSession={monitoringSession}
+        disabled={sessionActive}
+      />
+      <div className="dashboard">
       <div className="col-stack">
         <section aria-label="Simulation controls" className="card">
           <div className="card-header">
@@ -141,10 +233,10 @@ export function SimulationPanel() {
             <button
               type="button"
               className="btn btn-primary"
-              onClick={() => simulation.start(selectedScenarioId)}
-              disabled={!selectedScenarioId || sessionActive}
+              onClick={handleStart}
+              disabled={!selectedScenarioId || sessionActive || starting}
             >
-              Start
+              {clinicalContext.patientId ? "Start Monitoring" : "Start"}
             </button>
             <button
               type="button"
@@ -163,6 +255,7 @@ export function SimulationPanel() {
           </div>
 
           {simulation.error && <p role="alert" className="alert">{simulation.error}</p>}
+          {clinicalStartError && <p role="alert" className="alert">{clinicalStartError}</p>}
 
           {simulation.sessionId && (
             <dl className="session-meta">
@@ -278,6 +371,7 @@ export function SimulationPanel() {
       <div className="dashboard-lower">
         <MetricsPanel history={history} sessionMetrics={metrics} metricsError={metricsError} />
       </div>
-    </div>
+      </div>
+    </>
   );
 }

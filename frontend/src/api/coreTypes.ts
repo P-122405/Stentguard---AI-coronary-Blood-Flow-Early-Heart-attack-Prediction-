@@ -93,6 +93,32 @@ export interface Vessel {
   updated_at: string;
 }
 
+/** Sprint fix: request bodies for the now-wired POST /vessels,
+ * POST /vessels/{id}/lesions, POST /vessels/{id}/stents endpoints --
+ * mirrors backend/app/schemas/vessel.py's VesselCreateRequest/
+ * LesionCreateRequest/StentCreateRequest field-for-field. */
+export interface VesselCreateRequest {
+  patient_id: string;
+  procedure_id?: string | null;
+  name: string;
+  vessel_type?: string | null;
+  baseline_radius_mm: number;
+  baseline_length_mm: number;
+}
+
+export interface LesionCreateRequest {
+  location_frac?: number | null;
+  severity_pct: number;
+  length_mm: number;
+}
+
+export interface StentCreateRequest {
+  model_name?: string | null;
+  location_frac?: number | null;
+  deployment_state?: string;
+  effectiveness?: number | null;
+}
+
 /** `GET /vessels/{id}/state`: the vessel plus its current lesion(s)
  * and stent(s) in one response. */
 export interface VesselState {
