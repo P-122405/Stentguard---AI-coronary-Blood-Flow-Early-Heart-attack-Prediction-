@@ -705,6 +705,65 @@ describe("SimulationPanel", () => {
       await waitFor(() => expect(screen.getByTestId("monitoring-status").textContent).toBe("Status: stopped"));
     });
 
+    it("surfaces an alert and never fabricates a session if starting the MonitoringSession fails after it was created", async () => {
+      vi.stubGlobal(
+        "fetch",
+        vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
+          const url = typeof input === "string" ? input : input.toString();
+          const method = init?.method ?? "GET";
+          if (url.endsWith("/scenarios")) {
+            return Promise.resolve(jsonResponse({ scenarios: [{ id: "severe", label: "Severe stenosis", tags: [] }] }));
+          }
+          if (url.endsWith("/ml/models")) return Promise.resolve(jsonResponse({ models: [] }));
+          if (url.endsWith("/patients") && method === "GET") return Promise.resolve(jsonResponse({ patients: [] }));
+          if (url.endsWith("/patients") && method === "POST") {
+            return Promise.resolve(
+              jsonResponse({ patient_id: "p1", label: "Demo Patient A", age_years: null, sex: null, notes: null, created_at: "t", updated_at: "t" })
+            );
+          }
+          if (url.endsWith("/patients/p1/procedures")) return Promise.resolve(jsonResponse({ procedures: [] }));
+          if (url.endsWith("/monitoring/sessions") && method === "POST") {
+            return Promise.resolve(
+              jsonResponse({
+                session_id: "mon-1",
+                patient_id: "p1",
+                procedure_id: null,
+                simulation_session_id: null,
+                scenario_id: "severe",
+                status: "created",
+                started_at: null,
+                ended_at: null,
+                created_at: "t",
+                updated_at: "t",
+                ws_url: null,
+              })
+            );
+          }
+          if (url.endsWith("/monitoring/sessions/mon-1/start")) {
+            // Simulates a real failure mode: the session is not in
+            // 'created' state by the time /start is called.
+            return Promise.resolve(jsonResponse({ detail: "session mon-1 is 'running', not 'created'" }, 409));
+          }
+          return Promise.reject(new Error(`unexpected fetch in test: ${method} ${url}`));
+        })
+      );
+      render(<SimulationPanel />);
+      await waitFor(() => expect(screen.getByRole("option", { name: "Severe stenosis" })).toBeTruthy());
+      fireEvent.change(screen.getByLabelText("New patient label"), { target: { value: "Demo Patient A" } });
+      fireEvent.click(screen.getByRole("button", { name: "Create patient" }));
+      await waitFor(() => expect(screen.getByTestId("patient-label").textContent).toBe("Demo Patient A"));
+
+      fireEvent.click(screen.getByRole("button", { name: "Start Monitoring" }));
+
+      await waitFor(() =>
+        expect(screen.getByRole("alert").textContent).toMatch(/not 'created'/)
+      );
+      // No simulation session was fabricated -- the WS never connects,
+      // and the Start button remains available to retry.
+      expect(MockWebSocket.instances).toHaveLength(0);
+      expect(screen.getByRole("button", { name: "Start Monitoring" })).toBeTruthy();
+    });
+
     it("without a selected patient, Start still uses the original plain (non-clinical) flow", async () => {
       stubClinicalFetch();
       render(<SimulationPanel />);
