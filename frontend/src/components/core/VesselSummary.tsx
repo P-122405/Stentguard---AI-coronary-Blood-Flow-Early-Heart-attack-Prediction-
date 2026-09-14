@@ -13,6 +13,15 @@
  * vessel-driven visualization later -- extending `drawVessel`'s
  * rendering is a Core Phase 2+ concern, not a Phase 1 structural one,
  * and is intentionally not attempted here.
+ *
+ * Real-time monitoring layer: adds an explicit stent summary line
+ * (deployment state, effectiveness, location -- each "if available",
+ * never fabricated when the field is `null`) alongside the pre-existing
+ * lesion summary line, and a location for the lesion when recorded.
+ * Both stay clinical, recorded-metadata displays -- distinct from (and
+ * never conflated with) `VesselCanvas`'s live, backend-derived stenosis
+ * highlight/stent overlay, which is simulation-geometry-driven, not
+ * this recorded-metadata-driven.
  */
 import type { VesselState } from "../../api/coreTypes";
 
@@ -57,7 +66,20 @@ export function VesselSummary({ vesselState }: VesselSummaryProps) {
           {vesselState.lesions.length > 0 && (
             <p className="card-note" data-testid="vessel-lesion-summary">
               Modeled stenosis: {vesselState.lesions[0].severity_pct}% severity over{" "}
-              {vesselState.lesions[0].length_mm} mm (simulated/research estimate, not a measured value).
+              {vesselState.lesions[0].length_mm} mm
+              {vesselState.lesions[0].location_frac !== null &&
+                ` at ${(vesselState.lesions[0].location_frac * 100).toFixed(0)}% along the vessel`}{" "}
+              (simulated/research estimate, not a measured value).
+            </p>
+          )}
+          {vesselState.stents.length > 0 && (
+            <p className="card-note" data-testid="vessel-stent-summary">
+              {vesselState.stents[0].model_name ?? "Stent"}: {vesselState.stents[0].deployment_state}
+              {vesselState.stents[0].effectiveness !== null &&
+                `, ${(vesselState.stents[0].effectiveness * 100).toFixed(0)}% effectiveness`}
+              {vesselState.stents[0].location_frac !== null &&
+                `, at ${(vesselState.stents[0].location_frac * 100).toFixed(0)}% along the vessel`}{" "}
+              (reduced-order simulation parameter, not a device specification).
             </p>
           )}
         </>

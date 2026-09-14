@@ -230,11 +230,22 @@ function describeFrame(frame: StreamFrame | null, stentPresent: boolean | null):
   if (!frame) {
     return "No simulation data yet -- start a simulation to see the vessel visualization.";
   }
-  const { geometry, pressure, flow } = frame;
+  const { geometry, pressure, flow, vessel_geometry } = frame;
+  // Real-time monitoring layer: an explicit, honest "geometry
+  // unavailable" note -- distinct from "no simulation data yet" above
+  // -- for the rare case a frame arrives without the canonical shape
+  // (an older backend, or a fixture predating Core Phase 2F). The
+  // canvas itself already falls back to the idle placeholder in this
+  // case (see drawVessel); this is the matching accessible-text state,
+  // not a second, silent behavior.
+  const geometryNote =
+    !vessel_geometry || vessel_geometry.points.length < 2
+      ? " Vessel geometry: unavailable for this frame."
+      : "";
   return (
     `Vessel: baseline radius ${geometry.baseline_radius_mm.toFixed(2)} mm, narrowed to ` +
     `${geometry.effective_radius_mm.toFixed(2)} mm over a ${geometry.stenosis_length_mm.toFixed(1)} mm segment ` +
-    `(vessel length ${geometry.vessel_length_mm.toFixed(1)} mm). Stent: ${formatStentStatus(stentPresent)}. ` +
+    `(vessel length ${geometry.vessel_length_mm.toFixed(1)} mm).${geometryNote} Stent: ${formatStentStatus(stentPresent)}. ` +
     `Flow: ${flow.proximal.toFixed(2)} mL/s toward the distal end. ` +
     `Pressure: ${pressure.proximal.toFixed(1)} mmHg proximal, ${pressure.distal.toFixed(1)} mmHg distal.`
   );

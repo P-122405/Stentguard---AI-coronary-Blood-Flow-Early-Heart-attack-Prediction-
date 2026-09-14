@@ -646,3 +646,133 @@ def test_ml_predict_scenarios_datasets_health_still_work(client):
 def test_start_and_stop_rest_endpoints_still_work(client, fast_scenario):
     session_id = _start(client)
     assert client.post(f"/simulation/{session_id}/stop").status_code == 200
+
+
+# --------------------------------------------------------------------------
+# Real-time monitoring layer: _record_monitoring_snapshot (unit-level,
+# real :memory: SQLite, hand-built frames so flow_state/timing are exact
+# and deterministic -- never dependent on the real ML model's actual
+# classification of any particular scenario).
+# --------------------------------------------------------------------------
+
+
+class TestRecordMonitoringSnapshot:
+    """Isolated `:memory:` DB per test (not the file's shared `client`/
+    `_clear_caches` fixtures, which never touch SQLite) -- see
+    `simulation_stream.py`'s own module docstring: a plain session never
+    calls `get_monitoring_repository()` at all, so no other test in this
+    file needs this isolation; only these do."""
+
+    @pytest.fixture()
+    def monitoring(self, monkeypatch):
+        import backend.app.core.db as db_module
+        from backend.app.services.monitoring_repository import MonitoringRepository, reset_monitoring_repository
+        from backend.app.services.patient_repository import PatientRepository, reset_patient_repository
+
+        monkeypatch.setattr(db_module, "DB_PATH", Path(":memory:"))
+        db_module.reset_connection()
+        reset_patient_repository()
+        reset_monitoring_repository()
+        conn = db_module.get_connection()
+        patient_id = PatientRepository(conn).create("Demo", None, None, None)["patient_id"]
+        repo = MonitoringRepository(conn)
+        session_id = repo.create_session(patient_id, None, "severe", None)["session_id"]
+        yield repo, session_id
+        db_module.reset_connection()
+        reset_patient_repository()
+        reset_monitoring_repository()
+
+    def _frame(self, t, flow_state=None, confidence=0.9):
+        from backend.app.schemas.simulation import FlowReading, GeometrySummary, MLPredictionFrame, PressureReading, StreamFrame
+
+        return StreamFrame(
+            t=t,
+            pressure=PressureReading(proximal=110.0, distal=60.0),
+            flow=FlowReading(proximal=4.0, distal=4.0),
+            geometry=GeometrySummary(
+                baseline_radius_mm=2.0, effective_radius_mm=1.5, vessel_length_mm=40.0, stenosis_length_mm=6.0
+            ),
+            ml_prediction=(
+                MLPredictionFrame(flow_state=flow_state, confidence=confidence, disclaimer="d")
+                if flow_state
+                else None
+            ),
+        )
+
+    def test_no_op_when_not_monitoring_linked(self, monitoring):
+        repo, session_id = monitoring
+        state = stream_module._MonitoringRecordState(monitoring_session_id=None)
+        stream_module._record_monitoring_snapshot(repo, state, self._frame(1.0), "random_forest_v1")
+        assert repo.list_measurements(session_id) == []
+
+    def test_records_a_measurement_from_the_real_frame_values(self, monitoring):
+        repo, session_id = monitoring
+        state = stream_module._MonitoringRecordState(monitoring_session_id=session_id)
+        stream_module._record_monitoring_snapshot(repo, state, self._frame(1.0), "random_forest_v1")
+
+        rows = repo.list_measurements(session_id)
+        assert len(rows) == 1
+        assert rows[0]["sim_time_s"] == 1.0
+        assert rows[0]["pressure_mmhg"] == 110.0
+        assert rows[0]["flow_ml_s"] == 4.0
+        assert rows[0]["geometry_json"] is None  # never duplicated -- see module docstring
+
+    def test_throttles_measurements_to_at_most_one_per_interval(self, monitoring):
+        repo, session_id = monitoring
+        state = stream_module._MonitoringRecordState(monitoring_session_id=session_id)
+        # 10 ticks spanning less than one MEASUREMENT_RECORD_INTERVAL_S.
+        for i in range(10):
+            t = i * (stream_module.MEASUREMENT_RECORD_INTERVAL_S / 20.0)
+            stream_module._record_monitoring_snapshot(repo, state, self._frame(t), "random_forest_v1")
+        assert len(repo.list_measurements(session_id)) == 1
+
+        # Crossing the interval boundary records exactly one more.
+        stream_module._record_monitoring_snapshot(
+            repo, state, self._frame(stream_module.MEASUREMENT_RECORD_INTERVAL_S), "random_forest_v1"
+        )
+        assert len(repo.list_measurements(session_id)) == 2
+
+    def test_records_a_prediction_only_when_it_actually_changes(self, monitoring):
+        repo, session_id = monitoring
+        state = stream_module._MonitoringRecordState(monitoring_session_id=session_id)
+
+        stream_module._record_monitoring_snapshot(repo, state, self._frame(1.0, "moderate", 0.7), "random_forest_v1")
+        stream_module._record_monitoring_snapshot(repo, state, self._frame(2.0, "moderate", 0.7), "random_forest_v1")
+        assert len(repo.list_predictions(session_id)) == 1  # unchanged -- not re-recorded
+
+        stream_module._record_monitoring_snapshot(repo, state, self._frame(3.0, "severe", 0.85), "random_forest_v1")
+        predictions = repo.list_predictions(session_id)
+        assert len(predictions) == 2
+        assert predictions[-1]["flow_state"] == "severe"
+        assert predictions[-1]["model_version"] == "random_forest_v1"
+
+    def test_records_a_flow_state_severe_event_only_on_transition_into_severe(self, monitoring):
+        repo, session_id = monitoring
+        state = stream_module._MonitoringRecordState(monitoring_session_id=session_id)
+
+        stream_module._record_monitoring_snapshot(repo, state, self._frame(1.0, "moderate", 0.7), "random_forest_v1")
+        assert repo.list_events(session_id) == []
+
+        stream_module._record_monitoring_snapshot(repo, state, self._frame(2.0, "severe", 0.85), "random_forest_v1")
+        events = repo.list_events(session_id)
+        assert len(events) == 1
+        assert events[0]["event_type"] == "flow_state_severe"
+
+        # Sustained severe on the next distinct reading does not add a
+        # second event -- only the transition does.
+        stream_module._record_monitoring_snapshot(repo, state, self._frame(3.0, "severe", 0.90), "random_forest_v1")
+        assert len(repo.list_events(session_id)) == 1
+
+    def test_no_prediction_or_event_recorded_while_ml_prediction_is_none(self, monitoring):
+        repo, session_id = monitoring
+        state = stream_module._MonitoringRecordState(monitoring_session_id=session_id)
+        stream_module._record_monitoring_snapshot(repo, state, self._frame(1.0), "random_forest_v1")
+        assert repo.list_predictions(session_id) == []
+        assert repo.list_events(session_id) == []
+
+    def test_a_persistence_failure_never_raises_out_of_the_function(self, monitoring):
+        repo, session_id = monitoring
+        state = stream_module._MonitoringRecordState(monitoring_session_id="does-not-exist-in-this-db")
+        # record_measurement will raise (FK violation / no such session);
+        # must be swallowed, never propagated into the streaming loop.
+        stream_module._record_monitoring_snapshot(repo, state, self._frame(1.0), "random_forest_v1")

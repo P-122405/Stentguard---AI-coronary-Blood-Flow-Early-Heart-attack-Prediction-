@@ -68,6 +68,45 @@ still be delivered after such an external stop. This is inherent to
 any tick-based poll and is bounded by ``BACKEND_EMIT_INTERVAL_S``
 (~40 ms); a stop issued via this same connection's own WS "stop"
 control message has no such delay, since it's handled inline.
+
+REAL-TIME MONITORING LAYER -- persisted measurements/predictions/events
+(Core monitoring integration): a session's ``monitoring_session_id``
+(``SimulationSession.monitoring_session_id``, already resolved
+in-memory by ``store.get()`` -- no SQLite lookup needed to know
+whether this session is clinically linked at all) gates everything
+below; a plain, non-clinical session (the overwhelming majority --
+every ``POST /simulation/start`` caller) never touches
+``monitoring_repository``/SQLite at all, so this feature adds zero
+overhead and zero new test-isolation burden to the plain path.
+
+For a linked session: LIVE STREAM STATE (every ``StreamFrame``, ~25 Hz,
+Section 23/37) and PERSISTED MONITORING MEASUREMENTS (SQLite
+``measurements``/``predictions``/``events`` rows) are deliberately
+different rates -- persisting every tick would be ~25 rows/second of
+near-duplicate data for no analytical benefit and a real, avoidable
+database-write cost. ``MEASUREMENT_RECORD_INTERVAL_S`` throttles
+measurement rows to at most one per simulated second (using the
+trajectory's own ``t``, not wall-clock -- consistent regardless of
+real-time playback speed); prediction rows are written only when the
+scored ``ml_prediction`` actually changes (windows already update at
+most every few seconds, per Phase 3's own warmup/window-cycle policy,
+so this is inherently rare, not a second throttle bolted on). No
+geometry is persisted on any measurement row: ``vessel_geometry`` is
+already computed once per connection (immediately above) and does not
+vary across a trajectory (see that computation's own docstring) --
+writing the same ~21-point payload into every measurement row would be
+pure duplication for a value already retrievable from
+``GET /vessels/{id}/state`` or the live stream itself.
+
+The one event type this module ever records --
+``event_type="flow_state_severe"`` -- fires once per transition INTO
+the "severe" class (never a repeated row for a sustained severe
+reading, never for any other class), because it is the only
+transition this system can honestly call clinically meaningful without
+inventing a triage/alerting design this phase does not attempt (see
+``backend.app.schemas.monitoring``'s own module docstring on
+``record_event`` existing, tested, but never called in production
+before this).
 """
 from __future__ import annotations
 
@@ -91,6 +130,7 @@ from backend.app.schemas.simulation import (
 )
 from backend.app.schemas.inference import CANONICAL_CLASS_LABELS, InferenceRequest
 from backend.app.services.inference import InferenceService, get_inference_service
+from backend.app.services.monitoring_repository import MonitoringRepository, get_monitoring_repository
 from backend.app.services.simulation_session import (
     SessionNotFoundError,
     SimulationSession,
@@ -116,6 +156,14 @@ DISCONNECT_TIMEOUT_S = 30.0
 # codes have no direct "not found"/"already ended" analog).
 WS_CLOSE_SESSION_NOT_FOUND = 4404
 WS_CLOSE_SESSION_ALREADY_STOPPED = 4409
+
+# Real-time monitoring layer: at most one persisted measurement row per
+# this many simulated seconds (module docstring's own "LIVE STREAM
+# STATE vs. PERSISTED MONITORING MEASUREMENTS" section) -- a considered
+# default, not a claim that this is the only reasonable choice.
+MEASUREMENT_RECORD_INTERVAL_S = 1.0
+
+SEVERE_FLOW_STATE = "severe"
 
 
 @dataclass
@@ -229,6 +277,88 @@ def _build_frame(
     )
 
 
+@dataclass
+class _MonitoringRecordState:
+    """Per-connection, in-memory-only bookkeeping for the throttled
+    measurement/prediction/event writes below -- deliberately NOT part
+    of `_ConnectionState` (that struct is keyed by `session_id` and
+    survives a disconnect/reconnect within `DISCONNECT_TIMEOUT_S`; this
+    one is local to one `stream_session()` call, exactly like
+    `paused_duration`/`pause_started_at` already are, since a fresh
+    reconnect naturally re-establishing its own throttle window is the
+    correct behavior, not a bug -- at most one extra measurement row
+    across a reconnect is immaterial)."""
+
+    monitoring_session_id: str | None
+    last_measurement_t: float | None = None
+    last_prediction: tuple[str, float] | None = None
+
+
+def _record_monitoring_snapshot(
+    monitoring: MonitoringRepository,
+    record_state: _MonitoringRecordState,
+    frame: StreamFrame,
+    model_version: str,
+) -> None:
+    """No-op when this session has no linked `MonitoringSession`
+    (`record_state.monitoring_session_id is None` -- the overwhelming
+    majority of sessions). Otherwise: at most one measurement row per
+    `MEASUREMENT_RECORD_INTERVAL_S` of simulated time, and a prediction
+    row only when the scored class/confidence actually changes -- see
+    this module's own docstring for why. Never raises out into the
+    streaming loop: a persistence failure must not be allowed to break
+    the live stream a client is actively watching (mirrors this
+    module's existing "malformed control message is ignored, never
+    crashes the connection" tolerance for a different failure mode).
+    """
+    monitoring_session_id = record_state.monitoring_session_id
+    if monitoring_session_id is None:
+        return
+
+    try:
+        if (
+            record_state.last_measurement_t is None
+            or frame.t - record_state.last_measurement_t >= MEASUREMENT_RECORD_INTERVAL_S
+        ):
+            monitoring.record_measurement(
+                session_id=monitoring_session_id,
+                sim_time_s=frame.t,
+                pressure_mmhg=frame.pressure.proximal,
+                flow_ml_s=frame.flow.proximal,
+                velocity_m_s=None,
+                geometry=None,
+            )
+            record_state.last_measurement_t = frame.t
+
+        if frame.ml_prediction is not None:
+            prediction_key = (frame.ml_prediction.flow_state, frame.ml_prediction.confidence)
+            if prediction_key != record_state.last_prediction:
+                monitoring.record_prediction(
+                    session_id=monitoring_session_id,
+                    flow_state=frame.ml_prediction.flow_state,
+                    confidence=frame.ml_prediction.confidence,
+                    model_version=model_version,
+                    disclaimer=frame.ml_prediction.disclaimer,
+                )
+                previous_flow_state = record_state.last_prediction[0] if record_state.last_prediction else None
+                if frame.ml_prediction.flow_state == SEVERE_FLOW_STATE and previous_flow_state != SEVERE_FLOW_STATE:
+                    monitoring.record_event(
+                        session_id=monitoring_session_id,
+                        event_type="flow_state_severe",
+                        severity="warning",
+                        message=(
+                            f"ML flow-state classification transitioned to 'severe' "
+                            f"(confidence {frame.ml_prediction.confidence:.2f}) at t={frame.t:.2f}s -- "
+                            "a simulated classification signal, not a diagnosis or a real-patient alert."
+                        ),
+                    )
+                record_state.last_prediction = prediction_key
+    except Exception:
+        # Persistence is additive to the live stream, never load-bearing
+        # for it -- see this function's own docstring.
+        pass
+
+
 async def _schedule_cleanup(session_id: str, store: SimulationSessionStore, state: _ConnectionState) -> None:
     """Section 24's disconnect-timeout: if no client has reconnected
     within `DISCONNECT_TIMEOUT_S`, stop the session (reusing Step 6B's
@@ -276,6 +406,15 @@ async def stream_session(websocket: WebSocket, session_id: str, store: Simulatio
     inference_service = get_inference_service()
     time_grid = session.result.time
     vessel_geometry = build_vessel_geometry_payload(session)
+
+    # Real-time monitoring layer: `session.monitoring_session_id` is
+    # already resolved in-memory (Core monitoring integration) -- a
+    # plain, non-clinical session never touches monitoring_repository/
+    # SQLite at all. See this module's own docstring.
+    record_state = _MonitoringRecordState(monitoring_session_id=session.monitoring_session_id)
+    monitoring_repo: MonitoringRepository | None = None
+    if record_state.monitoring_session_id is not None:
+        monitoring_repo = get_monitoring_repository()
 
     loop = asyncio.get_event_loop()
     start = loop.time()
@@ -329,6 +468,9 @@ async def stream_session(websocket: WebSocket, session_id: str, store: Simulatio
             idx = _trajectory_index_at(elapsed, time_grid)
             frame = _build_frame(session, idx, windows, elapsed, inference_service, vessel_geometry)
             await websocket.send_json(frame.model_dump())
+
+            if monitoring_repo is not None:
+                _record_monitoring_snapshot(monitoring_repo, record_state, frame, inference_service.model_version)
 
             if idx >= len(time_grid) - 1:
                 # Full trajectory played out -- nothing left to stream,

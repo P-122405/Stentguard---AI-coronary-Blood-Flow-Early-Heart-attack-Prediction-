@@ -71,6 +71,17 @@ class SimulationSession:
     result: SimulationResult
     stopped_at: str | None = None
     stent_effectiveness: float | None = None
+    monitoring_session_id: str | None = None
+    """Real-time monitoring layer: the inverse pointer to
+    `MonitoringSession.simulation_session_id` (Core Phase 2H), set by
+    `SimulationSessionStore.start()` only when this session was started
+    from `backend.app.api.monitoring.start_monitoring_session`. `None`
+    for every session started via the plain `POST /simulation/start`
+    path -- unchanged, unaffected. A pointer only, exactly like its
+    forward counterpart: no patient/procedure/vessel data is copied
+    here, only the id `simulation_stream.py` needs to know, in-memory
+    and without a SQLite round-trip, whether this session is clinically
+    linked at all before it ever touches `monitoring_repository`."""
 
 
 def dense_vessel_state_for_session(
@@ -178,10 +189,17 @@ class SimulationSessionStore:
     def __init__(self) -> None:
         self._sessions: dict[str, SimulationSession] = {}
 
-    def start(self, scenario_config: ScenarioConfig) -> SimulationSession:
+    def start(self, scenario_config: ScenarioConfig, *, monitoring_session_id: str | None = None) -> SimulationSession:
         """Run `scenario_config` (via the real simulator) and register
         a new session for it. Never reuses or mutates an existing
-        session; always a fresh session_id."""
+        session; always a fresh session_id.
+
+        `monitoring_session_id`: optional, real-time monitoring layer
+        pointer (see `SimulationSession.monitoring_session_id`'s own
+        docstring). Omitted by the plain `POST /simulation/start`
+        caller (`backend.app.api.simulation`), unchanged; supplied by
+        `backend.app.api.monitoring.start_monitoring_session`.
+        """
         result = _run_scenario(scenario_config)
         session = SimulationSession(
             session_id=str(uuid.uuid4()),
@@ -190,6 +208,7 @@ class SimulationSessionStore:
             created_at=datetime.now(timezone.utc).isoformat(),
             result=result,
             stent_effectiveness=scenario_config.stent.effectiveness if scenario_config.stent.present else None,
+            monitoring_session_id=monitoring_session_id,
         )
         self._sessions[session.session_id] = session
         return session

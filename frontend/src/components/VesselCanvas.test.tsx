@@ -410,6 +410,23 @@ describe("VesselCanvas component", () => {
     expect(summary).not.toMatch(/mmHg/);
   });
 
+  it("shows an explicit 'geometry unavailable' note when a frame lacks vessel_geometry (distinct from 'no simulation data yet')", () => {
+    const frameWithoutGeometry: StreamFrame = { ...VALID_FRAME, vessel_geometry: undefined };
+    render(<VesselCanvas frame={frameWithoutGeometry} stentPresent={false} />);
+
+    const summary = screen.getByTestId("vessel-summary").textContent ?? "";
+    expect(summary).toContain("Vessel geometry: unavailable for this frame.");
+    // Still a real frame -- pressure/flow are shown, unlike the "no
+    // simulation data yet" idle state.
+    expect(summary).toContain("mmHg");
+    expect(summary).not.toMatch(/No simulation data yet/);
+  });
+
+  it("does not show the geometry-unavailable note for a normal frame with real geometry", () => {
+    render(<VesselCanvas frame={VALID_FRAME} stentPresent={false} />);
+    expect(screen.getByTestId("vessel-summary").textContent).not.toContain("unavailable");
+  });
+
   it("redraws via the mocked context after a resize, without throwing", () => {
     render(<VesselCanvas frame={VALID_FRAME} stentPresent={false} />);
     const callsBefore = mockCtx.clearRect.mock.calls.length;

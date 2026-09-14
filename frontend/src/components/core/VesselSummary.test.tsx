@@ -31,6 +31,22 @@ const VESSEL_STATE: VesselState = {
   stents: [],
 };
 
+const STENTED_VESSEL_STATE: VesselState = {
+  ...VESSEL_STATE,
+  stents: [
+    {
+      stent_id: "s1",
+      vessel_id: "v1",
+      model_name: "Generic DES 3.0x18mm",
+      location_frac: 0.5,
+      deployment_state: "deployed",
+      effectiveness: 0.85,
+      created_at: "t",
+      updated_at: "t",
+    },
+  ],
+};
+
 describe("VesselSummary", () => {
   afterEach(() => {
     cleanup();
@@ -64,5 +80,44 @@ describe("VesselSummary", () => {
   it("omits the lesion-summary line when there are no lesions", () => {
     render(<VesselSummary vesselState={{ ...VESSEL_STATE, lesions: [] }} />);
     expect(screen.queryByTestId("vessel-lesion-summary")).toBeNull();
+  });
+
+  it("includes the lesion location when recorded", () => {
+    render(<VesselSummary vesselState={VESSEL_STATE} />);
+    expect(screen.getByTestId("vessel-lesion-summary").textContent).toContain("50% along the vessel");
+  });
+
+  it("omits lesion location when not recorded", () => {
+    const state = { ...VESSEL_STATE, lesions: [{ ...VESSEL_STATE.lesions[0], location_frac: null }] };
+    render(<VesselSummary vesselState={state} />);
+    expect(screen.getByTestId("vessel-lesion-summary").textContent).not.toContain("along the vessel");
+  });
+
+  it("shows deployment state, effectiveness, and location for a real recorded stent", () => {
+    render(<VesselSummary vesselState={STENTED_VESSEL_STATE} />);
+    const text = screen.getByTestId("vessel-stent-summary").textContent ?? "";
+    expect(text).toContain("Generic DES 3.0x18mm");
+    expect(text).toContain("deployed");
+    expect(text).toContain("85% effectiveness");
+    expect(text).toContain("50% along the vessel");
+    expect(text).toMatch(/not a device specification/i);
+  });
+
+  it("omits effectiveness/location from the stent summary when not recorded, never fabricating them", () => {
+    const state = {
+      ...STENTED_VESSEL_STATE,
+      stents: [{ ...STENTED_VESSEL_STATE.stents[0], effectiveness: null, location_frac: null, model_name: null }],
+    };
+    render(<VesselSummary vesselState={state} />);
+    const text = screen.getByTestId("vessel-stent-summary").textContent ?? "";
+    expect(text).toContain("Stent"); // falls back to a generic label, never a fabricated model name
+    expect(text).toContain("deployed");
+    expect(text).not.toContain("effectiveness");
+    expect(text).not.toContain("along the vessel");
+  });
+
+  it("omits the stent-summary line when there are no stents", () => {
+    render(<VesselSummary vesselState={VESSEL_STATE} />);
+    expect(screen.queryByTestId("vessel-stent-summary")).toBeNull();
   });
 });

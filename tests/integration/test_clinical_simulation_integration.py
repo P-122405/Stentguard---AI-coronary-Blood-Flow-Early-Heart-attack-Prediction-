@@ -95,6 +95,31 @@ def fast_scenario(client) -> ScenarioConfig:
     return config
 
 
+LONGER_FAST_SCENARIO_ID = "longer-fast-clinical-integration-scenario"
+
+
+@pytest.fixture()
+def longer_fast_scenario(client) -> ScenarioConfig:
+    """Same technique as `fast_scenario`, just long enough (1.5
+    simulated/wall-clock seconds -- pacing is 1:1, Section 23) to
+    observe the measurement-recording throttle actually throttle: at
+    ~25 Hz that's ~35+ raw frames but, at
+    `MEASUREMENT_RECORD_INTERVAL_S == 1.0`, at most 2 persisted
+    measurement rows."""
+    config = ScenarioConfig(
+        id=LONGER_FAST_SCENARIO_ID,
+        label="Longer fast clinical-integration scenario",
+        vessel=VesselConfig(radius_mm=2.0, length_mm=40.0),
+        stenosis=StenosisConfig(severity_pct=70.0, length_mm=6.0),
+        stent=StentConfig(present=False),
+        heart_rate_bpm=600.0,
+        duration_s=1.5,
+    )
+    registry = get_scenario_registry()
+    registry[config.id] = config
+    return config
+
+
 @pytest.fixture()
 def clinical_context(client) -> dict:
     """Patient -> Procedure -> Vessel (+ Lesion, + Stent), created
@@ -198,6 +223,47 @@ def test_full_clinical_to_simulation_relationship(client, fast_scenario, clinica
     stop_response = client.post(f"/monitoring/sessions/{monitoring_session_id}/stop")
     assert stop_response.status_code == 200
     assert stop_response.json()["status"] == "stopped"
+
+
+def test_streaming_a_linked_session_persists_throttled_real_measurements(client, longer_fast_scenario, clinical_context):
+    """Real-time monitoring layer, end to end: streaming a monitoring-
+    linked session through the real WebSocket persists real (never
+    fabricated) measurement rows, throttled far below the raw frame
+    rate -- LIVE STREAM STATE vs. PERSISTED MONITORING MEASUREMENTS,
+    proven against the real backend, not just the unit-level throttle
+    tests in tests/backend/test_simulation_stream.py."""
+    patient_id = clinical_context["patient"]["patient_id"]
+    monitoring_session_id = client.post(
+        "/monitoring/sessions", json={"patient_id": patient_id, "scenario_id": LONGER_FAST_SCENARIO_ID}
+    ).json()["session_id"]
+    started = client.post(f"/monitoring/sessions/{monitoring_session_id}/start").json()
+
+    frame_count = 0
+    with client.websocket_connect(started["ws_url"]) as ws:
+        last_t = 0.0
+        while last_t < 1.05:
+            frame = ws.receive_json()
+            last_t = frame["t"]
+            frame_count += 1
+            if frame_count > 200:  # safety bound -- never hang the suite
+                break
+        ws.send_json({"action": "stop"})
+
+    measurements = client.get(f"/monitoring/sessions/{monitoring_session_id}/measurements").json()["measurements"]
+    # Real values, never fabricated: each one traces back to an actual
+    # emitted StreamFrame's own pressure/flow, and none carries a
+    # duplicated geometry payload (see simulation_stream.py's own
+    # docstring on why geometry is never persisted per-row).
+    assert 1 <= len(measurements) < frame_count
+    for m in measurements:
+        assert m["pressure_mmhg"] is not None
+        assert m["flow_ml_s"] is not None
+        assert m["geometry"] is None
+    # Strictly increasing sim_time_s -- the throttle advances forward
+    # with the real trajectory, never records a duplicate/stale sample.
+    times = [m["sim_time_s"] for m in measurements]
+    assert times == sorted(times)
+    assert len(set(times)) == len(times)
 
 
 def test_plain_non_clinical_simulation_session_has_no_clinical_context(client, fast_scenario):

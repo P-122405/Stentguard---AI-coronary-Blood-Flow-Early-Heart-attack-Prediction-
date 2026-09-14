@@ -300,7 +300,7 @@ def start_monitoring_session(
                     f"cannot start simulation: scenario {session['scenario_id']!r} is no longer registered"
                 ),
             )
-        sim_session = sim_store.start(scenario_config)
+        sim_session = sim_store.start(scenario_config, monitoring_session_id=session_id)
         new_simulation_session_id = sim_session.session_id
 
     try:
