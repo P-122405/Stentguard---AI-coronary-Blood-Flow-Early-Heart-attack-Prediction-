@@ -1,13 +1,11 @@
-"""Tests for GET /vessels/{id} and GET /vessels/{id}/state (Core Phase 1).
+"""Tests for the vessel router: GET /vessels/{id}, GET /vessels/{id}/state,
+POST /vessels, POST /vessels/{id}/lesions, POST /vessels/{id}/stents
+(Core Phase 1 + sprint create-endpoint additions).
 
-No POST /vessels endpoint exists in Phase 1 (see
-`backend.app.schemas.vessel`'s module docstring), so these tests seed
-a vessel/lesion/stent directly through
-`backend.app.services.vessel_repository.VesselRepository` -- the same
-sanctioned pattern
-`tests/backend/test_simulation_endpoint.py` uses for its own
-service-layer setup, applied here because the router genuinely has no
-write path yet.
+The GET tests below seed a vessel/lesion/stent directly through
+`backend.app.services.vessel_repository.VesselRepository` (still valid
+-- it's the same repository the new POST routes call); the POST tests
+exercise the routes themselves.
 """
 from __future__ import annotations
 
@@ -20,6 +18,7 @@ import backend.app.core.db as db_module
 from backend.app.core.db import get_connection, reset_connection
 from backend.app.main import app
 from backend.app.services.patient_repository import PatientRepository, reset_patient_repository
+from backend.app.services.procedure_repository import reset_procedure_repository
 from backend.app.services.scenario_registry import reset_scenario_registry_cache
 from backend.app.services.vessel_repository import VesselRepository, reset_vessel_repository
 
@@ -30,11 +29,13 @@ def _clear_caches(monkeypatch):
     reset_scenario_registry_cache()
     reset_connection()
     reset_patient_repository()
+    reset_procedure_repository()
     reset_vessel_repository()
     yield
     reset_scenario_registry_cache()
     reset_connection()
     reset_patient_repository()
+    reset_procedure_repository()
     reset_vessel_repository()
 
 
@@ -89,3 +90,124 @@ def test_get_vessel_state_empty_lesions_and_stents_when_none_recorded(client, ve
 
 def test_get_vessel_state_unknown_id_returns_404(client):
     assert client.get("/vessels/does-not-exist/state").status_code == 404
+
+
+# --------------------------------------------------------------------------
+# POST /vessels
+# --------------------------------------------------------------------------
+
+
+@pytest.fixture()
+def patient_id(client) -> str:
+    return PatientRepository(get_connection()).create("Demo", None, None, None)["patient_id"]
+
+
+def test_create_vessel_returns_200(client, patient_id):
+    response = client.post(
+        "/vessels",
+        json={"patient_id": patient_id, "name": "LAD segment 1", "baseline_radius_mm": 2.0, "baseline_length_mm": 40.0},
+    )
+    assert response.status_code == 200
+    body = response.json()
+    assert body["patient_id"] == patient_id
+    assert body["procedure_id"] is None
+    assert body["baseline_radius_mm"] == 2.0
+
+
+def test_create_vessel_rejects_unknown_patient(client):
+    response = client.post(
+        "/vessels",
+        json={"patient_id": "does-not-exist", "name": "LAD", "baseline_radius_mm": 2.0, "baseline_length_mm": 40.0},
+    )
+    assert response.status_code == 404
+
+
+def test_create_vessel_with_procedure_belonging_to_a_different_patient_returns_404(client, patient_id):
+    other_patient_id = PatientRepository(get_connection()).create("Other", None, None, None)["patient_id"]
+    procedure = client.post(
+        "/procedures",
+        json={
+            "patient_id": other_patient_id,
+            "procedure_type": "diagnostic_angiography",
+            "performed_at": "2026-09-01T10:00:00Z",
+            "target_vessel": "LAD",
+        },
+    ).json()
+    response = client.post(
+        "/vessels",
+        json={
+            "patient_id": patient_id,
+            "procedure_id": procedure["procedure_id"],
+            "name": "LAD",
+            "baseline_radius_mm": 2.0,
+            "baseline_length_mm": 40.0,
+        },
+    )
+    assert response.status_code == 404
+
+
+def test_create_vessel_rejects_unknown_fields(client, patient_id):
+    response = client.post(
+        "/vessels",
+        json={
+            "patient_id": patient_id,
+            "name": "LAD",
+            "baseline_radius_mm": 2.0,
+            "baseline_length_mm": 40.0,
+            "unexpected": 1,
+        },
+    )
+    assert response.status_code == 422
+
+
+# --------------------------------------------------------------------------
+# POST /vessels/{id}/lesions and /stents
+# --------------------------------------------------------------------------
+
+
+def test_create_lesion_returns_200(client, vessel_id):
+    response = client.post(
+        f"/vessels/{vessel_id}/lesions",
+        json={"location_frac": 0.5, "severity_pct": 80.0, "length_mm": 6.0},
+    )
+    assert response.status_code == 200
+    body = response.json()
+    assert body["vessel_id"] == vessel_id
+    assert body["severity_pct"] == 80.0
+
+    state = client.get(f"/vessels/{vessel_id}/state").json()
+    assert len(state["lesions"]) == 1
+
+
+def test_create_lesion_unknown_vessel_returns_404(client):
+    response = client.post(
+        "/vessels/does-not-exist/lesions", json={"location_frac": 0.5, "severity_pct": 80.0, "length_mm": 6.0}
+    )
+    assert response.status_code == 404
+
+
+def test_create_lesion_rejects_severity_at_100_pct(client, vessel_id):
+    response = client.post(
+        f"/vessels/{vessel_id}/lesions", json={"location_frac": 0.5, "severity_pct": 100.0, "length_mm": 6.0}
+    )
+    assert response.status_code == 422
+
+
+def test_create_stent_returns_200(client, vessel_id):
+    response = client.post(
+        f"/vessels/{vessel_id}/stents",
+        json={"model_name": "Generic DES 3.0x18mm", "location_frac": 0.5, "effectiveness": 0.85},
+    )
+    assert response.status_code == 200
+    body = response.json()
+    assert body["vessel_id"] == vessel_id
+    assert body["deployment_state"] == "deployed"
+    assert body["effectiveness"] == 0.85
+
+    state = client.get(f"/vessels/{vessel_id}/state").json()
+    assert len(state["stents"]) == 1
+
+
+def test_create_stent_unknown_vessel_returns_404(client):
+    response = client.post("/vessels/does-not-exist/stents", json={})
+    assert response.status_code == 404

@@ -8,10 +8,9 @@ endpoint Phase 1's API design calls for) needs all three together --
 splitting them into separate repository classes would not track any
 real seam in how this data is used.
 
-`create_vessel`/`add_lesion`/`add_stent` are not wired to any router
-in Phase 1 (see `backend.app.schemas.vessel`'s module docstring for
-why) but are fully implemented and tested here, so a later phase can
-expose creation without a repository change.
+`create_vessel`/`add_lesion`/`add_stent` are wired to
+`POST /vessels`, `POST /vessels/{id}/lesions`, `POST /vessels/{id}/stents`
+(`backend.app.api.vessels`) -- see that module's docstring.
 """
 from __future__ import annotations
 

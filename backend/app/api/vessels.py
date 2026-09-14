@@ -1,6 +1,13 @@
 """Core Phase 1: Vessel router (Core Phase 1 API design: "retrieve
-vessel", "retrieve vessel state"). No create/update route -- see
-`backend.app.schemas.vessel`'s module docstring.
+vessel", "retrieve vessel state"; sprint update adds "create vessel",
+"add lesion", "add stent" -- see `backend.app.schemas.vessel`'s module
+docstring for why these were previously missing).
+
+Patient/procedure ownership validation on `create_vessel` mirrors
+`backend.app.api.procedures.create_procedure` exactly (same
+"patient must exist" / "procedure, if given, must belong to that
+patient" checks, same 404 convention) -- no new validation pattern is
+introduced.
 """
 from __future__ import annotations
 
@@ -8,7 +15,17 @@ import sqlite3
 
 from fastapi import APIRouter, Depends, HTTPException
 
-from backend.app.schemas.vessel import LesionResponse, StentResponse, VesselResponse, VesselStateResponse
+from backend.app.schemas.vessel import (
+    LesionCreateRequest,
+    LesionResponse,
+    StentCreateRequest,
+    StentResponse,
+    VesselCreateRequest,
+    VesselResponse,
+    VesselStateResponse,
+)
+from backend.app.services.patient_repository import PatientRepository, get_patient_repository
+from backend.app.services.procedure_repository import ProcedureNotFoundError, ProcedureRepository, get_procedure_repository
 from backend.app.services.vessel_repository import VesselNotFoundError, VesselRepository, get_vessel_repository
 
 router = APIRouter(prefix="/vessels", tags=["vessels"])
@@ -53,6 +70,43 @@ def _stent_response(row: sqlite3.Row) -> StentResponse:
     )
 
 
+@router.post(
+    "",
+    response_model=VesselResponse,
+    summary="Create a vessel for an existing patient",
+    responses={404: {"description": "patient_id, or procedure_id if given, does not exist / does not belong to patient_id."}},
+)
+def create_vessel(
+    request: VesselCreateRequest,
+    repository: VesselRepository = Depends(get_vessel_repository),
+    patients: PatientRepository = Depends(get_patient_repository),
+    procedures: ProcedureRepository = Depends(get_procedure_repository),
+) -> VesselResponse:
+    if not patients.exists(request.patient_id):
+        raise HTTPException(status_code=404, detail=f"unknown patient id: {request.patient_id!r}")
+
+    if request.procedure_id is not None:
+        try:
+            procedure = procedures.get(request.procedure_id)
+        except ProcedureNotFoundError:
+            raise HTTPException(status_code=404, detail=f"unknown procedure id: {request.procedure_id!r}")
+        if procedure["patient_id"] != request.patient_id:
+            raise HTTPException(
+                status_code=404,
+                detail=f"procedure {request.procedure_id!r} does not belong to patient {request.patient_id!r}",
+            )
+
+    row = repository.create_vessel(
+        patient_id=request.patient_id,
+        procedure_id=request.procedure_id,
+        name=request.name,
+        vessel_type=request.vessel_type,
+        baseline_radius_mm=request.baseline_radius_mm,
+        baseline_length_mm=request.baseline_length_mm,
+    )
+    return _vessel_response(row)
+
+
 @router.get(
     "/{vessel_id}",
     response_model=VesselResponse,
@@ -90,3 +144,45 @@ def get_vessel_state(
         lesions=[_lesion_response(row) for row in repository.list_lesions(vessel_id)],
         stents=[_stent_response(row) for row in repository.list_stents(vessel_id)],
     )
+
+
+@router.post(
+    "/{vessel_id}/lesions",
+    response_model=LesionResponse,
+    summary="Add a lesion to an existing vessel",
+    responses={404: {"description": "No vessel with this id exists."}},
+)
+def create_lesion(
+    vessel_id: str,
+    request: LesionCreateRequest,
+    repository: VesselRepository = Depends(get_vessel_repository),
+) -> LesionResponse:
+    try:
+        repository.get_vessel(vessel_id)
+    except VesselNotFoundError:
+        raise HTTPException(status_code=404, detail=f"unknown vessel id: {vessel_id!r}")
+
+    row = repository.add_lesion(vessel_id, request.location_frac, request.severity_pct, request.length_mm)
+    return _lesion_response(row)
+
+
+@router.post(
+    "/{vessel_id}/stents",
+    response_model=StentResponse,
+    summary="Add a stent to an existing vessel",
+    responses={404: {"description": "No vessel with this id exists."}},
+)
+def create_stent(
+    vessel_id: str,
+    request: StentCreateRequest,
+    repository: VesselRepository = Depends(get_vessel_repository),
+) -> StentResponse:
+    try:
+        repository.get_vessel(vessel_id)
+    except VesselNotFoundError:
+        raise HTTPException(status_code=404, detail=f"unknown vessel id: {vessel_id!r}")
+
+    row = repository.add_stent(
+        vessel_id, request.model_name, request.location_frac, request.deployment_state, request.effectiveness
+    )
+    return _stent_response(row)
