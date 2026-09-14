@@ -54,9 +54,15 @@ design-rationale context.
 
 ## Current capabilities
 
-Every item below is exercised by an automated test (`tests/`, 1229 passing
+Every item below is exercised by an automated test (`tests/`, 1473 passing
 as of this writing — see [Testing](#testing)):
 
+- **Clinical record-keeping** — create/retrieve patients, procedures, and
+  vessels (with lesions/stents), and a `MonitoringSession` lifecycle
+  (`create` → `start` → `stop`) scoped to a patient/procedure. Starting a
+  scenario-bearing `MonitoringSession` also starts a real simulation session
+  and links the two — see
+  [Clinical + simulation demo walkthrough](#clinical--simulation-demo-walkthrough).
 - **Scenario registry** — five preset scenarios (`healthy`, `mild`,
   `moderate`, `severe`, `stented`) loaded and schema-validated from
   `config/scenarios/*.yaml` at startup; a malformed file fails fast.
@@ -135,6 +141,62 @@ The frontend's default `VITE_API_BASE_URL` (`http://localhost:8000`) and the
 backend's default CORS allow-list (`http://localhost:5173`) are meant to be
 used together unmodified — see `frontend/.env.example` and `.env.example`.
 
+## Clinical + simulation demo walkthrough
+
+This is the intended end-to-end demo: a patient and vessel get created,
+a scenario-linked `MonitoringSession` starts a real simulation session, and
+the frontend renders both the clinical context and the live hemodynamics
+from that one linked session.
+
+**Via the UI** (after starting both servers as in [Getting
+started](#getting-started)):
+
+1. Open `http://localhost:5173`.
+2. In the **Clinical Context** card, enter a label (e.g. "Demo Patient A")
+   and click **Create patient** — `PatientHeader` now shows it.
+3. Optionally create a procedure and a vessel the same way; add a lesion
+   and/or a stent to the vessel to see `VesselSummary` reflect them
+   (severity, length, lesion/stent counts). None of this is required to
+   start a session — only a selected patient is.
+4. In the **Simulation** card, pick a scenario (e.g. "Stented") and click
+   **Start Monitoring** (the button relabels itself once a patient is
+   selected — with no patient selected it stays **Start** and runs the
+   original, non-clinical flow instead). This creates a `MonitoringSession`,
+   starts a real simulation session linked to it, and connects the live
+   WebSocket stream — the **Live Vessel Monitor** canvas, pressure/flow
+   readouts, metrics charts, and ML prediction panel all populate from that
+   one real session, and **Monitoring Session** shows its `running` status.
+5. Click **Stop** — both the simulation session and the linked
+   `MonitoringSession` transition to `stopped` (this reconciliation happens
+   for any reason the simulation ends: an explicit Stop, the trajectory
+   completing naturally, or a stream error — not just the button).
+
+**Via curl** (same flow, useful for verifying the backend alone):
+
+```bash
+PATIENT_ID=$(curl -s -X POST localhost:8000/patients \
+  -H "Content-Type: application/json" -d '{"label":"Demo Patient A"}' \
+  | python3 -c "import sys,json;print(json.load(sys.stdin)['patient_id'])")
+
+curl -s -X POST localhost:8000/vessels -H "Content-Type: application/json" \
+  -d "{\"patient_id\":\"$PATIENT_ID\",\"name\":\"LAD\",\"baseline_radius_mm\":2.0,\"baseline_length_mm\":40.0}"
+
+MON_ID=$(curl -s -X POST localhost:8000/monitoring/sessions \
+  -H "Content-Type: application/json" \
+  -d "{\"patient_id\":\"$PATIENT_ID\",\"scenario_id\":\"stented\"}" \
+  | python3 -c "import sys,json;print(json.load(sys.stdin)['session_id'])")
+
+# Also starts a real simulation session and links it -- the response's
+# simulation_session_id/ws_url are for that real, already-running session.
+curl -s -X POST localhost:8000/monitoring/sessions/$MON_ID/start
+```
+
+`MonitoringSession` stores only a pointer (`simulation_session_id`) into
+the real simulation runtime — pressure/flow/geometry values are never
+duplicated into the clinical tables; the two runtime trees meet through
+that one id only (`backend/app/schemas/monitoring.py`'s own module
+docstring documents this boundary in full).
+
 ## Testing
 
 | Suite | Path | Covers |
@@ -156,8 +218,9 @@ npm run typecheck # tsc -b
 npm run build     # tsc -b && vite build
 ```
 
-As of this writing, `pytest` reports **1229 passed, 1 skipped** — a snapshot
-at the time this document was written, not a guaranteed count going forward.
+As of this writing, `pytest` reports **1473 passed** and `npm test`
+(`frontend/`) reports **213 passed** — a snapshot at the time this document
+was written, not a guaranteed count going forward.
 
 ## ML / evaluation artifacts
 
