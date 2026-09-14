@@ -193,7 +193,7 @@ def test_full_clinical_to_simulation_relationship(client, fast_scenario, clinica
         frame = ws.receive_json()
         ws.send_json({"action": "stop"})
 
-    assert set(frame.keys()) == {"t", "pressure", "flow", "geometry", "ml_prediction", "vessel_geometry"}
+    assert set(frame.keys()) == {"t", "pressure", "flow", "geometry", "ml_prediction", "ml_available", "vessel_geometry"}
     assert "patient_id" not in frame and "vessel_id" not in frame  # runtime state, not clinical state
     assert frame["vessel_geometry"] is not None
     assert frame["vessel_geometry"]["points"]

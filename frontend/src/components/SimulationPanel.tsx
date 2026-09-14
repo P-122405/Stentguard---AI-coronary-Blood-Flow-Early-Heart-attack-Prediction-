@@ -365,6 +365,7 @@ export function SimulationPanel() {
           prediction={frame?.ml_prediction ?? null}
           error={simulation.error}
           modelVersion={modelVersion}
+          mlAvailable={frame?.ml_available ?? true}
         />
       </div>
 

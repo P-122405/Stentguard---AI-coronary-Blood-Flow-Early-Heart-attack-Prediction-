@@ -133,6 +133,41 @@ describe("MLPredictionPanel", () => {
     expect(screen.queryByTestId("ml-warmup")).toBeNull();
   });
 
+  it("ml_available=false shows an explicit 'ML unavailable' state, never a fake prediction (Core ML integration)", () => {
+    render(
+      <MLPredictionPanel status="running" prediction={null} error={null} modelVersion={null} mlAvailable={false} />
+    );
+
+    expect(screen.getByTestId("ml-unavailable").textContent).toMatch(/ML unavailable/);
+    expect(screen.queryByTestId("ml-warmup")).toBeNull();
+    expect(screen.queryByTestId("ml-flow-state")).toBeNull();
+  });
+
+  it("ml_available=false takes priority over a stale/null prediction after stop, explaining why none ever appeared", () => {
+    render(
+      <MLPredictionPanel status="stopped" prediction={null} error={null} modelVersion={null} mlAvailable={false} />
+    );
+
+    expect(screen.getByTestId("ml-unavailable")).toBeTruthy();
+    expect(screen.queryByTestId("ml-none-before-stop")).toBeNull();
+  });
+
+  it("defaults mlAvailable to true when the prop is omitted (backward compatible with a frame predating this field)", () => {
+    render(<MLPredictionPanel status="running" prediction={null} error={null} modelVersion={null} />);
+
+    expect(screen.getByTestId("ml-warmup")).toBeTruthy();
+    expect(screen.queryByTestId("ml-unavailable")).toBeNull();
+  });
+
+  it("mlAvailable=true with a real prediction still shows the prediction, not the unavailable state", () => {
+    render(
+      <MLPredictionPanel status="running" prediction={PREDICTION} error={null} modelVersion={null} mlAvailable={true} />
+    );
+
+    expect(screen.getByTestId("ml-flow-state").textContent).toBe("moderate");
+    expect(screen.queryByTestId("ml-unavailable")).toBeNull();
+  });
+
   it("provides accessible text labels, not color-only status", () => {
     render(<MLPredictionPanel status="running" prediction={PREDICTION} error={null} modelVersion={null} />);
 

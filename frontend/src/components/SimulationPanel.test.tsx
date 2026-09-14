@@ -206,6 +206,27 @@ describe("SimulationPanel", () => {
     expect(screen.getByTestId("ml-prediction").textContent).toBe("moderate (confidence 0.82)");
   });
 
+  it("Core ML integration: a frame with ml_available=false renders 'ML unavailable', not a fake prediction", async () => {
+    await startSession();
+
+    act(() => {
+      MockWebSocket.latest().emitOpen();
+      MockWebSocket.latest().emitMessage({
+        t: 1.25,
+        pressure: { proximal: 118.2, distal: 96.4 },
+        flow: { proximal: 4.1, distal: 4.1 },
+        geometry: { baseline_radius_mm: 1.5, effective_radius_mm: 0.9, vessel_length_mm: 40, stenosis_length_mm: 8 },
+        ml_prediction: null,
+        ml_available: false,
+      });
+    });
+
+    await waitFor(() => expect(screen.getByTestId("ml-unavailable")).toBeTruthy());
+    // The rest of the dashboard is unaffected by ML being unavailable.
+    expect(screen.getByTestId("latest-frame")).toBeTruthy();
+    expect(screen.getByTestId("vessel-summary").textContent).toContain("118.2 mmHg");
+  });
+
   it("pause and resume buttons send the exact control payloads and toggle correctly", async () => {
     await startSession();
     act(() => {

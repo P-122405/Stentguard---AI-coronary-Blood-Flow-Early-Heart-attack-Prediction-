@@ -276,6 +276,16 @@ export interface StreamFrame {
   flow: FlowReading;
   geometry: GeometrySummary;
   ml_prediction: MLPredictionFrame | null;
+  /** Core ML integration: `false` when the inference subsystem itself
+   * is unavailable (the frozen model failed to load, or a scoring
+   * attempt raised) -- distinct from `ml_prediction === null` while
+   * this stays `true`, which simply means "no window has completed
+   * yet." `ml_prediction` is always `null` whenever this is `false`.
+   * Optional/defaults to `true` when absent, matching an older backend
+   * or fixture that predates this field (the same backward-
+   * compatibility convention `vessel_geometry` already uses) -- never
+   * misread as "unavailable" just because a fixture omitted it. */
+  ml_available?: boolean;
   vessel_geometry?: VesselGeometryPayload | null;
 }
 

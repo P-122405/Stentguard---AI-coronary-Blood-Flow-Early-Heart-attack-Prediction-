@@ -25,6 +25,17 @@
  * `modelVersion` is optional, real, already-existing data
  * (`GET /ml/models`, wired by `SimulationPanel` -- see its own
  * docstring) -- never fabricated when absent.
+ *
+ * Core ML integration: `mlAvailable` (from the live frame's own
+ * `ml_available`, sprint-added -- see `backend/app/schemas/
+ * simulation.py`'s `StreamFrame.ml_available` docstring) distinguishes
+ * "the inference subsystem itself is unavailable" (model failed to
+ * load, or a scoring attempt raised -- shown as an explicit "ML
+ * unavailable" state, never a fake prediction) from `prediction ===
+ * null` while `mlAvailable` stays `true`, which simply means "still
+ * warming up" (unchanged, pre-existing meaning). Defaults `true` when
+ * a frame predates this field, matching `StreamFrame.ml_available`'s
+ * own backward-compatible default.
  */
 import type { MLPredictionFrame } from "../api/types";
 import type { SimulationStatus } from "../hooks/useSimulation";
@@ -37,18 +48,22 @@ export interface MLPredictionPanelProps {
   error: string | null;
   /** From `GET /ml/models`, or `null` if not yet known/available. */
   modelVersion: string | null;
+  /** The live frame's `ml_available` -- `false` means the inference
+   * subsystem itself is unavailable this session, not merely "still
+   * warming up". Defaults `true` (see this file's own module docstring). */
+  mlAvailable?: boolean;
 }
 
-export function MLPredictionPanel({ status, prediction, error, modelVersion }: MLPredictionPanelProps) {
+export function MLPredictionPanel({ status, prediction, error, modelVersion, mlAvailable = true }: MLPredictionPanelProps) {
   return (
     <section aria-label="ML flow-state prediction" data-testid="ml-prediction-panel" className="card">
       <h2>ML Prediction</h2>
-      {renderBody({ status, prediction, error, modelVersion })}
+      {renderBody({ status, prediction, error, modelVersion, mlAvailable })}
     </section>
   );
 }
 
-function renderBody({ status, prediction, error, modelVersion }: MLPredictionPanelProps) {
+function renderBody({ status, prediction, error, modelVersion, mlAvailable = true }: MLPredictionPanelProps) {
   if (status === "idle") {
     return (
       <p className="ml-placeholder" data-testid="ml-idle">
@@ -61,6 +76,15 @@ function renderBody({ status, prediction, error, modelVersion }: MLPredictionPan
     return (
       <p role="alert" className="alert" data-testid="ml-error">
         {error ?? "The simulation encountered an error."}
+      </p>
+    );
+  }
+
+  if (!mlAvailable) {
+    return (
+      <p className="ml-placeholder" data-testid="ml-unavailable">
+        ML unavailable -- the inference model could not be loaded or scored for this session. Pressure/flow
+        monitoring is unaffected.
       </p>
     );
   }

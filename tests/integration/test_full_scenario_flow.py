@@ -200,7 +200,7 @@ def test_stream_frame_keys_match_the_documented_frontend_contract(client, fast_s
         frame = ws.receive_json()
         ws.send_json({"action": "stop"})
 
-    assert set(frame.keys()) == {"t", "pressure", "flow", "geometry", "ml_prediction", "vessel_geometry"}
+    assert set(frame.keys()) == {"t", "pressure", "flow", "geometry", "ml_prediction", "ml_available", "vessel_geometry"}
     assert set(frame["pressure"].keys()) == {"proximal", "distal"}
     assert set(frame["flow"].keys()) == {"proximal", "distal"}
     assert set(frame["geometry"].keys()) == {

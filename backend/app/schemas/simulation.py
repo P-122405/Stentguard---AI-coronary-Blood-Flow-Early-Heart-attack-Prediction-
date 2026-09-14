@@ -154,6 +154,21 @@ class StreamFrame(BaseModel):
     flow: FlowReading
     geometry: GeometrySummary
     ml_prediction: MLPredictionFrame | None = None
+    ml_available: bool = True
+    """Core ML integration: distinguishes "the inference subsystem
+    itself is unavailable" (``False`` -- the frozen model failed to
+    load, or a scoring attempt raised) from "no prediction yet"
+    (``ml_prediction is None`` while this stays ``True`` -- simply
+    still warming up, the pre-existing and unchanged meaning of a null
+    ``ml_prediction``). ``ml_prediction`` is always ``None`` whenever
+    this is ``False`` -- a failed/unavailable inference subsystem never
+    still carries a stale or partial prediction. Additive/backward-
+    compatible: defaults ``True``, so an older test fixture or client
+    that never sets it reads as "available," unchanged from today's
+    actual behavior before this field existed. See
+    ``simulation_stream.py``'s own docstring for exactly what can set
+    this ``False`` and why a failure here must never crash the
+    connection carrying real, unrelated pressure/flow/geometry data."""
     vessel_geometry: VesselGeometryPayload | None = None
     """Core Phase 2F: the canonical backend-derived vessel SHAPE
     (`VesselGeometryPayload`), additive and backward-compatible --

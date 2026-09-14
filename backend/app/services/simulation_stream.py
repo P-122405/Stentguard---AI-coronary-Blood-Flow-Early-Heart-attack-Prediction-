@@ -237,7 +237,15 @@ def _latest_ml_prediction(
     (a window in progress can't be scored yet) -- `None` if no window
     has completed. Reuses `InferenceService.predict()` unmodified;
     feature values come directly from Phase 3's own window dict, in
-    `MODEL_FEATURE_COLUMNS` order -- never re-derived."""
+    `MODEL_FEATURE_COLUMNS` order -- never re-derived.
+
+    Raises on a genuine inference failure (this function's own
+    "unexpected flow_state" check, or any exception `service.predict()`
+    itself raises) -- deliberately NOT swallowed here, so the failure
+    is still visible to anything calling this function directly (e.g.
+    tests). `_safe_latest_ml_prediction` below is the streaming loop's
+    own, separate crash-safety wrapper around this -- see its
+    docstring for why the two are kept distinct."""
     completed = [w for w in windows if w["window_end_s"] <= elapsed_s]
     if not completed:
         return None
@@ -250,16 +258,40 @@ def _latest_ml_prediction(
     return MLPredictionFrame(flow_state=result.flow_state, confidence=result.confidence)
 
 
+def _safe_latest_ml_prediction(
+    windows: list[dict[str, Any]], elapsed_s: float, service: InferenceService | None
+) -> tuple[MLPredictionFrame | None, bool]:
+    """Core ML integration: the streaming loop's own crash-safety
+    boundary around `_latest_ml_prediction` -- returns
+    `(prediction, ml_available)` and NEVER raises, so a real, unrelated
+    pressure/flow/geometry stream a client is actively watching can
+    never be brought down by an inference failure (a corrupted feature
+    value, a transient model error, ...). `service is None` (the model
+    failed to load for this connection -- see `stream_session`'s own
+    try/except around its one-time `get_inference_service()` call)
+    short-circuits to `(None, False)` without even attempting a call.
+    `ml_available=False` on any exception; `(None, True)` is the
+    ordinary "still warming up" case (unchanged from before this
+    function existed), never confused with genuine unavailability."""
+    if service is None:
+        return None, False
+    try:
+        return _latest_ml_prediction(windows, elapsed_s, service), True
+    except Exception:
+        return None, False
+
+
 def _build_frame(
     session: SimulationSession,
     idx: int,
     windows: list[dict[str, Any]],
     elapsed_s: float,
-    inference_service: InferenceService,
+    inference_service: InferenceService | None,
     vessel_geometry: VesselGeometryPayload,
 ) -> StreamFrame:
     result = session.result
     scenario = result.scenario
+    ml_prediction, ml_available = _safe_latest_ml_prediction(windows, elapsed_s, inference_service)
     return StreamFrame(
         t=result.time[idx],
         pressure=PressureReading(
@@ -272,7 +304,8 @@ def _build_frame(
             vessel_length_mm=scenario.vessel_length_mm,
             stenosis_length_mm=scenario.stenosis_length_mm,
         ),
-        ml_prediction=_latest_ml_prediction(windows, elapsed_s, inference_service),
+        ml_prediction=ml_prediction,
+        ml_available=ml_available,
         vessel_geometry=vessel_geometry,
     )
 
@@ -403,7 +436,20 @@ async def stream_session(websocket: WebSocket, session_id: str, store: Simulatio
         state.cleanup_task = None
 
     windows = _compute_windows(session)
-    inference_service = get_inference_service()
+    # Core ML integration: attempted exactly once per connection, never
+    # retried per-tick (a missing/corrupt model artifact is a
+    # filesystem-read failure, not something a retry loop would fix
+    # within one connection's lifetime -- see this module's own
+    # docstring). A fresh connection attempts again, so recovery (the
+    # artifact reappearing, a transient failure clearing) needs no
+    # backend restart. Never raised out of this function: a missing
+    # model must degrade this session's ml_prediction/ml_available to
+    # (None, False) for its whole lifetime, never take down the
+    # pressure/flow/geometry stream around it.
+    try:
+        inference_service: InferenceService | None = get_inference_service()
+    except Exception:
+        inference_service = None
     time_grid = session.result.time
     vessel_geometry = build_vessel_geometry_payload(session)
 
@@ -470,7 +516,12 @@ async def stream_session(websocket: WebSocket, session_id: str, store: Simulatio
             await websocket.send_json(frame.model_dump())
 
             if monitoring_repo is not None:
-                _record_monitoring_snapshot(monitoring_repo, record_state, frame, inference_service.model_version)
+                # frame.ml_prediction is always None when inference_service is
+                # None (_safe_latest_ml_prediction's own short-circuit), so
+                # _record_monitoring_snapshot never actually reads model_version
+                # in that case -- this placeholder is never persisted.
+                model_version = inference_service.model_version if inference_service is not None else "unavailable"
+                _record_monitoring_snapshot(monitoring_repo, record_state, frame, model_version)
 
             if idx >= len(time_grid) - 1:
                 # Full trajectory played out -- nothing left to stream,

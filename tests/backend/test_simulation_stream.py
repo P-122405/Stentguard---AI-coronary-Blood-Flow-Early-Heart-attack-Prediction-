@@ -150,7 +150,7 @@ def test_connect_and_receive_a_frame(client, fast_scenario):
     session_id = _start(client)
     with client.websocket_connect(f"/simulation/{session_id}/stream") as ws:
         frame = ws.receive_json()
-        assert set(frame.keys()) == {"t", "pressure", "flow", "geometry", "ml_prediction", "vessel_geometry"}
+        assert set(frame.keys()) == {"t", "pressure", "flow", "geometry", "ml_prediction", "ml_available", "vessel_geometry"}
         assert frame["t"] > 0.0
         ws.send_json({"action": "stop"})
 
@@ -302,6 +302,97 @@ def test_ml_prediction_eventually_appears_and_is_well_formed(client, fast_scenar
     assert set(found.keys()) == {"flow_state", "confidence", "disclaimer"}
     assert found["flow_state"] in {"healthy", "mild", "moderate", "severe"}
     assert 0.0 <= found["confidence"] <= 1.0
+
+
+# --------------------------------------------------------------------------
+# Core ML integration: ml_available -- distinguishes "the inference
+# subsystem itself is unavailable" from "no prediction yet" (still
+# warming up), and proves an inference failure never crashes the
+# unrelated pressure/flow/geometry stream around it.
+# --------------------------------------------------------------------------
+
+
+def test_ml_available_is_true_on_a_normal_frame(client, fast_scenario):
+    session_id = _start(client)
+    with client.websocket_connect(f"/simulation/{session_id}/stream") as ws:
+        frame = ws.receive_json()
+        assert frame["ml_available"] is True
+        assert frame["ml_prediction"] is None  # still warming up -- not the same as unavailable
+        ws.send_json({"action": "stop"})
+
+
+def test_stream_survives_a_missing_model_reporting_ml_available_false(client, fast_scenario, monkeypatch):
+    """The named 'missing model produces a safe unavailable state'
+    requirement, proven at the real WS boundary: a model-load failure
+    must not take down the pressure/flow/geometry stream around it."""
+
+    def _raise():
+        raise FileNotFoundError("model artifact not found (simulated for this test)")
+
+    monkeypatch.setattr(stream_module, "get_inference_service", _raise)
+
+    session_id = _start(client)
+    with client.websocket_connect(f"/simulation/{session_id}/stream") as ws:
+        for _ in range(5):
+            frame = ws.receive_json()
+            assert frame["ml_available"] is False
+            assert frame["ml_prediction"] is None
+            # Real, unaffected values -- the rest of the stream is untouched.
+            assert frame["pressure"]["proximal"] > 0.0
+            assert frame["geometry"]["baseline_radius_mm"] == fast_scenario.vessel.radius_mm
+        ws.send_json({"action": "stop"})
+
+
+def test_stream_survives_an_inference_exception_mid_stream(client, fast_scenario, monkeypatch):
+    """A model that loads fine but raises when actually scoring (a
+    corrupted feature vector, an internal sklearn error, ...) must
+    degrade only ml_prediction/ml_available for that frame, never the
+    connection itself."""
+    real_predict = stream_module._latest_ml_prediction
+
+    def _flaky(windows, elapsed_s, service):
+        raise RuntimeError("simulated inference failure")
+
+    monkeypatch.setattr(stream_module, "_latest_ml_prediction", _flaky)
+
+    session_id = _start(client)
+    with client.websocket_connect(f"/simulation/{session_id}/stream") as ws:
+        for _ in range(5):
+            frame = ws.receive_json()
+            assert frame["ml_available"] is False
+            assert frame["ml_prediction"] is None
+        ws.send_json({"action": "stop"})
+
+    assert real_predict is not None  # sanity: the real function still exists, just bypassed above
+
+
+class TestSafeLatestMlPrediction:
+    """Unit-level coverage of `_safe_latest_ml_prediction` -- the exact
+    crash-safety boundary the two integration tests above exercise
+    through the real WS, tested here directly and deterministically."""
+
+    def test_returns_unavailable_when_service_is_none(self):
+        prediction, available = stream_module._safe_latest_ml_prediction([], 1.0, None)
+        assert prediction is None
+        assert available is False
+
+    def test_returns_unavailable_on_any_exception(self):
+        class _RaisingService:
+            def predict(self, request):
+                raise RuntimeError("boom")
+
+        windows = [{"window_end_s": 0.5, **{name: 1.0 for name in stream_module.MODEL_FEATURE_COLUMNS}}]
+        prediction, available = stream_module._safe_latest_ml_prediction(windows, 1.0, _RaisingService())
+        assert prediction is None
+        assert available is False
+
+    def test_returns_available_with_no_prediction_before_warmup(self, client):
+        from backend.app.services.inference import get_inference_service
+
+        service = get_inference_service()
+        prediction, available = stream_module._safe_latest_ml_prediction([], 1.0, service)
+        assert prediction is None
+        assert available is True
 
 
 # --------------------------------------------------------------------------

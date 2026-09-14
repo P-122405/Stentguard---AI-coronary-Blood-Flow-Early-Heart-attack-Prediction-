@@ -134,6 +134,9 @@ function isStreamFrame(value: unknown): value is StreamFrame {
   if (!isFlowReading(r.flow)) return false;
   if (!isGeometrySummary(r.geometry)) return false;
   if (r.ml_prediction !== null && !isMlPredictionFrame(r.ml_prediction)) return false;
+  // Core ML integration: optional/backward-compatible, same convention
+  // vessel_geometry already uses -- absent or a real boolean, nothing else.
+  if (r.ml_available !== undefined && typeof r.ml_available !== "boolean") return false;
   // Core Phase 2F: optional/nullable for backward compatibility (an
   // older backend or fixture may omit it entirely) -- never required.
   if (
