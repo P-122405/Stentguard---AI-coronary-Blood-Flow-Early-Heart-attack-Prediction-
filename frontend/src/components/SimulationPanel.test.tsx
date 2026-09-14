@@ -20,11 +20,15 @@
  * completion, 4404) is still covered here, just against the new,
  * more abstract surface.
  *
- * Step 5 note: `SimulationPanel` now also renders `VesselCanvas` and
- * fetches `GET /scenarios/{id}` to learn stent presence for it
- * (`VesselCanvas.test.tsx` covers the canvas's own drawing behavior in
- * detail; the tests here only check that the real data reaches it).
- * `ResizeObserver`/`CanvasRenderingContext2D` are mocked the same way
+ * Step 5 note: `SimulationPanel` now also renders `VesselCanvas`.
+ * Stent presence is read directly from the live frame's
+ * `vessel_geometry.stent_present` (sprint fix -- previously a separate
+ * `GET /scenarios/{id}` fetch, replaced because it could disagree with
+ * the canonical simulation model's own stent state; see
+ * `SimulationPanel.tsx`'s own module docstring). `VesselCanvas.test.tsx`
+ * covers the canvas's own drawing behavior in detail; the tests here
+ * only check that the real data reaches it. `ResizeObserver`/
+ * `CanvasRenderingContext2D` are mocked the same way
  * `VesselCanvas.test.tsx` mocks them, since jsdom provides neither.
  *
  * Step 6 note: `SimulationPanel` now also renders `MetricsPanel` via
@@ -69,20 +73,6 @@ describe("SimulationPanel", () => {
       "fetch",
       vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
         const url = typeof input === "string" ? input : input.toString();
-        if (/\/scenarios\/[^/]+$/.test(url)) {
-          return Promise.resolve(
-            jsonResponse({
-              id: "severe",
-              label: "Severe stenosis",
-              vessel: { radius_mm: 2.0, length_mm: 40.0 },
-              stenosis: { severity_pct: 80.0, length_mm: 6.0 },
-              stent: { present: false, effectiveness: null },
-              heart_rate_bpm: 75.0,
-              duration_s: 10.0,
-              tags: ["stenosis", "severe"],
-            })
-          );
-        }
         if (url.endsWith("/scenarios")) {
           return Promise.resolve(
             jsonResponse({ scenarios: [{ id: "severe", label: "Severe stenosis", tags: [] }] })
@@ -306,7 +296,7 @@ describe("SimulationPanel", () => {
     expect(screen.getByTestId("vessel-summary").textContent).toContain("0.90 mm");
   });
 
-  it("fetches the real scenario config and shows the actual stent status in the visualization", async () => {
+  it("shows the real stent status carried on the live frame's vessel_geometry", async () => {
     await startSession();
     act(() => {
       MockWebSocket.latest().emitOpen();
@@ -316,11 +306,43 @@ describe("SimulationPanel", () => {
         flow: { proximal: 4.1, distal: 4.1 },
         geometry: { baseline_radius_mm: 2.0, effective_radius_mm: 0.9, vessel_length_mm: 40, stenosis_length_mm: 6 },
         ml_prediction: null,
+        vessel_geometry: {
+          points: [],
+          stenosis_s_start_frac: null,
+          stenosis_s_end_frac: null,
+          stent_present: false,
+          stent_effectiveness: null,
+        },
       });
     });
 
-    // The mocked GET /scenarios/severe response (this file's beforeEach) says stent.present: false.
     await waitFor(() => expect(screen.getByTestId("vessel-summary").textContent).toContain("Stent: not present"));
+  });
+
+  it("shows 'Stent: present' when the canonical vessel_geometry reports it, with no separate fetch", async () => {
+    await startSession();
+    act(() => {
+      MockWebSocket.latest().emitOpen();
+      MockWebSocket.latest().emitMessage({
+        t: 1.0,
+        pressure: { proximal: 118.2, distal: 96.4 },
+        flow: { proximal: 4.1, distal: 4.1 },
+        geometry: { baseline_radius_mm: 2.0, effective_radius_mm: 0.9, vessel_length_mm: 40, stenosis_length_mm: 6 },
+        ml_prediction: null,
+        vessel_geometry: {
+          points: [],
+          stenosis_s_start_frac: 0.4,
+          stenosis_s_end_frac: 0.6,
+          stent_present: true,
+          stent_effectiveness: 0.85,
+        },
+      });
+    });
+
+    await waitFor(() => expect(screen.getByTestId("vessel-summary").textContent).toContain("Stent: present"));
+    // Regression guard for the sprint fix: no GET /scenarios/{id} call exists
+    // in this test's fetch mock at all -- if the component still tried to
+    // make one, it would reject with "unexpected fetch in test".
   });
 
   it("does not let the visualization or its data fetch break the existing simulation controls", async () => {
@@ -394,20 +416,6 @@ describe("SimulationPanel", () => {
       "fetch",
       vi.fn((input: RequestInfo | URL) => {
         const url = typeof input === "string" ? input : input.toString();
-        if (/\/scenarios\/[^/]+$/.test(url)) {
-          return Promise.resolve(
-            jsonResponse({
-              id: "severe",
-              label: "Severe stenosis",
-              vessel: { radius_mm: 2.0, length_mm: 40.0 },
-              stenosis: { severity_pct: 80.0, length_mm: 6.0 },
-              stent: { present: false, effectiveness: null },
-              heart_rate_bpm: 75.0,
-              duration_s: 10.0,
-              tags: ["stenosis", "severe"],
-            })
-          );
-        }
         if (url.endsWith("/scenarios")) {
           return Promise.resolve(
             jsonResponse({ scenarios: [{ id: "severe", label: "Severe stenosis", tags: [] }] })

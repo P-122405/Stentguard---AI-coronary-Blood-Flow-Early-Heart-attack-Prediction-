@@ -48,6 +48,20 @@ class SimulationSession:
     already-computed trajectory (never recomputed after `start`) --
     not yet exposed through any API response in this step; a later
     WebSocket step is what streams it out.
+
+    `stent_effectiveness` (sprint fix): the real
+    `ScenarioConfig.stent.effectiveness` this session was started with,
+    or `None` if this scenario has no stent -- captured once at
+    `start()` time from the same config `_run_scenario` already
+    consumes. Closes a real bug: `dense_vessel_state_for_session`
+    always had a `stent_effectiveness` parameter, but no production
+    caller ever supplied it, so `VesselState.StentRegion.present` was
+    `False` for every session ever run, stented or not, while the
+    frontend rendered its stent overlay from a second, independently-
+    fetched signal (`GET /scenarios/{id}`). Storing the real value here
+    lets `vessel_geometry_payload.py` supply it for real, making
+    `StentRegion`/`VesselGeometryPayload` the one signal both the
+    canonical model and the frontend agree on.
     """
 
     session_id: str
@@ -56,6 +70,7 @@ class SimulationSession:
     created_at: str
     result: SimulationResult
     stopped_at: str | None = None
+    stent_effectiveness: float | None = None
 
 
 def dense_vessel_state_for_session(
@@ -174,6 +189,7 @@ class SimulationSessionStore:
             status=SessionStatus.RUNNING,
             created_at=datetime.now(timezone.utc).isoformat(),
             result=result,
+            stent_effectiveness=scenario_config.stent.effectiveness if scenario_config.stent.present else None,
         )
         self._sessions[session.session_id] = session
         return session

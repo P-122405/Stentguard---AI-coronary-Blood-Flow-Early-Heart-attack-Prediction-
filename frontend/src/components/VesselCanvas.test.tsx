@@ -79,13 +79,25 @@ const VALID_FRAME: StreamFrame = {
   flow: { proximal: 4.1, distal: 4.1 },
   geometry: SEVERE_GEOMETRY,
   ml_prediction: null,
-  vessel_geometry: { points: SEVERE_POINTS, stenosis_s_start_frac: 0.425, stenosis_s_end_frac: 0.575 },
+  vessel_geometry: {
+    points: SEVERE_POINTS,
+    stenosis_s_start_frac: 0.425,
+    stenosis_s_end_frac: 0.575,
+    stent_present: false,
+    stent_effectiveness: null,
+  },
 };
 
 const HEALTHY_FRAME: StreamFrame = {
   ...VALID_FRAME,
   geometry: HEALTHY_GEOMETRY,
-  vessel_geometry: { points: HEALTHY_POINTS, stenosis_s_start_frac: null, stenosis_s_end_frac: null },
+  vessel_geometry: {
+    points: HEALTHY_POINTS,
+    stenosis_s_start_frac: null,
+    stenosis_s_end_frac: null,
+    stent_present: false,
+    stent_effectiveness: null,
+  },
 };
 
 describe("computeVesselViewTransform (pure physical-mm -> screen-px transform)", () => {

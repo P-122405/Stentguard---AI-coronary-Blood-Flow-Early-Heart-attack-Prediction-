@@ -245,11 +245,21 @@ export interface VesselGeometryPoint {
  * real, backend-derived lesion interval, never a value this frontend
  * invents. `points` is ordered by non-decreasing `s_frac`, always
  * spanning `0.0` to `1.0`.
+ *
+ * `stent_present`/`stent_effectiveness` (sprint fix): the ONE real
+ * stent-presence signal for this session, sourced from the canonical
+ * `VesselState.StentRegion`. A caller must read this field, never a
+ * separately-fetched `GET /scenarios/{id}` value -- see
+ * `SimulationSession.stent_effectiveness`'s backend docstring for the
+ * bug this closes (that second signal could silently disagree with
+ * this one).
  */
 export interface VesselGeometryPayload {
   points: VesselGeometryPoint[];
   stenosis_s_start_frac: number | null;
   stenosis_s_end_frac: number | null;
+  stent_present: boolean;
+  stent_effectiveness: number | null;
 }
 
 /** One server->client WebSocket push (Section 24). `ml_prediction` is

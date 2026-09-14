@@ -210,11 +210,21 @@ class VesselGeometryPayload(BaseModel):
     ``None`` even for a stented scenario (real stent *location*
     modeling is still out of scope, per Core Phase 2C/2E) -- omitted
     here rather than wired through as an always-``None`` field that
-    would invite a future reader to assume it is sometimes populated."""
+    would invite a future reader to assume it is sometimes populated.
+
+    ``stent_present``/``stent_effectiveness`` (sprint fix): the real
+    ``vessel_state.StentRegion.present``/``effectiveness`` for this
+    session -- previously computed but never actually reachable from a
+    real request (see ``SimulationSession.stent_effectiveness``'s own
+    docstring for the bug this closes). This is now the ONE stent-
+    presence signal a frontend should read; it must not independently
+    fetch ``GET /scenarios/{id}`` to learn the same fact a second way."""
 
     points: list[VesselGeometryPoint]
     stenosis_s_start_frac: float | None = None
     stenosis_s_end_frac: float | None = None
+    stent_present: bool = False
+    stent_effectiveness: float | None = None
 
 
 class StreamControlMessage(BaseModel):

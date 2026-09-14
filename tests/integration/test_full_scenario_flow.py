@@ -215,6 +215,8 @@ def test_stream_frame_keys_match_the_documented_frontend_contract(client, fast_s
         "points",
         "stenosis_s_start_frac",
         "stenosis_s_end_frac",
+        "stent_present",
+        "stent_effectiveness",
     }
     assert set(frame["vessel_geometry"]["points"][0].keys()) == {
         "s_frac",

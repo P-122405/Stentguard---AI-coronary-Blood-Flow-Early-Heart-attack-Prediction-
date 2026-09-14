@@ -46,8 +46,19 @@ def build_vessel_geometry_payload(session: SimulationSession) -> VesselGeometryP
     centerline, radius, or stenosis-location computation of its own --
     only the flattening/field-selection needed to fit
     `VesselGeometryPayload`'s minimal wire shape.
+
+    Sprint fix: `stent_effectiveness=session.stent_effectiveness` is now
+    threaded through for real (previously omitted, which made
+    `VesselState.StentRegion.present` always `False` -- see
+    `SimulationSession.stent_effectiveness`'s own docstring). This makes
+    `state.stent` -- and therefore this payload's `stent_present`/
+    `stent_effectiveness` fields -- the one real signal for whether the
+    running session is stented, closing the second, independently-
+    fetched signal the frontend previously relied on instead.
     """
-    state = dense_vessel_state_for_session(session, idx=GEOMETRY_TRAJECTORY_INDEX)
+    state = dense_vessel_state_for_session(
+        session, idx=GEOMETRY_TRAJECTORY_INDEX, stent_effectiveness=session.stent_effectiveness
+    )
     geometry = build_vessel_geometry_from_state(state)
 
     points = [
@@ -65,4 +76,6 @@ def build_vessel_geometry_payload(session: SimulationSession) -> VesselGeometryP
         points=points,
         stenosis_s_start_frac=state.stenosis.s_start_frac,
         stenosis_s_end_frac=state.stenosis.s_end_frac,
+        stent_present=state.stent.present,
+        stent_effectiveness=state.stent.effectiveness,
     )

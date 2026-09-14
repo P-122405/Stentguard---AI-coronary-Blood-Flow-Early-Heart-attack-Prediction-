@@ -12,12 +12,16 @@
  * (later Phase 6 steps) are not this component's concern.
  *
  * `VesselCanvas` needs to know whether the active scenario is a
- * post-stent configuration, which `StreamFrame` itself never carries
- * (that's a per-scenario, not per-frame, fact -- see
- * `VesselCanvas.tsx`'s own module docstring). This component owns
- * fetching that single extra field (`GET /scenarios/{id}`, already
- * implemented in Phase 5) and passing it down as a plain prop --
- * `VesselCanvas` itself never gains API knowledge.
+ * post-stent configuration. Sprint fix: this used to mean a separate
+ * `GET /scenarios/{id}` fetch here, independent of the live stream --
+ * which could (and structurally, always would) disagree with the
+ * canonical simulation model's own stent state, since that second
+ * fetch was the only signal actually wired to anything. It's now read
+ * directly from `frame.vessel_geometry.stent_present` (Core Phase 2F
+ * schema, sprint-fixed to carry the real value) -- the same canonical
+ * per-session fact the backend's `VesselState.StentRegion` reports, so
+ * there is exactly one stent-presence signal, not two. `null` only
+ * before the first frame has arrived (unknown, never assumed false).
  *
  * Core Phase 2G: the "Vessel Visualization" card is retitled "Live
  * Vessel Monitor" and moved to read as this session's primary
@@ -45,7 +49,7 @@
  */
 import { useEffect, useState } from "react";
 
-import { getModels, getScenario, getScenarios } from "../api/client";
+import { getModels, getScenarios } from "../api/client";
 import type { ScenarioSummary } from "../api/types";
 import { useMetricsHistory } from "../hooks/useMetricsHistory";
 import { useSimulation } from "../hooks/useSimulation";
@@ -59,7 +63,6 @@ export function SimulationPanel() {
   const [scenarios, setScenarios] = useState<ScenarioSummary[]>([]);
   const [scenariosError, setScenariosError] = useState<string | null>(null);
   const [selectedScenarioId, setSelectedScenarioId] = useState<string>("");
-  const [stentPresent, setStentPresent] = useState<boolean | null>(null);
   const [modelVersion, setModelVersion] = useState<string | null>(null);
   const simulation = useSimulation();
   const { history, metrics, metricsError } = useMetricsHistory(simulation.sessionId, simulation.latestFrame);
@@ -95,25 +98,9 @@ export function SimulationPanel() {
     };
   }, []);
 
-  useEffect(() => {
-    const activeScenarioId = simulation.scenarioId;
-    if (!activeScenarioId) {
-      setStentPresent(null);
-      return;
-    }
-    let cancelled = false;
-    setStentPresent(null); // unknown until the fetch below resolves -- never assumed false
-    getScenario(activeScenarioId).then((result) => {
-      if (cancelled) return;
-      setStentPresent(result.ok ? result.data.stent.present : null);
-    });
-    return () => {
-      cancelled = true;
-    };
-  }, [simulation.scenarioId]);
-
   const sessionActive = ACTIVE_STATUSES.has(simulation.status);
   const frame = simulation.latestFrame;
+  const stentPresent = frame?.vessel_geometry?.stent_present ?? null;
 
   return (
     <div className="dashboard">

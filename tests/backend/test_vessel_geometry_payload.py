@@ -60,6 +60,11 @@ def healthy_session(store):
     return store.start(get_scenario_registry()["healthy"])
 
 
+@pytest.fixture()
+def stented_session(store):
+    return store.start(get_scenario_registry()["stented"])
+
+
 # --------------------------------------------------------------------------
 # 1. Real backend session -> VesselGeometryPayload.
 # --------------------------------------------------------------------------
@@ -133,9 +138,36 @@ def test_is_idx_invariant():
 def test_payload_carries_no_hemodynamic_fields(severe_session):
     payload = build_vessel_geometry_payload(severe_session)
     dumped = payload.model_dump()
-    assert set(dumped.keys()) == {"points", "stenosis_s_start_frac", "stenosis_s_end_frac"}
+    assert set(dumped.keys()) == {
+        "points",
+        "stenosis_s_start_frac",
+        "stenosis_s_end_frac",
+        "stent_present",
+        "stent_effectiveness",
+    }
     for point in dumped["points"]:
         assert set(point.keys()) == {"s_frac", "upper_x_mm", "upper_y_mm", "lower_x_mm", "lower_y_mm"}
+
+
+# --------------------------------------------------------------------------
+# Stent signal (sprint fix): the canonical payload's stent_present/
+# stent_effectiveness must reflect the real running session -- this is
+# the regression test the prior gap analysis flagged as missing (no test
+# exercised the real stented-session -> WS-geometry-payload path).
+# --------------------------------------------------------------------------
+
+
+def test_stented_session_reports_stent_present_and_effectiveness(stented_session):
+    payload = build_vessel_geometry_payload(stented_session)
+    assert payload.stent_present is True
+    assert payload.stent_effectiveness == stented_session.stent_effectiveness
+    assert payload.stent_effectiveness is not None
+
+
+def test_non_stented_session_reports_stent_not_present(severe_session):
+    payload = build_vessel_geometry_payload(severe_session)
+    assert payload.stent_present is False
+    assert payload.stent_effectiveness is None
 
 
 # --------------------------------------------------------------------------
