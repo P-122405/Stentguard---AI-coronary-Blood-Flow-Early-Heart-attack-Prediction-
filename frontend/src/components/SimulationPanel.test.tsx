@@ -48,7 +48,7 @@
  * scoped mock with a real patient, mirroring the existing
  * "preserves chart history..." test's own scoped-mock precedent.
  */
-import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { createMockCanvasContext, MockResizeObserver } from "../testUtils/mockCanvasContext";
@@ -839,6 +839,60 @@ describe("SimulationPanel", () => {
 
       expect(screen.getByRole("button", { name: "Start" })).toBeTruthy();
       expect(screen.queryByRole("button", { name: "Start Monitoring" })).toBeNull();
+    });
+
+    it("final demonstration polish: a created vessel's real data reaches the CLINICAL STATUS section", async () => {
+      // Extends stubClinicalFetch's own endpoints with the vessel-create
+      // path this test additionally exercises -- final demonstration
+      // polish moved VesselSummary out of ClinicalContextPanel into
+      // SimulationPanel's own CLINICAL STATUS section (positioned after
+      // ML Assessment); this proves the real, already-fetched vessel
+      // state still reaches it there, not a second/duplicate fetch.
+      const vessel = {
+        vessel_id: "v1",
+        patient_id: "p1",
+        procedure_id: null,
+        name: "LAD segment 1",
+        vessel_type: null,
+        baseline_radius_mm: 2.0,
+        baseline_length_mm: 40.0,
+        created_at: "t",
+        updated_at: "t",
+      };
+      vi.stubGlobal(
+        "fetch",
+        vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
+          const url = typeof input === "string" ? input : input.toString();
+          const method = init?.method ?? "GET";
+          if (url.endsWith("/scenarios")) {
+            return Promise.resolve(jsonResponse({ scenarios: [{ id: "severe", label: "Severe stenosis", tags: [] }] }));
+          }
+          if (url.endsWith("/ml/models")) return Promise.resolve(jsonResponse({ models: [] }));
+          if (url.endsWith("/patients") && method === "GET") return Promise.resolve(jsonResponse({ patients: [] }));
+          if (url.endsWith("/patients") && method === "POST") {
+            return Promise.resolve(
+              jsonResponse({ patient_id: "p1", label: "Demo Patient A", age_years: null, sex: null, notes: null, created_at: "t", updated_at: "t" })
+            );
+          }
+          if (url.endsWith("/patients/p1/procedures")) return Promise.resolve(jsonResponse({ procedures: [] }));
+          if (url.endsWith("/vessels") && method === "POST") return Promise.resolve(jsonResponse(vessel));
+          if (url.endsWith("/vessels/v1/state")) {
+            return Promise.resolve(jsonResponse({ vessel, lesions: [], stents: [] }));
+          }
+          return Promise.reject(new Error(`unexpected fetch in test: ${method} ${url}`));
+        })
+      );
+      render(<SimulationPanel />);
+      await waitFor(() => expect(screen.getByRole("option", { name: "Severe stenosis" })).toBeTruthy());
+
+      fireEvent.change(screen.getByLabelText("New patient label"), { target: { value: "Demo Patient A" } });
+      fireEvent.click(screen.getByRole("button", { name: "Create patient" }));
+      await waitFor(() => expect(screen.getByLabelText("Vessel name")).toBeTruthy());
+
+      fireEvent.click(screen.getByRole("button", { name: "Create vessel" }));
+
+      const clinicalStatus = await screen.findByTestId("clinical-status-section");
+      await waitFor(() => expect(within(clinicalStatus).getByTestId("vessel-name").textContent).toBe("LAD segment 1"));
     });
   });
 });

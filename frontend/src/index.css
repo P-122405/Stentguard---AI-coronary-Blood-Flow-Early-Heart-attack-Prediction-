@@ -314,6 +314,19 @@ svg {
   color: var(--text-muted);
 }
 
+/* Plain group label above a stack of already-self-titled cards (e.g.
+   CLINICAL STATUS above Patient/Procedure/Vessel/Monitoring/Events) --
+   deliberately not another card of its own, matching "avoid excessive
+   cards." Mirrors .monitor-header-eyebrow's exact restrained styling. */
+.section-label {
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: var(--text-faint);
+  margin: 0;
+}
+
 /* MAIN + SIDE: the vessel visualization is the dominant element; the
    side column (hemodynamics + ML) is narrower, matching the same
    proportions the previous two-column dashboard already used. */

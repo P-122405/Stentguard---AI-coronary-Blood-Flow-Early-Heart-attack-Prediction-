@@ -14,18 +14,36 @@
  * themselves live exclusively in the backend's SQLite tables (see
  * `backend/app/core/db.py`). Nothing here fabricates or caches a
  * value the backend hasn't actually returned. `onContextChange` reports
- * only the two ids (`patientId`/`procedureId`) `SimulationPanel` needs
- * to create a `MonitoringSession` -- it never reports simulation or
- * hemodynamic state, which this component has no knowledge of at all.
+ * the ids (`patientId`/`procedureId`) `SimulationPanel` needs to create
+ * a `MonitoringSession`, plus the already-resolved display objects
+ * (`patient`/`procedure`/`vesselState`/`events`) it needs to render
+ * the dashboard header and CLINICAL STATUS section -- it never reports
+ * simulation or hemodynamic state, which this component has no
+ * knowledge of at all.
  *
  * Core Phase 2H, Requirement 2 ("a Procedure must identify its
  * Vessel"): `GET /procedures/{id}/vessels` now exists, so once a
  * procedure is selected this panel offers its real recorded vessel(s)
  * in a select dropdown, alongside "create a new one" -- selecting one
  * calls the same `GET /vessels/{id}/state` the create flow already
- * uses to populate `VesselSummary`, never a second, invented read
- * path. A procedure with none yet shows only the create form, exactly
- * as before this endpoint existed.
+ * uses, never a second, invented read path. A procedure with none yet
+ * shows only the create form, exactly as before this endpoint existed.
+ *
+ * FINAL DEMONSTRATION POLISH: this component now renders ONLY the
+ * interactive Clinical Context form (patient/procedure/vessel select +
+ * create, lesion/stent add) -- the operator-facing setup step that
+ * must stay reachable near the top of the page, above the dominant
+ * vessel visualization. The five read-only summary cards it used to
+ * render inline (`PatientHeader`/`ProcedureSummary`/`VesselSummary`/
+ * `MonitoringSessionSummary`/`EventTimeline`) moved to `SimulationPanel`'s
+ * own CLINICAL STATUS section, positioned after ML Assessment per the
+ * requested dashboard reading order -- rendering the exact same,
+ * already-fetched `vesselState`/`events` this component now reports
+ * instead of rendering itself, never a second fetch or a duplicated
+ * card. `MonitoringSessionSummary` needs no data from here at all
+ * (`SimulationPanel` already owns `monitoringSession` directly); this
+ * component still needs the `monitoringSession` prop only to know
+ * which session's events to fetch.
  */
 import { useEffect, useState } from "react";
 
@@ -42,11 +60,6 @@ import {
   listVesselsForProcedure,
 } from "../api/coreClient";
 import type { MonitoringEvent, MonitoringSession, Patient, Procedure, Vessel, VesselState } from "../api/coreTypes";
-import { EventTimeline } from "./core/EventTimeline";
-import { MonitoringSessionSummary } from "./core/MonitoringSessionSummary";
-import { PatientHeader } from "./core/PatientHeader";
-import { ProcedureSummary } from "./core/ProcedureSummary";
-import { VesselSummary } from "./core/VesselSummary";
 
 export interface ClinicalSelection {
   patientId: string | null;
@@ -59,22 +72,35 @@ export interface ClinicalSelection {
    * id above is `null`. */
   patient: Patient | null;
   procedure: Procedure | null;
+  /** Demonstration polish: the currently-selected vessel's real,
+   * already-fetched `GET /vessels/{id}/state` result (vessel + its
+   * lesion(s)/stent(s)) and this session's real event history --
+   * reported up so `SimulationPanel` can render the CLINICAL STATUS
+   * section (Lesion/Stent/Procedure/Monitoring) in its own place in
+   * the page's reading order without a second, duplicate fetch of
+   * either. `vesselState` is `null` exactly when no vessel is selected
+   * or created yet; `events` is `[]` before a monitoring session
+   * exists or before its (real, never fabricated) event history has
+   * loaded. */
+  vesselState: VesselState | null;
+  events: MonitoringEvent[];
 }
 
 export interface ClinicalContextPanelProps {
-  /** Reports the currently-selected patient/procedure (ids and the
-   * already-resolved display objects) up to `SimulationPanel` so it
-   * can create a `MonitoringSession` linked to them, and render a
-   * header showing who is currently being monitored.
-   * `patientId`/`procedureId` both `null` means "no clinical context"
-   * -- starting a simulation then falls back to the plain, non-clinical
-   * flow. */
+  /** Reports the currently-selected patient/procedure/vessel state (ids
+   * and the already-resolved display objects) up to `SimulationPanel`
+   * so it can create a `MonitoringSession` linked to them, render the
+   * dashboard header showing who is currently being monitored, and
+   * render the CLINICAL STATUS section. `patientId`/`procedureId` both
+   * `null` means "no clinical context" -- starting a simulation then
+   * falls back to the plain, non-clinical flow. */
   onContextChange: (context: ClinicalSelection) => void;
   /** The active `MonitoringSession`, or `null` before one exists --
-   * passed down for display only; this component never creates or
-   * starts one itself (see `SimulationPanel.tsx`'s own docstring for
-   * why that action lives there, alongside the simulation Start button
-   * it's unified with). */
+   * used only to know which session's events to fetch (`SimulationPanel`
+   * already owns this value directly and renders `MonitoringSessionSummary`
+   * itself; this component never creates or starts a session, see
+   * `SimulationPanel.tsx`'s own docstring for why that action lives
+   * there, alongside the simulation Start button it's unified with). */
   monitoringSession: MonitoringSession | null;
   /** Disables every selection/creation control while a session is
    * active, mirroring `SimulationPanel`'s own scenario-selector
@@ -138,13 +164,15 @@ export function ClinicalContextPanel({ onContextChange, monitoringSession, disab
       procedureId: selectedProcedureId || null,
       patient: selectedPatient,
       procedure: selectedProcedure,
+      vesselState,
+      events,
     });
     // selectedPatient/selectedProcedure are derived from patients/procedures
     // + the two selected-id state values on every render, so depending on
     // the ids (already in this array) plus the two source lists covers
     // every case those derived values can actually change.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [selectedPatientId, selectedProcedureId, patients, procedures, onContextChange]);
+  }, [selectedPatientId, selectedProcedureId, patients, procedures, vesselState, events, onContextChange]);
 
   useEffect(() => {
     setSelectedProcedureId("");
@@ -309,255 +337,247 @@ export function ClinicalContextPanel({ onContextChange, monitoringSession, disab
   }
 
   return (
-    <div className="col-stack">
-      <section aria-label="Clinical context" className="card" data-testid="clinical-context-panel">
-        <div className="card-header">
-          <h2>Clinical Context</h2>
-        </div>
+    <section aria-label="Clinical context" className="card" data-testid="clinical-context-panel">
+      <div className="card-header">
+        <h2>Clinical Context</h2>
+      </div>
 
-        {patientsError && <p role="alert" className="alert">Could not load patients: {patientsError}</p>}
+      {patientsError && <p role="alert" className="alert">Could not load patients: {patientsError}</p>}
 
-        <div className="field-row">
-          <div className="field">
-            <label htmlFor="patient-select">Patient</label>
-            <select
-              id="patient-select"
-              className="select"
-              value={selectedPatientId}
-              onChange={(event) => setSelectedPatientId(event.target.value)}
-              disabled={disabled}
-            >
-              <option value="">-- select a patient --</option>
-              {patients.map((patient) => (
-                <option key={patient.patient_id} value={patient.patient_id}>
-                  {patient.label}
-                </option>
-              ))}
-            </select>
-          </div>
-          <div className="field">
-            <label htmlFor="new-patient-label">New patient label</label>
-            <input
-              id="new-patient-label"
-              className="input"
-              type="text"
-              value={newPatientLabel}
-              onChange={(event) => setNewPatientLabel(event.target.value)}
-              disabled={disabled}
-              placeholder="e.g. Demo Patient A"
-            />
-          </div>
-          <button
-            type="button"
-            className="btn"
-            onClick={handleCreatePatient}
-            disabled={disabled || patientBusy || !newPatientLabel.trim()}
+      <div className="field-row">
+        <div className="field">
+          <label htmlFor="patient-select">Patient</label>
+          <select
+            id="patient-select"
+            className="select"
+            value={selectedPatientId}
+            onChange={(event) => setSelectedPatientId(event.target.value)}
+            disabled={disabled}
           >
-            Create patient
-          </button>
+            <option value="">-- select a patient --</option>
+            {patients.map((patient) => (
+              <option key={patient.patient_id} value={patient.patient_id}>
+                {patient.label}
+              </option>
+            ))}
+          </select>
         </div>
-        {patientFormError && <p role="alert" className="alert">{patientFormError}</p>}
+        <div className="field">
+          <label htmlFor="new-patient-label">New patient label</label>
+          <input
+            id="new-patient-label"
+            className="input"
+            type="text"
+            value={newPatientLabel}
+            onChange={(event) => setNewPatientLabel(event.target.value)}
+            disabled={disabled}
+            placeholder="e.g. Demo Patient A"
+          />
+        </div>
+        <button
+          type="button"
+          className="btn"
+          onClick={handleCreatePatient}
+          disabled={disabled || patientBusy || !newPatientLabel.trim()}
+        >
+          Create patient
+        </button>
+      </div>
+      {patientFormError && <p role="alert" className="alert">{patientFormError}</p>}
 
-        {selectedPatientId && (
-          <>
-            {proceduresError && <p role="alert" className="alert">Could not load procedures: {proceduresError}</p>}
+      {selectedPatientId && (
+        <>
+          {proceduresError && <p role="alert" className="alert">Could not load procedures: {proceduresError}</p>}
+          <div className="field-row">
+            <div className="field">
+              <label htmlFor="procedure-select">Procedure</label>
+              <select
+                id="procedure-select"
+                className="select"
+                value={selectedProcedureId}
+                onChange={(event) => setSelectedProcedureId(event.target.value)}
+                disabled={disabled}
+              >
+                <option value="">-- select a procedure --</option>
+                {procedures.map((procedure) => (
+                  <option key={procedure.procedure_id} value={procedure.procedure_id}>
+                    {procedure.procedure_type} ({procedure.target_vessel})
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div className="field">
+              <label htmlFor="new-procedure-type">New procedure type</label>
+              <input
+                id="new-procedure-type"
+                className="input"
+                type="text"
+                value={newProcedureType}
+                onChange={(event) => setNewProcedureType(event.target.value)}
+                disabled={disabled}
+              />
+            </div>
+            <div className="field">
+              <label htmlFor="new-target-vessel">Target vessel</label>
+              <input
+                id="new-target-vessel"
+                className="input"
+                type="text"
+                value={newTargetVessel}
+                onChange={(event) => setNewTargetVessel(event.target.value)}
+                disabled={disabled}
+              />
+            </div>
+            <button
+              type="button"
+              className="btn"
+              onClick={handleCreateProcedure}
+              disabled={disabled || procedureBusy}
+            >
+              Create procedure
+            </button>
+          </div>
+          {procedureFormError && <p role="alert" className="alert">{procedureFormError}</p>}
+        </>
+      )}
+
+      {selectedPatientId && (
+        <>
+          {vesselsError && <p role="alert" className="alert">Could not load vessels: {vesselsError}</p>}
+          {selectedProcedureId && existingVessels.length > 0 && (
             <div className="field-row">
               <div className="field">
-                <label htmlFor="procedure-select">Procedure</label>
+                <label htmlFor="existing-vessel-select">Existing vessel for this procedure</label>
                 <select
-                  id="procedure-select"
+                  id="existing-vessel-select"
                   className="select"
-                  value={selectedProcedureId}
-                  onChange={(event) => setSelectedProcedureId(event.target.value)}
+                  value={vessel && existingVessels.some((v) => v.vessel_id === vessel.vessel_id) ? vessel.vessel_id : ""}
+                  onChange={(event) => handleSelectExistingVessel(event.target.value)}
                   disabled={disabled}
                 >
-                  <option value="">-- select a procedure --</option>
-                  {procedures.map((procedure) => (
-                    <option key={procedure.procedure_id} value={procedure.procedure_id}>
-                      {procedure.procedure_type} ({procedure.target_vessel})
+                  <option value="">-- select an existing vessel --</option>
+                  {existingVessels.map((v) => (
+                    <option key={v.vessel_id} value={v.vessel_id}>
+                      {v.name} ({v.baseline_radius_mm} mm x {v.baseline_length_mm} mm)
                     </option>
                   ))}
                 </select>
               </div>
-              <div className="field">
-                <label htmlFor="new-procedure-type">New procedure type</label>
-                <input
-                  id="new-procedure-type"
-                  className="input"
-                  type="text"
-                  value={newProcedureType}
-                  onChange={(event) => setNewProcedureType(event.target.value)}
-                  disabled={disabled}
-                />
-              </div>
-              <div className="field">
-                <label htmlFor="new-target-vessel">Target vessel</label>
-                <input
-                  id="new-target-vessel"
-                  className="input"
-                  type="text"
-                  value={newTargetVessel}
-                  onChange={(event) => setNewTargetVessel(event.target.value)}
-                  disabled={disabled}
-                />
-              </div>
-              <button
-                type="button"
-                className="btn"
-                onClick={handleCreateProcedure}
-                disabled={disabled || procedureBusy}
-              >
-                Create procedure
-              </button>
             </div>
-            {procedureFormError && <p role="alert" className="alert">{procedureFormError}</p>}
-          </>
-        )}
+          )}
+          <div className="field-row">
+            <div className="field">
+              <label htmlFor="new-vessel-name">Vessel name</label>
+              <input
+                id="new-vessel-name"
+                className="input"
+                type="text"
+                value={newVesselName}
+                onChange={(event) => setNewVesselName(event.target.value)}
+                disabled={disabled}
+              />
+            </div>
+            <div className="field">
+              <label htmlFor="new-vessel-radius">Baseline radius (mm)</label>
+              <input
+                id="new-vessel-radius"
+                className="input"
+                type="number"
+                step="0.1"
+                value={newVesselRadiusMm}
+                onChange={(event) => setNewVesselRadiusMm(event.target.value)}
+                disabled={disabled}
+              />
+            </div>
+            <div className="field">
+              <label htmlFor="new-vessel-length">Baseline length (mm)</label>
+              <input
+                id="new-vessel-length"
+                className="input"
+                type="number"
+                step="0.1"
+                value={newVesselLengthMm}
+                onChange={(event) => setNewVesselLengthMm(event.target.value)}
+                disabled={disabled}
+              />
+            </div>
+            <button type="button" className="btn" onClick={handleCreateVessel} disabled={disabled || vesselBusy}>
+              Create vessel
+            </button>
+          </div>
+          {vesselFormError && <p role="alert" className="alert">{vesselFormError}</p>}
+        </>
+      )}
 
-        {selectedPatientId && (
-          <>
-            {vesselsError && <p role="alert" className="alert">Could not load vessels: {vesselsError}</p>}
-            {selectedProcedureId && existingVessels.length > 0 && (
-              <div className="field-row">
-                <div className="field">
-                  <label htmlFor="existing-vessel-select">Existing vessel for this procedure</label>
-                  <select
-                    id="existing-vessel-select"
-                    className="select"
-                    value={vessel && existingVessels.some((v) => v.vessel_id === vessel.vessel_id) ? vessel.vessel_id : ""}
-                    onChange={(event) => handleSelectExistingVessel(event.target.value)}
-                    disabled={disabled}
-                  >
-                    <option value="">-- select an existing vessel --</option>
-                    {existingVessels.map((v) => (
-                      <option key={v.vessel_id} value={v.vessel_id}>
-                        {v.name} ({v.baseline_radius_mm} mm x {v.baseline_length_mm} mm)
-                      </option>
-                    ))}
-                  </select>
-                </div>
-              </div>
-            )}
-            <div className="field-row">
-              <div className="field">
-                <label htmlFor="new-vessel-name">Vessel name</label>
-                <input
-                  id="new-vessel-name"
-                  className="input"
-                  type="text"
-                  value={newVesselName}
-                  onChange={(event) => setNewVesselName(event.target.value)}
-                  disabled={disabled}
-                />
-              </div>
-              <div className="field">
-                <label htmlFor="new-vessel-radius">Baseline radius (mm)</label>
-                <input
-                  id="new-vessel-radius"
-                  className="input"
-                  type="number"
-                  step="0.1"
-                  value={newVesselRadiusMm}
-                  onChange={(event) => setNewVesselRadiusMm(event.target.value)}
-                  disabled={disabled}
-                />
-              </div>
-              <div className="field">
-                <label htmlFor="new-vessel-length">Baseline length (mm)</label>
-                <input
-                  id="new-vessel-length"
-                  className="input"
-                  type="number"
-                  step="0.1"
-                  value={newVesselLengthMm}
-                  onChange={(event) => setNewVesselLengthMm(event.target.value)}
-                  disabled={disabled}
-                />
-              </div>
-              <button type="button" className="btn" onClick={handleCreateVessel} disabled={disabled || vesselBusy}>
-                Create vessel
-              </button>
+      {vessel && (
+        <>
+          <div className="field-row">
+            <div className="field">
+              <label htmlFor="new-lesion-severity">Lesion severity (%)</label>
+              <input
+                id="new-lesion-severity"
+                className="input"
+                type="number"
+                step="1"
+                value={newLesionSeverityPct}
+                onChange={(event) => setNewLesionSeverityPct(event.target.value)}
+                disabled={disabled}
+              />
             </div>
-            {vesselFormError && <p role="alert" className="alert">{vesselFormError}</p>}
-          </>
-        )}
-
-        {vessel && (
-          <>
-            <div className="field-row">
-              <div className="field">
-                <label htmlFor="new-lesion-severity">Lesion severity (%)</label>
-                <input
-                  id="new-lesion-severity"
-                  className="input"
-                  type="number"
-                  step="1"
-                  value={newLesionSeverityPct}
-                  onChange={(event) => setNewLesionSeverityPct(event.target.value)}
-                  disabled={disabled}
-                />
-              </div>
-              <div className="field">
-                <label htmlFor="new-lesion-length">Lesion length (mm)</label>
-                <input
-                  id="new-lesion-length"
-                  className="input"
-                  type="number"
-                  step="0.5"
-                  value={newLesionLengthMm}
-                  onChange={(event) => setNewLesionLengthMm(event.target.value)}
-                  disabled={disabled}
-                />
-              </div>
-              <button
-                type="button"
-                className="btn"
-                onClick={handleAddLesion}
-                disabled={disabled || lesionStentBusy}
-              >
-                Add lesion
-              </button>
+            <div className="field">
+              <label htmlFor="new-lesion-length">Lesion length (mm)</label>
+              <input
+                id="new-lesion-length"
+                className="input"
+                type="number"
+                step="0.5"
+                value={newLesionLengthMm}
+                onChange={(event) => setNewLesionLengthMm(event.target.value)}
+                disabled={disabled}
+              />
             </div>
-            <div className="field-row">
-              <div className="field">
-                <label htmlFor="new-stent-model">Stent model (free text)</label>
-                <input
-                  id="new-stent-model"
-                  className="input"
-                  type="text"
-                  value={newStentModel}
-                  onChange={(event) => setNewStentModel(event.target.value)}
-                  disabled={disabled}
-                />
-              </div>
-              <div className="field">
-                <label htmlFor="new-stent-effectiveness">Effectiveness (0-1)</label>
-                <input
-                  id="new-stent-effectiveness"
-                  className="input"
-                  type="number"
-                  step="0.05"
-                  min="0"
-                  max="1"
-                  value={newStentEffectiveness}
-                  onChange={(event) => setNewStentEffectiveness(event.target.value)}
-                  disabled={disabled}
-                />
-              </div>
-              <button type="button" className="btn" onClick={handleAddStent} disabled={disabled || lesionStentBusy}>
-                Add stent
-              </button>
+            <button
+              type="button"
+              className="btn"
+              onClick={handleAddLesion}
+              disabled={disabled || lesionStentBusy}
+            >
+              Add lesion
+            </button>
+          </div>
+          <div className="field-row">
+            <div className="field">
+              <label htmlFor="new-stent-model">Stent model (free text)</label>
+              <input
+                id="new-stent-model"
+                className="input"
+                type="text"
+                value={newStentModel}
+                onChange={(event) => setNewStentModel(event.target.value)}
+                disabled={disabled}
+              />
             </div>
-            {lesionStentError && <p role="alert" className="alert">{lesionStentError}</p>}
-          </>
-        )}
-      </section>
-
-      <PatientHeader patient={selectedPatient} />
-      <ProcedureSummary procedure={selectedProcedure} />
-      <VesselSummary vesselState={vesselState} />
-      <MonitoringSessionSummary session={monitoringSession} />
-      <EventTimeline events={events} />
-    </div>
+            <div className="field">
+              <label htmlFor="new-stent-effectiveness">Effectiveness (0-1)</label>
+              <input
+                id="new-stent-effectiveness"
+                className="input"
+                type="number"
+                step="0.05"
+                min="0"
+                max="1"
+                value={newStentEffectiveness}
+                onChange={(event) => setNewStentEffectiveness(event.target.value)}
+                disabled={disabled}
+              />
+            </div>
+            <button type="button" className="btn" onClick={handleAddStent} disabled={disabled || lesionStentBusy}>
+              Add stent
+            </button>
+          </div>
+          {lesionStentError && <p role="alert" className="alert">{lesionStentError}</p>}
+        </>
+      )}
+    </section>
   );
 }

@@ -94,8 +94,16 @@ describe("ClinicalContextPanel", () => {
     fireEvent.change(screen.getByLabelText("New patient label"), { target: { value: "Demo Patient A" } });
     fireEvent.click(screen.getByRole("button", { name: "Create patient" }));
 
-    await waitFor(() => expect(screen.getByTestId("patient-label").textContent).toBe("Demo Patient A"));
-    expect(onContextChange).toHaveBeenLastCalledWith({ patientId: "p1", procedureId: null, patient: PATIENT, procedure: null });
+    await waitFor(() =>
+      expect(onContextChange).toHaveBeenLastCalledWith({
+        patientId: "p1",
+        procedureId: null,
+        patient: PATIENT,
+        procedure: null,
+        vesselState: null,
+        events: [],
+      })
+    );
   });
 
   it("selecting a patient loads their procedures, and creating one reports the new context", async () => {
@@ -109,13 +117,28 @@ describe("ClinicalContextPanel", () => {
     await waitFor(() => expect(screen.getByRole("option", { name: "Demo Patient A" })).toBeTruthy());
 
     fireEvent.change(screen.getByLabelText("Patient", { selector: "select" }), { target: { value: "p1" } });
-    await waitFor(() => expect(onContextChange).toHaveBeenLastCalledWith({ patientId: "p1", procedureId: null, patient: PATIENT, procedure: null }));
+    await waitFor(() =>
+      expect(onContextChange).toHaveBeenLastCalledWith({
+        patientId: "p1",
+        procedureId: null,
+        patient: PATIENT,
+        procedure: null,
+        vesselState: null,
+        events: [],
+      })
+    );
 
     fireEvent.click(screen.getByRole("button", { name: "Create procedure" }));
     await waitFor(() =>
-      expect(screen.getByTestId("procedure-type").textContent).toBe("diagnostic_angiography")
+      expect(onContextChange).toHaveBeenLastCalledWith({
+        patientId: "p1",
+        procedureId: "proc1",
+        patient: PATIENT,
+        procedure: PROCEDURE,
+        vesselState: null,
+        events: [],
+      })
     );
-    expect(onContextChange).toHaveBeenLastCalledWith({ patientId: "p1", procedureId: "proc1", patient: PATIENT, procedure: PROCEDURE });
   });
 
   it("lists real existing vessels for the selected procedure and can select one instead of creating a new one", async () => {
@@ -136,7 +159,11 @@ describe("ClinicalContextPanel", () => {
     await waitFor(() => expect(screen.getByLabelText("Existing vessel for this procedure")).toBeTruthy());
     fireEvent.change(screen.getByLabelText("Existing vessel for this procedure"), { target: { value: "v-existing" } });
 
-    await waitFor(() => expect(screen.getByTestId("vessel-name").textContent).toBe("RCA prior"));
+    await waitFor(() =>
+      expect(onContextChange).toHaveBeenLastCalledWith(
+        expect.objectContaining({ vesselState: { vessel: existingVessel, lesions: [], stents: [] } })
+      )
+    );
   });
 
   it("shows no existing-vessel selector for a procedure with none recorded", async () => {
@@ -155,7 +182,7 @@ describe("ClinicalContextPanel", () => {
     expect(screen.queryByLabelText("Existing vessel for this procedure")).toBeNull();
   });
 
-  it("creates a vessel and displays it via VesselSummary once created", async () => {
+  it("creates a vessel and reports its real vessel state once created", async () => {
     stubFetch({
       "GET /patients": () => jsonResponse({ patients: [PATIENT] }),
       "GET /patients/p1/procedures": () => jsonResponse({ procedures: [PROCEDURE] }),
@@ -169,33 +196,38 @@ describe("ClinicalContextPanel", () => {
     await waitFor(() => expect(screen.getByLabelText("Vessel name")).toBeTruthy());
     fireEvent.click(screen.getByRole("button", { name: "Create vessel" }));
 
-    await waitFor(() => expect(screen.getByTestId("vessel-name").textContent).toBe("LAD segment 1"));
-    expect(screen.getByTestId("vessel-lesion-stent-count").textContent).toBe("0 / 0");
+    await waitFor(() =>
+      expect(onContextChange).toHaveBeenLastCalledWith(
+        expect.objectContaining({ vesselState: { vessel: VESSEL, lesions: [], stents: [] } })
+      )
+    );
   });
 
-  it("adding a lesion refreshes the vessel summary with the real recorded severity", async () => {
+  it("adding a lesion reports the vessel state with the real recorded severity", async () => {
+    const lesion = { lesion_id: "l1", vessel_id: "v1", location_frac: null, severity_pct: 70, length_mm: 6, created_at: "t", updated_at: "t" };
     stubFetch({
       "GET /patients": () => jsonResponse({ patients: [PATIENT] }),
       "GET /patients/p1/procedures": () => jsonResponse({ procedures: [] }),
       "POST /vessels": () => jsonResponse(VESSEL),
-      "POST /vessels/v1/lesions": () => jsonResponse({ lesion_id: "l1", vessel_id: "v1", location_frac: null, severity_pct: 70, length_mm: 6, created_at: "t", updated_at: "t" }),
-      "GET /vessels/v1/state": () =>
-        jsonResponse({
-          vessel: VESSEL,
-          lesions: [{ lesion_id: "l1", vessel_id: "v1", location_frac: null, severity_pct: 70, length_mm: 6, created_at: "t", updated_at: "t" }],
-          stents: [],
-        }),
+      "POST /vessels/v1/lesions": () => jsonResponse(lesion),
+      "GET /vessels/v1/state": () => jsonResponse({ vessel: VESSEL, lesions: [lesion], stents: [] }),
     });
     render(<ClinicalContextPanel onContextChange={onContextChange} monitoringSession={null} disabled={false} />);
     await waitFor(() => expect(screen.getByRole("option", { name: "Demo Patient A" })).toBeTruthy());
     fireEvent.change(screen.getByLabelText("Patient", { selector: "select" }), { target: { value: "p1" } });
     await waitFor(() => expect(screen.getByLabelText("Vessel name")).toBeTruthy());
     fireEvent.click(screen.getByRole("button", { name: "Create vessel" }));
-    await waitFor(() => expect(screen.getByTestId("vessel-name")).toBeTruthy());
+    await waitFor(() =>
+      expect(onContextChange).toHaveBeenLastCalledWith(expect.objectContaining({ vesselState: expect.anything() }))
+    );
 
     fireEvent.click(screen.getByRole("button", { name: "Add lesion" }));
 
-    await waitFor(() => expect(screen.getByTestId("vessel-lesion-summary").textContent).toContain("70% severity"));
+    await waitFor(() =>
+      expect(onContextChange).toHaveBeenLastCalledWith(
+        expect.objectContaining({ vesselState: { vessel: VESSEL, lesions: [lesion], stents: [] } })
+      )
+    );
   });
 
   it("disables every control while disabled=true", async () => {
@@ -207,10 +239,25 @@ describe("ClinicalContextPanel", () => {
     expect((screen.getByRole("button", { name: "Create patient" }) as HTMLButtonElement).disabled).toBe(true);
   });
 
-  it("displays the active monitoring session via MonitoringSessionSummary", async () => {
+  it("fetches and reports the given monitoring session's real event history", async () => {
+    // MonitoringSessionSummary's own rendering of `session` is unit-tested
+    // in core/MonitoringSessionSummary.test.tsx -- SimulationPanel now
+    // owns `monitoringSession` directly and renders that component
+    // itself (final demonstration polish); this component's only
+    // remaining responsibility toward a given session is fetching and
+    // reporting its real event history, which this test covers.
+    const severeEvent = {
+      event_id: "e1",
+      session_id: "mon1",
+      recorded_at: "t",
+      event_type: "flow_state_severe",
+      severity: "warning",
+      message: "ML flow-state classification transitioned to 'severe'",
+      resolved: false,
+    };
     stubFetch({
       "GET /patients": () => jsonResponse({ patients: [] }),
-      "GET /monitoring/sessions/mon1/events": () => jsonResponse({ events: [] }),
+      "GET /monitoring/sessions/mon1/events": () => jsonResponse({ events: [severeEvent] }),
     });
     const session = {
       session_id: "mon1",
@@ -227,8 +274,9 @@ describe("ClinicalContextPanel", () => {
     };
     render(<ClinicalContextPanel onContextChange={onContextChange} monitoringSession={session} disabled={true} />);
 
-    await waitFor(() => expect(screen.getByTestId("monitoring-session-id").textContent).toBe("mon1"));
-    expect(screen.getByTestId("monitoring-status").textContent).toBe("Status: running");
+    await waitFor(() =>
+      expect(onContextChange).toHaveBeenLastCalledWith(expect.objectContaining({ events: [severeEvent] }))
+    );
   });
 
   it("never fabricates events -- shows the empty state until the real endpoint returns some", async () => {
@@ -252,6 +300,6 @@ describe("ClinicalContextPanel", () => {
     render(<ClinicalContextPanel onContextChange={onContextChange} monitoringSession={session} disabled={true} />);
 
     await act(async () => {});
-    expect(screen.getByTestId("event-timeline-empty")).toBeTruthy();
+    expect(onContextChange).toHaveBeenLastCalledWith(expect.objectContaining({ events: [] }));
   });
 });

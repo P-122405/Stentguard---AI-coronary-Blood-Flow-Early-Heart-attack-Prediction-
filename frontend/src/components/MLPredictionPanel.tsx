@@ -57,7 +57,7 @@ export interface MLPredictionPanelProps {
 export function MLPredictionPanel({ status, prediction, error, modelVersion, mlAvailable = true }: MLPredictionPanelProps) {
   return (
     <section aria-label="ML flow-state prediction" data-testid="ml-prediction-panel" className="card">
-      <h2>ML Prediction</h2>
+      <h2>ML Assessment</h2>
       {renderBody({ status, prediction, error, modelVersion, mlAvailable })}
     </section>
   );

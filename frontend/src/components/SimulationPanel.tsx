@@ -71,25 +71,46 @@
  * reports the resolved `Patient`/`Procedure` display objects it
  * already computes (`ClinicalSelection`, not just their ids) so this
  * component can render a prominent "who is being monitored" HEADER
- * without a second fetch or any duplicated clinical state. MAIN is the
- * large vessel visualization; SIDE is hemodynamics + ML; CLINICAL
- * (`ClinicalContextPanel`, unchanged) covers patient/procedure/vessel/
- * lesion/stent; STATUS is three small, text-labeled chips (simulation/
- * connection/ML), consolidating what were two separate, duplicate
- * status badges (the Simulation card's and the Live Vessel Monitor
- * card's) into one place. No behavior, endpoint, or state-machine
- * transition changes -- this is layout/presentation only.
+ * without a second fetch or any duplicated clinical state. No
+ * behavior, endpoint, or state-machine transition changes -- this is
+ * layout/presentation only.
+ *
+ * FINAL DEMONSTRATION POLISH -- requested reading order: the page is
+ * now HEADER / CLINICAL CONTEXT (setup) / LIVE VESSEL MONITOR /
+ * HEMODYNAMICS / ML ASSESSMENT / STATUS / CLINICAL STATUS / METRICS.
+ * `ClinicalContextPanel` now renders ONLY the interactive selection/
+ * creation form (still positioned right after HEADER -- an operator
+ * must be able to reach it before starting a session, so it cannot
+ * move below the visualization); its five read-only summary cards
+ * (`PatientHeader`/`ProcedureSummary`/`VesselSummary`/
+ * `MonitoringSessionSummary`/`EventTimeline`) moved here, into a new
+ * CLINICAL STATUS section positioned after ML Assessment, per the
+ * requested order. `ClinicalSelection` (`ClinicalContextPanel.tsx`)
+ * grew two more already-fetched fields (`vesselState`/`events`) purely
+ * to carry data that component already had up to here -- no new
+ * fetch, no new endpoint, no duplicated state. MAIN (vessel) and SIDE
+ * (hemodynamics, then ML Assessment) are unchanged: that grid's own
+ * DOM order already matches "vessel, then hemodynamics, then ML" on
+ * every viewport, collapsing to a single column identically ordered
+ * below 940px. `MLPredictionPanel`'s own heading text changed from
+ * "ML Prediction" to "ML Assessment" (copy precision only, no prop or
+ * behavior change).
  */
 import { useCallback, useEffect, useState } from "react";
 
 import { getModels, getScenarios } from "../api/client";
 import type { ScenarioSummary } from "../api/types";
 import { createMonitoringSession, startMonitoringSession, stopMonitoringSession } from "../api/coreClient";
-import type { MonitoringSession, Patient, Procedure } from "../api/coreTypes";
+import type { MonitoringEvent, MonitoringSession, Patient, Procedure, VesselState } from "../api/coreTypes";
 import { useMetricsHistory } from "../hooks/useMetricsHistory";
 import { useSimulation } from "../hooks/useSimulation";
 import type { ClinicalSelection } from "./ClinicalContextPanel";
 import { ClinicalContextPanel } from "./ClinicalContextPanel";
+import { EventTimeline } from "./core/EventTimeline";
+import { MonitoringSessionSummary } from "./core/MonitoringSessionSummary";
+import { PatientHeader } from "./core/PatientHeader";
+import { ProcedureSummary } from "./core/ProcedureSummary";
+import { VesselSummary } from "./core/VesselSummary";
 import { MetricsPanel } from "./MetricsPanel";
 import { MLPredictionPanel } from "./MLPredictionPanel";
 import { VesselCanvas } from "./VesselCanvas";
@@ -120,6 +141,8 @@ export function SimulationPanel() {
   });
   const [selectedPatient, setSelectedPatient] = useState<Patient | null>(null);
   const [selectedProcedure, setSelectedProcedure] = useState<Procedure | null>(null);
+  const [vesselState, setVesselState] = useState<VesselState | null>(null);
+  const [clinicalEvents, setClinicalEvents] = useState<MonitoringEvent[]>([]);
   const [monitoringSession, setMonitoringSession] = useState<MonitoringSession | null>(null);
   const [clinicalStartError, setClinicalStartError] = useState<string | null>(null);
   const [starting, setStarting] = useState(false);
@@ -130,6 +153,8 @@ export function SimulationPanel() {
     setClinicalContext({ patientId: context.patientId, procedureId: context.procedureId });
     setSelectedPatient(context.patient);
     setSelectedProcedure(context.procedure);
+    setVesselState(context.vesselState);
+    setClinicalEvents(context.events);
   }, []);
 
   useEffect(() => {
@@ -236,7 +261,7 @@ export function SimulationPanel() {
               </span>
               {selectedProcedure && (
                 <span className="monitor-header-procedure" data-testid="monitor-header-procedure">
-                  {selectedProcedure.procedure_type} &middot; target vessel {selectedProcedure.target_vessel}
+                  Procedure: {selectedProcedure.procedure_type} &middot; Target vessel: {selectedProcedure.target_vessel}
                 </span>
               )}
             </>
@@ -458,6 +483,22 @@ export function SimulationPanel() {
           </span>
         </div>
       )}
+
+      {/* CLINICAL STATUS: patient/procedure/vessel/lesion/stent detail +
+          the persisted MonitoringSession record + its event history --
+          positioned after ML Assessment per the requested dashboard
+          reading order. Every value here is already-fetched, already-
+          reported-up data from `ClinicalContextPanel` (`onContextChange`)
+          or a prop this component already owns (`monitoringSession`);
+          nothing here re-fetches or duplicates it. */}
+      <section aria-label="Clinical status" data-testid="clinical-status-section" className="col-stack">
+        <h2 className="section-label">Clinical Status</h2>
+        <PatientHeader patient={selectedPatient} />
+        <ProcedureSummary procedure={selectedProcedure} />
+        <VesselSummary vesselState={vesselState} />
+        <MonitoringSessionSummary session={monitoringSession} />
+        <EventTimeline events={clinicalEvents} />
+      </section>
 
       <MetricsPanel history={history} sessionMetrics={metrics} metricsError={metricsError} />
     </div>
