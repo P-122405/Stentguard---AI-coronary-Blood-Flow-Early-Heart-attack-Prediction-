@@ -5,10 +5,12 @@
  *
  * `severity` styling is intentionally minimal (no color-coded
  * alerting UI yet) -- Core Phase 1 scope is the read path and the
- * component's existence, not an alerting/triage design, which belongs
- * to a later Core phase once real events are actually being recorded
- * (see `backend.app.schemas.monitoring`'s docstring: nothing in this
- * codebase calls `record_event` outside tests yet).
+ * component's existence, not an alerting/triage design. Real events do
+ * exist for a clinically-linked session: the WS stream's own
+ * `_record_monitoring_snapshot` (`backend/app/services/
+ * simulation_stream.py`) writes a `flow_state_severe` row on each
+ * transition into that class -- this component just displays whatever
+ * `GET /monitoring/sessions/{id}/events` returns, real or empty.
  */
 import type { MonitoringEvent } from "../../api/coreTypes";
 

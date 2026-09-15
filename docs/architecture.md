@@ -144,8 +144,9 @@ there is no global error boundary or toast/notification system.
 
 ## 5. Backend architecture
 
-FastAPI application (`backend/app/main.py`) composed of five routers, each a
-thin wrapper over one or two services:
+FastAPI application (`backend/app/main.py`) composed of the MVP simulation/ML
+routers plus the Core Phase 1/2 clinical/monitoring routers, each a thin
+wrapper over one or two services:
 
 | Router | Prefix | Depends on |
 |---|---|---|
@@ -155,11 +156,26 @@ thin wrapper over one or two services:
 | `metrics` | `/metrics` | `simulation_session.get_session_store` |
 | `ml` | `/ml` | `inference.get_inference_service` |
 | `datasets` (untagged prefix) | `/datasets` | `inference.get_inference_service`, `dataset_info.read_served_dataset_record` |
+| `patients` | `/patients` | `patient_repository.get_patient_repository` |
+| `procedures` (untagged prefix) | `/procedures`, `/patients/{id}/procedures` | `procedure_repository`, `patient_repository` |
+| `vessels` (untagged prefix) | `/vessels`, `/procedures/{id}/vessels` | `vessel_repository`, `patient_repository`, `procedure_repository` |
+| `monitoring` (untagged prefix) | `/monitoring/sessions/...`, `/patients/{id}/monitoring-sessions` | `monitoring_repository`, `patient_repository`, `procedure_repository`, `scenario_registry`, `simulation_session.get_session_store` |
 
-**Startup (`lifespan`)**: eagerly loads and validates the scenario registry
-so a malformed `config/scenarios/*.yaml` file fails app startup visibly. The
-ML model is deliberately *not* loaded at startup — it loads lazily on first
-`/ml/*` or `/datasets` request, which is exactly what `GET /health`'s
+The last four are the Core clinical/monitoring layer (`docs/api.md`'s "Core
+clinical/monitoring endpoints" — full endpoint list there): a persisted
+(SQLite, `backend/app/core/db.py`) patient/procedure/vessel/monitoring-session
+domain, purely additive — no MVP router's path or behavior changes because
+this layer exists. `monitoring`'s `start_monitoring_session` is the one
+seam that reaches into `simulation_session`/`scenario_registry` (to start
+and link a real MVP simulation session for a scenario-bearing
+`MonitoringSession`); every other Core route only ever touches SQLite.
+
+**Startup (`lifespan`)**: eagerly loads and validates the scenario registry,
+and opens/schema-inits the SQLite connection, so a malformed
+`config/scenarios/*.yaml` file or a filesystem/schema problem both fail app
+startup visibly. The ML model is deliberately *not* loaded at startup — it
+loads lazily on first `/ml/*` or `/datasets` request (or the first WS stream
+connection — see §7), which is exactly what `GET /health`'s
 `model_service_loaded` flag reports.
 
 **Services** (`backend/app/services/`) are the only place outside

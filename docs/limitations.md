@@ -163,9 +163,13 @@ Each item is tagged with its status:
 
 - **No containerization** (explicitly out of scope for MVP). No
   `Dockerfile`/`docker-compose.yml` exists.
-- **No relational database** (explicitly out of scope for MVP). All
-  persistent state is filesystem-based (YAML scenarios, Parquet datasets,
-  joblib models, JSON manifests); SQLite is Core scope, not built.
+- **No relational database for the MVP simulation/ML surfaces**
+  (explicitly out of scope for MVP). Scenario/dataset/model state stays
+  filesystem-based (YAML scenarios, Parquet datasets, joblib models, JSON
+  manifests); `SimulationSessionStore`/`InferenceService` remain in-memory
+  singletons, not SQLite-backed. The Core clinical/monitoring layer (below)
+  is the part of Section 43 that did move to SQLite — this line no longer
+  describes the whole backend.
 - **Single-process, dev-server-oriented** (implemented, scope-limited). The
   backend is intended to be run via `uvicorn` directly and the frontend via
   Vite's dev server; there is no production build/deployment configuration
@@ -192,6 +196,38 @@ Each item is tagged with its status:
 - **`load_model` re-validates on every load** (implemented). A loaded
   model's feature schema, `n_features_in_`, and checked hyperparameters must
   match its manifest, or loading fails loudly (`ml.stentguard_ml.persistence`).
+
+## Core clinical/monitoring layer limitations
+
+- **Recorded lesion/stent metadata never drives the simulated physics**
+  (implemented, scope-limited — a deliberate boundary, not an oversight).
+  `POST /vessels/{id}/lesions`/`.../stents` persist a severity/length/
+  effectiveness a user enters through `ClinicalContextPanel` into SQLite for
+  display only (`VesselSummary`); the actual simulated scenario a
+  `MonitoringSession` runs is always one of the five fixed
+  `config/scenarios/*.yaml` presets, selected independently by
+  `scenario_id`. Entering "80% severity" clinically and picking the
+  `healthy` scenario produces a healthy trajectory — this is not
+  reconciled anywhere, by design (wiring recorded clinical values into
+  scenario selection is out of scope for Core Phase 2H).
+- **`MonitoringSession` and `SimulationSession` are pointers, never
+  duplicated data** (implemented). `backend/app/schemas/monitoring.py`'s
+  `MonitoringSession` carries only `simulation_session_id`; it stores no
+  pressure/flow/geometry field itself, and `StreamFrame` carries no
+  patient/procedure field — verified directly in
+  `tests/integration/test_clinical_simulation_integration.py`.
+- **`SimulationSessionStore` is in-memory; a `MonitoringSession` can
+  outlive it** (implemented, scope-limited). A backend restart, or the
+  simulation naturally completing, empties the in-memory store while the
+  persisted `MonitoringSession` row remains — `GET /monitoring/sessions/
+  by-simulation/{id}`'s own `simulation_session_live: false` is the
+  explicit, non-error signal for this "stale" case.
+- **No write endpoint for measurements/predictions/events** (implemented,
+  scope-limited). The only production writer is the WS stream's own
+  `_record_monitoring_snapshot` (`backend/app/services/
+  simulation_stream.py`), gated on a session having a linked
+  `MonitoringSession`; there is no REST path for a client to record one
+  directly.
 
 ## Clinical / generalization limitations
 

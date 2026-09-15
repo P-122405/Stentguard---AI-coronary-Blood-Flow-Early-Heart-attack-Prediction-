@@ -135,6 +135,14 @@ full pacing/backpressure design).
     "flow_state": "severe",
     "confidence": 0.91,
     "disclaimer": "Not a medical device. This is a synthetic, physics-simulator-trained classification signal, never a diagnosis. Confidence is a model confidence signal, never a diagnostic probability or a claim of medical certainty."
+  },
+  "ml_available": true,
+  "vessel_geometry": {
+    "points": [{ "s_frac": 0.0, "upper_x_mm": 0.0, "upper_y_mm": 2.0, "lower_x_mm": 0.0, "lower_y_mm": -2.0 }],
+    "stenosis_s_start_frac": 0.47,
+    "stenosis_s_end_frac": 0.53,
+    "stent_present": false,
+    "stent_effectiveness": null
   }
 }
 ```
@@ -155,6 +163,19 @@ example (documented as adaptations, not accidental drift — see
   present, its `disclaimer` field is always populated — the exact same
   `backend.app.schemas.inference.NON_CLINICAL_DISCLAIMER` constant
   `POST /ml/predict`'s own `disclaimer` field uses (Phase 10 Step 2).
+- `ml_available` (Core ML integration) is `false` only when the inference
+  subsystem itself failed to load or raised while scoring — distinct from
+  `ml_prediction === null` while this stays `true` (still warming up).
+  Defaults `true` when absent, for a fixture/client that predates the field.
+- `vessel_geometry` (Core Phase 2F) is the canonical, backend-derived vessel
+  shape for rendering — computed once per WS connection and identical on
+  every frame of a session (the model's shape does not vary over a run).
+  `points` spans `s_frac` 0.0 (proximal) to 1.0 (distal); `stenosis_s_start
+  _frac`/`stenosis_s_end_frac` are `null` for a healthy vessel; `stent
+  _present`/`stent_effectiveness` are the one real stent-presence signal —
+  there is no stent *location* field (real stent-location modeling is out
+  of scope). `null` only for a session whose shape could not be derived,
+  or a fixture/client that predates the field.
 
 **Client → server**, optional control messages (`extra="forbid"` — nothing
 else is accepted):
@@ -259,9 +280,54 @@ Filesystem-path fields (`artifacts` in the underlying record) are excluded.
 
 ---
 
+## Core clinical/monitoring endpoints
+
+Core Phase 1/2 adds a persisted (SQLite, `data/core/stentguard_core.sqlite3`)
+patient/procedure/vessel/monitoring-session domain, entirely additive to the
+MVP endpoints above — none of these share a path prefix with an MVP route,
+and none of the MVP endpoints change behavior because this layer exists (see
+`docs/limitations.md`'s "Core clinical/monitoring layer limitations" for the
+real boundaries: recorded lesion/stent values never drive the simulated
+scenario, and `MonitoringSession` never duplicates `SimulationSession`'s
+runtime data — it only points at it). All records are synthetic
+research/demo data, never real PHI. Mirrored field-for-field in
+`frontend/src/api/coreTypes.ts` / `coreClient.ts`.
+
+| Endpoint | Purpose |
+|---|---|
+| `POST /patients` | Create a patient record (`label`, optional `age_years`/`sex`/`notes`) |
+| `GET /patients` | List all patients |
+| `GET /patients/{id}` | Retrieve one patient — `404` if unknown |
+| `POST /procedures` | Create a procedure for an existing patient |
+| `GET /procedures/{id}` | Retrieve one procedure |
+| `GET /patients/{id}/procedures` | List a patient's procedures |
+| `POST /vessels` | Create a vessel for a patient (and optionally a procedure it belongs to) |
+| `GET /vessels/{id}` | Retrieve one vessel |
+| `GET /vessels/{id}/state` | Vessel plus its current lesion(s)/stent(s) — the one read `ClinicalContextPanel`/`VesselSummary` use |
+| `POST /vessels/{id}/lesions` | Record a lesion (`severity_pct`, `length_mm`, optional `location_frac`) |
+| `POST /vessels/{id}/stents` | Record a stent (`model_name`, `effectiveness`, optional `location_frac`) |
+| `GET /procedures/{id}/vessels` | List vessels recorded for a procedure |
+| `POST /monitoring/sessions` | Create a monitoring session (status `created`), optionally linked to a `procedure_id`/`scenario_id` |
+| `GET /monitoring/sessions/{id}` | Retrieve one monitoring session |
+| `GET /patients/{id}/monitoring-sessions` | List a patient's monitoring sessions |
+| `POST /monitoring/sessions/{id}/start` | Transition `created` → `running`; if the session has a `scenario_id` and no `simulation_session_id` yet, this also starts a real simulation session and links it (`simulation_session_id`/`ws_url` on the response) |
+| `POST /monitoring/sessions/{id}/stop` | Transition `running` → `stopped` |
+| `GET /monitoring/sessions/by-simulation/{simulation_session_id}` | Reverse lookup: which patient/procedure a live `simulation_session_id` belongs to — `404` if none, `simulation_session_live: false` (not an error) if the link is real but the in-memory simulation session is gone |
+| `GET /monitoring/sessions/{id}/measurements` | All persisted measurement rows for a session (throttled to ≤1/simulated-second — see `docs/limitations.md`) |
+| `GET /monitoring/sessions/{id}/measurements/recent` | Most recent `limit` (default 50) measurements |
+| `GET /monitoring/sessions/{id}/predictions` | Persisted prediction history (one row per changed flow-state classification) |
+| `GET /monitoring/sessions/{id}/events` | Persisted event history (currently only `flow_state_severe` transitions) |
+
+**Errors**: `404` for any unknown id, or a `procedure_id`/`vessel_id` that
+does not belong to the given `patient_id`; `409` for an invalid
+`MonitoringSession` status transition (e.g. starting an already-`running`
+session).
+
+---
+
 ## Frontend client coverage
 
-`frontend/src/api/client.ts` wraps every endpoint above except
+`frontend/src/api/client.ts` wraps every MVP endpoint above except
 `POST /ml/predict` (the frontend never assembles a feature window itself —
 see `docs/simulation_methodology.md` §6 for why the WebSocket's own
 `ml_prediction` is the sole prediction path the UI uses). Every function
@@ -269,3 +335,8 @@ returns `ApiResult<T> = { ok: true, data: T } | { ok: false, error: ApiError }`,
 with `ApiError.kind` distinguishing a request that never reached the server
 (`"network"`), a non-2xx response (`"http"`), or a 2xx response with an
 unparsable body (`"parse"`).
+
+`frontend/src/api/coreClient.ts` wraps every Core clinical/monitoring
+endpoint above (same `ApiResult<T>` convention, same base URL) — consumed
+by `ClinicalContextPanel`/`SimulationPanel`, never a second, competing HTTP
+client.

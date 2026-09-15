@@ -22,15 +22,15 @@ simulation session that owns them). See
 `backend.app.api.monitoring.start_monitoring_session`.
 
 `Measurement`/`Prediction`/`Event` are append-only, session-scoped
-records. Only their read paths are exposed as API endpoints in Phase 1
-(matching the Core Phase 1 API design's explicit "retrieve session
-measurements / retrieve recent measurements / retrieve session
-prediction history / retrieve session events" list, which names no
-write endpoint for any of the three) -- the write-side repository
-methods exist and are tested (`backend.app.services.monitoring_repository`)
-so a later phase can start recording real values without a schema
-change here, but nothing in this codebase calls them outside tests
-yet.
+records. Only their read paths are exposed as API endpoints (matching
+the Core Phase 1 API design's explicit "retrieve session measurements /
+retrieve recent measurements / retrieve session prediction history /
+retrieve session events" list, which names no write endpoint for any of
+the three) -- no write endpoint exists, or is needed: the real-time
+monitoring layer's own production write path is
+`backend.app.services.simulation_stream._record_monitoring_snapshot`,
+called from the WS stream loop for any session with a linked
+`MonitoringSession`, never a REST call a client makes directly.
 
 `PredictionResponse.disclaimer` imports the exact same
 `NON_CLINICAL_DISCLAIMER` constant `POST /ml/predict`'s response and
