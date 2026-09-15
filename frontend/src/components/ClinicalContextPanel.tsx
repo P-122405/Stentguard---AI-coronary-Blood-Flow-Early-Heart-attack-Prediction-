@@ -48,12 +48,28 @@ import { PatientHeader } from "./core/PatientHeader";
 import { ProcedureSummary } from "./core/ProcedureSummary";
 import { VesselSummary } from "./core/VesselSummary";
 
+export interface ClinicalSelection {
+  patientId: string | null;
+  procedureId: string | null;
+  /** Final visualization pass: the resolved display objects for the
+   * current selection (already fetched here -- never a second,
+   * duplicate lookup), so `SimulationPanel` can render a prominent
+   * "who is being monitored" header without re-fetching or
+   * duplicating clinical state. `null` exactly when the corresponding
+   * id above is `null`. */
+  patient: Patient | null;
+  procedure: Procedure | null;
+}
+
 export interface ClinicalContextPanelProps {
-  /** Reports the currently-selected patient/procedure ids up to
-   * `SimulationPanel` so it can create a `MonitoringSession` linked to
-   * them. `null`/`null` means "no clinical context" -- starting a
-   * simulation then falls back to the plain, non-clinical flow. */
-  onContextChange: (context: { patientId: string | null; procedureId: string | null }) => void;
+  /** Reports the currently-selected patient/procedure (ids and the
+   * already-resolved display objects) up to `SimulationPanel` so it
+   * can create a `MonitoringSession` linked to them, and render a
+   * header showing who is currently being monitored.
+   * `patientId`/`procedureId` both `null` means "no clinical context"
+   * -- starting a simulation then falls back to the plain, non-clinical
+   * flow. */
+  onContextChange: (context: ClinicalSelection) => void;
   /** The active `MonitoringSession`, or `null` before one exists --
    * passed down for display only; this component never creates or
    * starts one itself (see `SimulationPanel.tsx`'s own docstring for
@@ -117,8 +133,18 @@ export function ClinicalContextPanel({ onContextChange, monitoringSession, disab
   }, []);
 
   useEffect(() => {
-    onContextChange({ patientId: selectedPatientId || null, procedureId: selectedProcedureId || null });
-  }, [selectedPatientId, selectedProcedureId, onContextChange]);
+    onContextChange({
+      patientId: selectedPatientId || null,
+      procedureId: selectedProcedureId || null,
+      patient: selectedPatient,
+      procedure: selectedProcedure,
+    });
+    // selectedPatient/selectedProcedure are derived from patients/procedures
+    // + the two selected-id state values on every render, so depending on
+    // the ids (already in this array) plus the two source lists covers
+    // every case those derived values can actually change.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [selectedPatientId, selectedProcedureId, patients, procedures, onContextChange]);
 
   useEffect(() => {
     setSelectedProcedureId("");

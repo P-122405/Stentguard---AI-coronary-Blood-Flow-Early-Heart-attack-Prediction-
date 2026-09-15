@@ -225,6 +225,46 @@ describe("SimulationPanel", () => {
     // The rest of the dashboard is unaffected by ML being unavailable.
     expect(screen.getByTestId("latest-frame")).toBeTruthy();
     expect(screen.getByTestId("vessel-summary").textContent).toContain("118.2 mmHg");
+
+    // STATUS band: the ML chip reflects unavailability distinctly from
+    // the (unaffected) simulation/connection chips.
+    expect(screen.getByTestId("ml-status-chip").textContent).toBe("ML: unavailable");
+    expect(screen.getByTestId("simulation-status").textContent).toBe("Status: running");
+    expect(screen.getByTestId("connection-status").textContent).toBe("Connection: connected");
+  });
+
+  it("final visualization pass: the STATUS band shows simulation/connection/ML together, and ML reflects a real prediction once available", async () => {
+    render(<SimulationPanel />);
+    await waitFor(() => expect(screen.getByRole("option", { name: "Severe stenosis" })).toBeTruthy());
+    expect(screen.queryByTestId("monitor-status-band")).toBeNull(); // idle: no band yet
+
+    fireEvent.click(screen.getByRole("button", { name: "Start" }));
+    await waitFor(() => expect(screen.getByTestId("session-id").textContent).toBe("session-1"));
+    act(() => {
+      MockWebSocket.latest().emitOpen();
+    });
+    await waitFor(() => expect(screen.getByTestId("monitor-status-band")).toBeTruthy());
+    expect(screen.getByTestId("ml-status-chip").textContent).toBe("ML: warming up");
+
+    act(() => {
+      MockWebSocket.latest().emitMessage({
+        t: 1.25,
+        pressure: { proximal: 118.2, distal: 96.4 },
+        flow: { proximal: 4.1, distal: 4.1 },
+        geometry: { baseline_radius_mm: 1.5, effective_radius_mm: 0.9, vessel_length_mm: 40, stenosis_length_mm: 8 },
+        ml_prediction: { flow_state: "moderate", confidence: 0.82, disclaimer: TEST_DISCLAIMER },
+      });
+    });
+
+    await waitFor(() => expect(screen.getByTestId("ml-status-chip").textContent).toBe("ML: moderate"));
+  });
+
+  it("final visualization pass: HEADER shows a standalone-mode message before any patient is selected", async () => {
+    render(<SimulationPanel />);
+    await waitFor(() => expect(screen.getByRole("option", { name: "Severe stenosis" })).toBeTruthy());
+
+    expect(screen.getByTestId("monitor-header-no-patient").textContent).toMatch(/No patient selected/i);
+    expect(screen.queryByTestId("monitor-header-patient-name")).toBeNull();
   });
 
   it("pause and resume buttons send the exact control payloads and toggle correctly", async () => {
@@ -706,6 +746,13 @@ describe("SimulationPanel", () => {
       expect(MockWebSocket.latest().url).toBe("ws://localhost:8000/simulation/sim-linked-1/stream");
       await waitFor(() => expect(screen.getByTestId("monitoring-session-id").textContent).toBe("mon-1"));
       expect(screen.getByTestId("monitoring-status").textContent).toBe("Status: running");
+
+      // HEADER: the current patient is now visually obvious at the top
+      // of the page, and the monitoring status is echoed there too.
+      expect(screen.getByTestId("monitor-header-patient-name").textContent).toBe("Demo Patient A");
+      await waitFor(() =>
+        expect(screen.getByTestId("monitor-header-monitoring-status").textContent).toBe("Monitoring: running")
+      );
     });
 
     it("stopping a clinically-linked session also stops the MonitoringSession", async () => {

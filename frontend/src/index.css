@@ -268,23 +268,79 @@ svg {
   color: var(--warn);
 }
 
-/* ---------- Dashboard grid ---------- */
+/* ---------- Monitoring dashboard shell ---------- */
 
-.dashboard {
+.monitor-shell {
+  display: flex;
+  flex-direction: column;
+  gap: 1.25rem;
+}
+
+/* HEADER: current patient/procedure/monitoring status -- deliberately
+   the most visually prominent element after the vessel itself, per
+   "the current patient being monitored should be visually obvious". */
+.monitor-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  flex-wrap: wrap;
+  padding: 0.9rem 1.25rem;
+}
+
+.monitor-header-identity {
+  display: flex;
+  align-items: baseline;
+  gap: 0.65rem;
+  flex-wrap: wrap;
+}
+
+.monitor-header-eyebrow {
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: var(--text-faint);
+}
+
+.monitor-header-patient {
+  font-size: 1.15rem;
+  font-weight: 700;
+  color: var(--text);
+}
+
+.monitor-header-procedure {
+  font-size: 0.85rem;
+  color: var(--text-muted);
+}
+
+/* MAIN + SIDE: the vessel visualization is the dominant element; the
+   side column (hemodynamics + ML) is narrower, matching the same
+   proportions the previous two-column dashboard already used. */
+.monitor-layout {
   display: grid;
-  grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr);
+  grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr);
   gap: 1.25rem;
   align-items: start;
 }
 
-.dashboard-lower {
-  grid-column: 1 / -1;
+.monitor-side {
+  display: flex;
+  flex-direction: column;
+  gap: 1.25rem;
 }
 
 @media (max-width: 940px) {
-  .dashboard {
+  .monitor-layout {
     grid-template-columns: 1fr;
   }
+}
+
+/* STATUS band: simulation / connection / ML, one row of small chips. */
+.monitor-status-band {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.6rem;
 }
 
 .col-stack {
@@ -365,7 +421,8 @@ svg {
   height: 7px;
 }
 
-.status-badge[data-status="running"] {
+.status-badge[data-status="running"],
+.status-badge[data-status="connected"] {
   background: var(--ok-soft);
   color: var(--ok);
 }
@@ -538,10 +595,40 @@ svg {
 /* ---------- Vessel visualization ---------- */
 
 .vessel-frame {
+  width: 100%;
+  height: 260px;
   background: var(--surface-sunken);
   border: 1px solid var(--border);
   border-radius: var(--radius-sm);
   overflow: hidden;
+}
+
+/* MAIN dashboard area: the vessel visualization is the dominant visual
+   element, so it gets materially more height than the default. */
+.monitor-main .vessel-frame {
+  height: 420px;
+}
+
+@media (max-width: 720px) {
+  .monitor-main .vessel-frame {
+    height: 300px;
+  }
+}
+
+.vessel-status-row {
+  display: flex;
+  gap: 0.5rem;
+  margin-top: 0.75rem;
+}
+
+.status-badge[data-status="present"] {
+  background: var(--accent-soft);
+  color: var(--accent-strong);
+}
+
+.status-badge[data-status="absent"] {
+  background: var(--neutral-soft);
+  color: var(--text-muted);
 }
 
 .vessel-summary {

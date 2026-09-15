@@ -208,7 +208,7 @@ describe("drawVessel (against a mocked 2D context)", () => {
   it("clears the canvas and draws only the idle placeholder when there is no frame", () => {
     const { ctx } = createMockCanvasContext();
 
-    drawVessel(ctx as unknown as CanvasRenderingContext2D, 300, 200, null, null);
+    drawVessel(ctx as unknown as CanvasRenderingContext2D, 300, 200, null);
 
     expect(ctx.clearRect).toHaveBeenCalledWith(0, 0, 300, 200);
     expect(ctx.stroke).toHaveBeenCalled();
@@ -220,7 +220,7 @@ describe("drawVessel (against a mocked 2D context)", () => {
     const { ctx } = createMockCanvasContext();
     const frameWithoutGeometry: StreamFrame = { ...VALID_FRAME, vessel_geometry: undefined };
 
-    drawVessel(ctx as unknown as CanvasRenderingContext2D, 300, 200, frameWithoutGeometry, false);
+    drawVessel(ctx as unknown as CanvasRenderingContext2D, 300, 200, frameWithoutGeometry);
 
     expect(ctx.stroke).toHaveBeenCalled();
     expect(ctx.fill).not.toHaveBeenCalled();
@@ -230,7 +230,7 @@ describe("drawVessel (against a mocked 2D context)", () => {
   it("draws a solid lumen fill and live monitoring labels from the supplied backend geometry", () => {
     const { ctx } = createMockCanvasContext();
 
-    drawVessel(ctx as unknown as CanvasRenderingContext2D, 300, 200, VALID_FRAME, false);
+    drawVessel(ctx as unknown as CanvasRenderingContext2D, 300, 200, VALID_FRAME);
 
     expect(ctx.fill).toHaveBeenCalled();
     expect(ctx.createLinearGradient).not.toHaveBeenCalled(); // Core Phase 2G: no pressure-color gradient
@@ -246,13 +246,29 @@ describe("drawVessel (against a mocked 2D context)", () => {
     expect(labelCalls.some((text: string) => text.includes("4.10 mL/s"))).toBe(true);
   });
 
+  it("traces the lumen/wall boundary as a smooth curve (quadraticCurveTo through every real point), never a straight polyline", () => {
+    const { ctx } = createMockCanvasContext();
+
+    drawVessel(ctx as unknown as CanvasRenderingContext2D, 300, 200, VALID_FRAME);
+
+    // 21 real points per boundary; the smooth tracer emits one
+    // quadraticCurveTo per interior point (indices 1..n-2) for each of
+    // the upper/lower boundary traces used by the lumen fill+stroke
+    // passes (fill uses both traced once each; stroke traces each
+    // again) -- proving the curve technique is actually exercised
+    // against the real backend points, not merely present in source.
+    expect(ctx.quadraticCurveTo).toHaveBeenCalled();
+    const interiorPointCount = SEVERE_POINTS.length - 2;
+    expect(ctx.quadraticCurveTo.mock.calls.length).toBeGreaterThanOrEqual(interiorPointCount);
+  });
+
   it("highlights the real backend stenosis interval with more than one fill/stroke pass", () => {
     const healthy = createMockCanvasContext();
-    drawVessel(healthy.ctx as unknown as CanvasRenderingContext2D, 300, 200, HEALTHY_FRAME, false);
+    drawVessel(healthy.ctx as unknown as CanvasRenderingContext2D, 300, 200, HEALTHY_FRAME);
     const healthyFillCalls = healthy.ctx.fill.mock.calls.length;
 
     const severe = createMockCanvasContext();
-    drawVessel(severe.ctx as unknown as CanvasRenderingContext2D, 300, 200, VALID_FRAME, false);
+    drawVessel(severe.ctx as unknown as CanvasRenderingContext2D, 300, 200, VALID_FRAME);
     const severeFillCalls = severe.ctx.fill.mock.calls.length;
 
     // A healthy vessel (no stenosis interval) fills only the base lumen;
@@ -266,14 +282,14 @@ describe("drawVessel (against a mocked 2D context)", () => {
     // AND color must never depend on ml_prediction -- only the
     // separate flow-state dot (tested below) may.
     const noPrediction = createMockCanvasContext();
-    drawVessel(noPrediction.ctx as unknown as CanvasRenderingContext2D, 300, 200, VALID_FRAME, false);
+    drawVessel(noPrediction.ctx as unknown as CanvasRenderingContext2D, 300, 200, VALID_FRAME);
 
     const severeFrame: StreamFrame = {
       ...VALID_FRAME,
       ml_prediction: { flow_state: "severe", confidence: 0.9, disclaimer: "d" },
     };
     const withSeverePrediction = createMockCanvasContext();
-    drawVessel(withSeverePrediction.ctx as unknown as CanvasRenderingContext2D, 300, 200, severeFrame, false);
+    drawVessel(withSeverePrediction.ctx as unknown as CanvasRenderingContext2D, 300, 200, severeFrame);
 
     // Identical number of fill/stroke/path calls either way -- the
     // stenosis highlight (and everything about its shape/position)
@@ -285,15 +301,16 @@ describe("drawVessel (against a mocked 2D context)", () => {
     expect(withSeverePrediction.ctx.stroke.mock.calls.length).toBe(noPrediction.ctx.stroke.mock.calls.length);
     expect(withSeverePrediction.ctx.lineTo.mock.calls).toEqual(noPrediction.ctx.lineTo.mock.calls);
     expect(withSeverePrediction.ctx.moveTo.mock.calls).toEqual(noPrediction.ctx.moveTo.mock.calls);
+    expect(withSeverePrediction.ctx.quadraticCurveTo.mock.calls).toEqual(noPrediction.ctx.quadraticCurveTo.mock.calls);
   });
 
   it("draws exactly one small flow-state status dot, positioned the same regardless of geometry", () => {
     const healthy = createMockCanvasContext();
-    drawVessel(healthy.ctx as unknown as CanvasRenderingContext2D, 300, 200, HEALTHY_FRAME, false);
+    drawVessel(healthy.ctx as unknown as CanvasRenderingContext2D, 300, 200, HEALTHY_FRAME);
     expect(healthy.ctx.arc).toHaveBeenCalledTimes(1);
 
     const severe = createMockCanvasContext();
-    drawVessel(severe.ctx as unknown as CanvasRenderingContext2D, 300, 200, VALID_FRAME, false);
+    drawVessel(severe.ctx as unknown as CanvasRenderingContext2D, 300, 200, VALID_FRAME);
     expect(severe.ctx.arc).toHaveBeenCalledTimes(1);
 
     // Same fixed screen position for both -- the dot's placement never
@@ -301,34 +318,14 @@ describe("drawVessel (against a mocked 2D context)", () => {
     expect(healthy.ctx.arc.mock.calls[0].slice(0, 2)).toEqual(severe.ctx.arc.mock.calls[0].slice(0, 2));
   });
 
-  it("draws the stent overlay only when stentPresent is true and a real stenosis interval exists", () => {
-    const stented = createMockCanvasContext();
-    drawVessel(stented.ctx as unknown as CanvasRenderingContext2D, 300, 200, VALID_FRAME, true);
-    expect(stented.ctx.setLineDash).toHaveBeenCalled();
+  it("never draws a spatial stent overlay -- setLineDash is never called, regardless of geometry (final visualization pass: stent status is non-spatial only)", () => {
+    const severe = createMockCanvasContext();
+    drawVessel(severe.ctx as unknown as CanvasRenderingContext2D, 300, 200, VALID_FRAME);
+    expect(severe.ctx.setLineDash).not.toHaveBeenCalled();
 
-    const notStented = createMockCanvasContext();
-    drawVessel(notStented.ctx as unknown as CanvasRenderingContext2D, 300, 200, VALID_FRAME, false);
-    expect(notStented.ctx.setLineDash).not.toHaveBeenCalled();
-
-    const unknown = createMockCanvasContext();
-    drawVessel(unknown.ctx as unknown as CanvasRenderingContext2D, 300, 200, VALID_FRAME, null);
-    expect(unknown.ctx.setLineDash).not.toHaveBeenCalled();
-
-    // A healthy frame has no stenosis interval at all -- even with
-    // stentPresent true, there is no real region to overlay, and none
-    // is fabricated.
-    const healthyStented = createMockCanvasContext();
-    drawVessel(healthyStented.ctx as unknown as CanvasRenderingContext2D, 300, 200, HEALTHY_FRAME, true);
-    expect(healthyStented.ctx.setLineDash).not.toHaveBeenCalled();
-  });
-
-  it("renders a healthy (non-narrowed) geometry without a stent overlay", () => {
-    const { ctx } = createMockCanvasContext();
-
-    drawVessel(ctx as unknown as CanvasRenderingContext2D, 300, 200, HEALTHY_FRAME, false);
-
-    expect(ctx.fill).toHaveBeenCalled();
-    expect(ctx.setLineDash).not.toHaveBeenCalled();
+    const healthy = createMockCanvasContext();
+    drawVessel(healthy.ctx as unknown as CanvasRenderingContext2D, 300, 200, HEALTHY_FRAME);
+    expect(healthy.ctx.setLineDash).not.toHaveBeenCalled();
   });
 
   it("handles consecutive live frame updates deterministically without throwing", () => {
@@ -336,7 +333,7 @@ describe("drawVessel (against a mocked 2D context)", () => {
     const frames = [VALID_FRAME, { ...VALID_FRAME, t: 2.6 }, HEALTHY_FRAME, { ...VALID_FRAME, t: 2.7 }];
 
     for (const frame of frames) {
-      expect(() => drawVessel(ctx as unknown as CanvasRenderingContext2D, 300, 200, frame, false)).not.toThrow();
+      expect(() => drawVessel(ctx as unknown as CanvasRenderingContext2D, 300, 200, frame)).not.toThrow();
     }
   });
 });
@@ -398,6 +395,23 @@ describe("VesselCanvas component", () => {
 
     rerender(<VesselCanvas frame={VALID_FRAME} stentPresent={null} />);
     expect(screen.getByTestId("vessel-summary").textContent).toContain("Stent: unknown");
+  });
+
+  it("renders a non-spatial stent status badge, reflecting the real tri-state honestly (final visualization pass)", () => {
+    const { rerender } = render(<VesselCanvas frame={VALID_FRAME} stentPresent={true} />);
+    let badge = screen.getByTestId("stent-status");
+    expect(badge.textContent).toContain("present");
+    expect(badge.getAttribute("data-status")).toBe("present");
+
+    rerender(<VesselCanvas frame={VALID_FRAME} stentPresent={false} />);
+    badge = screen.getByTestId("stent-status");
+    expect(badge.textContent).toContain("not present");
+    expect(badge.getAttribute("data-status")).toBe("absent");
+
+    rerender(<VesselCanvas frame={VALID_FRAME} stentPresent={null} />);
+    badge = screen.getByTestId("stent-status");
+    expect(badge.textContent).toContain("unknown");
+    expect(badge.getAttribute("data-status")).toBe("unknown");
   });
 
   it("clears stale values when the frame goes back to null (no fabricated leftover data)", () => {

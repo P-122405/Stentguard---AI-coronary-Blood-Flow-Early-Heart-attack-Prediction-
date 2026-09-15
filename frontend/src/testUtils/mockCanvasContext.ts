@@ -7,7 +7,9 @@
  * tests assert real drawing behavior (call counts/args) instead of
  * merely asserting a `<canvas>` element exists. Core Phase 2G adds
  * `fillText`/`font`/`textAlign`/`textBaseline` for the new proximal/
- * distal and live-value text labels.
+ * distal and live-value text labels. Final visualization pass adds
+ * `quadraticCurveTo` for the smooth (never straight-polyline) boundary
+ * tracing -- see `VesselCanvas.tsx`'s own `traceSmoothPath`.
  */
 import { vi } from "vitest";
 
@@ -17,6 +19,8 @@ export function createMockCanvasContext() {
     fillStyle: "",
     strokeStyle: "",
     lineWidth: 1,
+    lineJoin: "miter" as CanvasLineJoin,
+    lineCap: "butt" as CanvasLineCap,
     globalAlpha: 1,
     setTransform: vi.fn(),
     clearRect: vi.fn(),
@@ -25,6 +29,7 @@ export function createMockCanvasContext() {
     closePath: vi.fn(),
     moveTo: vi.fn(),
     lineTo: vi.fn(),
+    quadraticCurveTo: vi.fn(),
     arc: vi.fn(),
     stroke: vi.fn(),
     fill: vi.fn(),

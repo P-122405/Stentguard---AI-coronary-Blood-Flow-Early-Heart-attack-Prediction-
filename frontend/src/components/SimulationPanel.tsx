@@ -62,21 +62,52 @@
  * it always stops the simulation session, and additionally stops the
  * linked `MonitoringSession` (if any) so the clinical record's status
  * doesn't drift from the simulation runtime it points at.
+ *
+ * FINAL VISUALIZATION PASS -- monitoring hierarchy: the page is now a
+ * deliberate HEADER / MAIN / SIDE / CLINICAL / STATUS layout rather
+ * than one flat stack. `ClinicalContextPanel`'s own state/logic is
+ * completely unchanged (still the one place that fetches/creates
+ * patients/procedures/vessels/lesions/stents); it now additionally
+ * reports the resolved `Patient`/`Procedure` display objects it
+ * already computes (`ClinicalSelection`, not just their ids) so this
+ * component can render a prominent "who is being monitored" HEADER
+ * without a second fetch or any duplicated clinical state. MAIN is the
+ * large vessel visualization; SIDE is hemodynamics + ML; CLINICAL
+ * (`ClinicalContextPanel`, unchanged) covers patient/procedure/vessel/
+ * lesion/stent; STATUS is three small, text-labeled chips (simulation/
+ * connection/ML), consolidating what were two separate, duplicate
+ * status badges (the Simulation card's and the Live Vessel Monitor
+ * card's) into one place. No behavior, endpoint, or state-machine
+ * transition changes -- this is layout/presentation only.
  */
 import { useCallback, useEffect, useState } from "react";
 
 import { getModels, getScenarios } from "../api/client";
 import type { ScenarioSummary } from "../api/types";
 import { createMonitoringSession, startMonitoringSession, stopMonitoringSession } from "../api/coreClient";
-import type { MonitoringSession } from "../api/coreTypes";
+import type { MonitoringSession, Patient, Procedure } from "../api/coreTypes";
 import { useMetricsHistory } from "../hooks/useMetricsHistory";
 import { useSimulation } from "../hooks/useSimulation";
+import type { ClinicalSelection } from "./ClinicalContextPanel";
 import { ClinicalContextPanel } from "./ClinicalContextPanel";
 import { MetricsPanel } from "./MetricsPanel";
 import { MLPredictionPanel } from "./MLPredictionPanel";
 import { VesselCanvas } from "./VesselCanvas";
 
 const ACTIVE_STATUSES = new Set(["starting", "connecting", "running", "paused", "stopping"]);
+
+/** Presentational-only mapping from the real `useSimulation()` status
+ * machine to a "connection" label -- no new state, no new signal; a
+ * relabeling of the exact same `simulation.status` the Simulation
+ * status chip also shows, for the STATUS band's separate "Connection"
+ * concept (Section: "SESSION -- monitoring status, simulation status,
+ * connection status"). */
+function connectionLabel(status: string): string {
+  if (status === "running" || status === "paused") return "connected";
+  if (status === "starting" || status === "connecting" || status === "stopping") return "connecting";
+  if (status === "error") return "error";
+  return "disconnected";
+}
 
 export function SimulationPanel() {
   const [scenarios, setScenarios] = useState<ScenarioSummary[]>([]);
@@ -87,16 +118,19 @@ export function SimulationPanel() {
     patientId: null,
     procedureId: null,
   });
+  const [selectedPatient, setSelectedPatient] = useState<Patient | null>(null);
+  const [selectedProcedure, setSelectedProcedure] = useState<Procedure | null>(null);
   const [monitoringSession, setMonitoringSession] = useState<MonitoringSession | null>(null);
   const [clinicalStartError, setClinicalStartError] = useState<string | null>(null);
   const [starting, setStarting] = useState(false);
   const simulation = useSimulation();
   const { history, metrics, metricsError } = useMetricsHistory(simulation.sessionId, simulation.latestFrame);
 
-  const handleContextChange = useCallback(
-    (context: { patientId: string | null; procedureId: string | null }) => setClinicalContext(context),
-    []
-  );
+  const handleContextChange = useCallback((context: ClinicalSelection) => {
+    setClinicalContext({ patientId: context.patientId, procedureId: context.procedureId });
+    setSelectedPatient(context.patient);
+    setSelectedProcedure(context.procedure);
+  }, []);
 
   useEffect(() => {
     let cancelled = false;
@@ -189,23 +223,57 @@ export function SimulationPanel() {
   }, [simulation.status, monitoringSession]);
 
   return (
-    <>
+    <div className="monitor-shell">
+      {/* HEADER: patient / procedure / monitoring status -- "the
+          current patient being monitored should be visually obvious". */}
+      <header className="monitor-header card" aria-label="Currently monitoring" data-testid="monitor-header">
+        <div className="monitor-header-identity">
+          {selectedPatient ? (
+            <>
+              <span className="monitor-header-eyebrow">Currently monitoring</span>
+              <span className="monitor-header-patient" data-testid="monitor-header-patient-name">
+                {selectedPatient.label}
+              </span>
+              {selectedProcedure && (
+                <span className="monitor-header-procedure" data-testid="monitor-header-procedure">
+                  {selectedProcedure.procedure_type} &middot; target vessel {selectedProcedure.target_vessel}
+                </span>
+              )}
+            </>
+          ) : (
+            <span className="monitor-header-eyebrow" data-testid="monitor-header-no-patient">
+              No patient selected -- standalone simulation mode
+            </span>
+          )}
+        </div>
+        {monitoringSession && (
+          <span
+            className="status-badge"
+            data-status={monitoringSession.status}
+            data-testid="monitor-header-monitoring-status"
+          >
+            <span className="chip-dot" />
+            {`Monitoring: ${monitoringSession.status}`}
+          </span>
+        )}
+      </header>
+
+      {/* CLINICAL: patient/procedure/vessel selection + lesion/stent/
+          monitoring-session/event display -- ClinicalContextPanel's own
+          state/logic is unchanged, only its place in the page layout. */}
       <ClinicalContextPanel
         onContextChange={handleContextChange}
         monitoringSession={monitoringSession}
         disabled={sessionActive}
       />
-      <div className="dashboard">
-      <div className="col-stack">
-        <section aria-label="Simulation controls" className="card">
+
+      <div className="monitor-layout">
+        {/* MAIN: the large vessel visualization, plus the controls that
+            operate it (kept together so the primary interaction and its
+            primary visual result stay adjacent). */}
+        <section className="monitor-main card" aria-label="Live vessel monitor">
           <div className="card-header">
-            <h2>Simulation</h2>
-            {simulation.status !== "idle" && (
-              <span className="status-badge" data-status={simulation.status} data-testid="simulation-status">
-                <span className="chip-dot" />
-                {`Status: ${simulation.status}`}
-              </span>
-            )}
+            <h2>Live Vessel Monitor</h2>
           </div>
 
           {scenariosError && <p role="alert" className="alert">Could not load scenarios: {scenariosError}</p>}
@@ -273,25 +341,14 @@ export function SimulationPanel() {
               </div>
             </dl>
           )}
-        </section>
 
-        <section aria-label="Live vessel monitor card" className="card">
-          <div className="card-header">
-            <h2>Live Vessel Monitor</h2>
-            {simulation.status !== "idle" && (
-              <span className="status-badge" data-status={simulation.status}>
-                <span className="chip-dot" />
-                {`Status: ${simulation.status}`}
-              </span>
-            )}
-          </div>
           <VesselCanvas frame={frame} stentPresent={stentPresent} />
         </section>
-      </div>
 
-      <div className="col-stack">
+        {/* SIDE: hemodynamics (pressure/flow) + ML prediction. */}
+        <aside className="monitor-side">
         <section aria-label="Live readouts" className="card">
-          <h2>Live Readouts</h2>
+          <h2>Hemodynamics</h2>
 
           {simulation.status !== "idle" && (
             <div aria-label="Live stream" data-testid="stream-status">
@@ -367,12 +424,42 @@ export function SimulationPanel() {
           modelVersion={modelVersion}
           mlAvailable={frame?.ml_available ?? true}
         />
+        </aside>
       </div>
 
-      <div className="dashboard-lower">
-        <MetricsPanel history={history} sessionMetrics={metrics} metricsError={metricsError} />
-      </div>
-      </div>
-    </>
+      {/* STATUS: simulation / connection / ML, consolidated into one
+          band -- replaces the two separate, duplicate status badges the
+          Simulation and Live Vessel Monitor cards used to each show. */}
+      {simulation.status !== "idle" && (
+        <div className="monitor-status-band" data-testid="monitor-status-band">
+          <span className="status-badge" data-status={simulation.status} data-testid="simulation-status">
+            <span className="chip-dot" />
+            {`Status: ${simulation.status}`}
+          </span>
+          <span
+            className="status-badge"
+            data-status={connectionLabel(simulation.status)}
+            data-testid="connection-status"
+          >
+            <span className="chip-dot" />
+            {`Connection: ${connectionLabel(simulation.status)}`}
+          </span>
+          <span
+            className="status-badge"
+            data-status={frame?.ml_available === false ? "error" : frame?.ml_prediction ? "running" : "idle"}
+            data-testid="ml-status-chip"
+          >
+            <span className="chip-dot" />
+            {frame?.ml_available === false
+              ? "ML: unavailable"
+              : frame?.ml_prediction
+                ? `ML: ${frame.ml_prediction.flow_state}`
+                : "ML: warming up"}
+          </span>
+        </div>
+      )}
+
+      <MetricsPanel history={history} sessionMetrics={metrics} metricsError={metricsError} />
+    </div>
   );
 }

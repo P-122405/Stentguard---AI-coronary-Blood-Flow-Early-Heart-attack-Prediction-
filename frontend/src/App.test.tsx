@@ -65,7 +65,7 @@ describe("App", () => {
     expect(screen.getByText("StentGuard")).toBeTruthy();
     expect(screen.getByText(/Not a medical device/)).toBeTruthy();
     expect(screen.getByText("Backend status")).toBeTruthy();
-    expect(screen.getByText("Simulation")).toBeTruthy();
+    expect(screen.getByText("Live Vessel Monitor")).toBeTruthy();
   });
 
   it("renders the dedicated disclaimer banner and the ML prediction panel alongside the existing panels", () => {

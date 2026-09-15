@@ -95,7 +95,7 @@ describe("ClinicalContextPanel", () => {
     fireEvent.click(screen.getByRole("button", { name: "Create patient" }));
 
     await waitFor(() => expect(screen.getByTestId("patient-label").textContent).toBe("Demo Patient A"));
-    expect(onContextChange).toHaveBeenLastCalledWith({ patientId: "p1", procedureId: null });
+    expect(onContextChange).toHaveBeenLastCalledWith({ patientId: "p1", procedureId: null, patient: PATIENT, procedure: null });
   });
 
   it("selecting a patient loads their procedures, and creating one reports the new context", async () => {
@@ -109,13 +109,13 @@ describe("ClinicalContextPanel", () => {
     await waitFor(() => expect(screen.getByRole("option", { name: "Demo Patient A" })).toBeTruthy());
 
     fireEvent.change(screen.getByLabelText("Patient", { selector: "select" }), { target: { value: "p1" } });
-    await waitFor(() => expect(onContextChange).toHaveBeenLastCalledWith({ patientId: "p1", procedureId: null }));
+    await waitFor(() => expect(onContextChange).toHaveBeenLastCalledWith({ patientId: "p1", procedureId: null, patient: PATIENT, procedure: null }));
 
     fireEvent.click(screen.getByRole("button", { name: "Create procedure" }));
     await waitFor(() =>
       expect(screen.getByTestId("procedure-type").textContent).toBe("diagnostic_angiography")
     );
-    expect(onContextChange).toHaveBeenLastCalledWith({ patientId: "p1", procedureId: "proc1" });
+    expect(onContextChange).toHaveBeenLastCalledWith({ patientId: "p1", procedureId: "proc1", patient: PATIENT, procedure: PROCEDURE });
   });
 
   it("lists real existing vessels for the selected procedure and can select one instead of creating a new one", async () => {

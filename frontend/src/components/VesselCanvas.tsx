@@ -78,16 +78,43 @@
  * path: a current, real backend always populates `vessel_geometry`.
  *
  * Stent presence: `StreamFrame` carries no per-frame stent field. It
- * is a per-scenario, not per-frame, fact -- `ScenarioConfig.stent
- * .present` (`GET /scenarios/{id}`, already implemented in Phase 5) is
- * the real, existing contract for it; `SimulationPanel` fetches that
- * and passes it down as `stentPresent`, so this component never needs
- * API access of its own. The backend's own `StentRegion` carries no
- * real stent *location* (Core Phase 2C/2E scope limit) -- so the stent
- * overlay is drawn across the real, backend-supplied stenosis interval
- * (the only real spatial region this system has), exactly the same
- * "visual cue only, not a geometric simulation" convention Section 28
- * already established, never a fabricated independent stent location.
+ * is a per-scenario, not per-frame, fact -- read from
+ * `frame.vessel_geometry.stent_present` (the canonical signal, sprint-
+ * fixed to carry the real value -- see `api/types.ts`) and passed down
+ * as `stentPresent`, so this component never needs API access of its
+ * own.
+ *
+ * FINAL VISUALIZATION PASS -- stent rendering corrected: the backend's
+ * own `StentRegion` carries no real stent *location*
+ * (`s_start_frac`/`s_end_frac` are always `None` -- Core Phase 2C/2E
+ * scope limit, confirmed by direct inspection, not assumed). An
+ * earlier revision drew a dashed mesh across the *stenosis* interval
+ * as a stent stand-in -- that interval is real, but it is the
+ * lesion's location, not the stent's; presenting it as "the stent" was
+ * exactly the kind of invented spatial claim this pass removes. There
+ * is now NO spatial stent rendering anywhere on the canvas. Instead,
+ * `VesselCanvas` renders a plain, non-spatial stent status badge
+ * (`data-testid="stent-status"`) alongside the canvas -- "present" /
+ * "not present" / "unknown", exactly `formatStentStatus`'s existing,
+ * unchanged honest tri-state, now also visible as a first-class UI
+ * element rather than only inside the paragraph summary.
+ *
+ * FINAL VISUALIZATION PASS -- smooth anatomical boundary: the lumen/
+ * wall/stenosis-highlight outlines are now traced with
+ * `traceSmoothPath` (quadratic curves through each boundary point's
+ * own midpoint to the next -- a standard, deterministic curve-through-
+ * points technique) instead of straight polyline segments
+ * (`tracePath`, kept only for the stent-overlay brace lines... which
+ * no longer exist either, so `tracePath` is now unused and removed).
+ * This is a pure rendering-quality change over the exact same, real
+ * backend points -- no new point is computed, sampled, or
+ * interpolated; `computeVesselViewTransform`/`stenosisPointIndices`
+ * are byte-for-byte unchanged. "Smooth" here means the curve drawn
+ * *through* the real points looks continuous rather than faceted, not
+ * that any new geometric information is being shown -- the same
+ * honesty boundary `dense_vessel_state.py`'s own docstring establishes
+ * server-side (real geometry at real sample points, nothing invented
+ * between them) applies to how those points are *drawn*, too.
  *
  * Render loop: there is none. A redraw happens synchronously whenever
  * `frame`/`stentPresent`/container size change -- driven entirely by
@@ -106,10 +133,9 @@ const MARGIN_FRAC = 0.06;
 // existing wall stroke below).
 const LUMEN_FILL = "#c9d3e0"; // neutral vessel-interior tone, not a pressure/flow encoding
 const WALL_STROKE = "#2b2f36";
-const WALL_LINE_WIDTH = 2.5;
+const WALL_LINE_WIDTH = 2.75;
 const LABEL_COLOR = "#55657a"; // mirrors index.css's --text-muted
 const IDLE_STROKE = "#9aa5b1";
-const STENT_STROKE = "#6b7280";
 // Fixed, ML-independent "region of interest" shading for the real
 // backend stenosis interval -- reuses the same ink as the wall stroke
 // (never a status/severity color) so the anatomical highlight cannot
@@ -268,29 +294,50 @@ function drawIdlePlaceholder(ctx: CanvasRenderingContext2D, marginX: number, dra
   ctx.stroke();
 }
 
-function tracePath(ctx: CanvasRenderingContext2D, points: readonly PixelPoint[]): void {
+/** Traces a smooth curve THROUGH every real point in `points` -- a
+ * standard, deterministic "quadratic curve to each segment's own
+ * midpoint" technique (no spline library, no new dependency): for
+ * interior points this yields a continuous, anatomically-readable
+ * boundary instead of a faceted polyline, while still passing through
+ * every real backend sample exactly (the curve's endpoints are always
+ * real points, only the tangent between them is smoothed) -- never an
+ * invented point between two real ones. Degrades gracefully to a
+ * straight line for exactly 2 points (e.g. a 2-point stenosis-highlight
+ * slice), the same shape `lineTo` would have drawn there anyway. */
+function traceSmoothPath(ctx: CanvasRenderingContext2D, points: readonly PixelPoint[]): void {
   ctx.moveTo(points[0][0], points[0][1]);
-  for (const [x, y] of points.slice(1)) ctx.lineTo(x, y);
+  for (let i = 1; i < points.length - 1; i++) {
+    const [x0, y0] = points[i];
+    const [x1, y1] = points[i + 1];
+    ctx.quadraticCurveTo(x0, y0, (x0 + x1) / 2, (y0 + y1) / 2);
+  }
+  const [lastX, lastY] = points[points.length - 1];
+  ctx.lineTo(lastX, lastY);
 }
 
 /** Draws the closed lumen/wall body: a solid clinical fill (never a
  * pressure-derived gradient -- see module docstring) bounded by the
- * real backend upper/lower boundary, with a distinct wall stroke. */
+ * real backend upper/lower boundary, with a distinct wall stroke.
+ * Rounded joins/caps are a pure rendering-quality choice (no data
+ * implication) that reads noticeably more like a continuous vessel
+ * wall than mitered polyline corners. */
 function drawLumenAndWall(ctx: CanvasRenderingContext2D, upperPx: PixelPoint[], lowerPx: PixelPoint[]): void {
   ctx.beginPath();
-  tracePath(ctx, upperPx);
-  tracePath(ctx, [...lowerPx].reverse());
+  traceSmoothPath(ctx, upperPx);
+  traceSmoothPath(ctx, [...lowerPx].reverse());
   ctx.closePath();
   ctx.fillStyle = LUMEN_FILL;
   ctx.fill();
 
   ctx.strokeStyle = WALL_STROKE;
   ctx.lineWidth = WALL_LINE_WIDTH;
+  ctx.lineJoin = "round";
+  ctx.lineCap = "round";
   ctx.beginPath();
-  tracePath(ctx, upperPx);
+  traceSmoothPath(ctx, upperPx);
   ctx.stroke();
   ctx.beginPath();
-  tracePath(ctx, lowerPx);
+  traceSmoothPath(ctx, lowerPx);
   ctx.stroke();
 }
 
@@ -316,8 +363,8 @@ function drawStenosisHighlight(
 
   ctx.save();
   ctx.beginPath();
-  tracePath(ctx, upperSlice);
-  tracePath(ctx, [...lowerSlice].reverse());
+  traceSmoothPath(ctx, upperSlice);
+  traceSmoothPath(ctx, [...lowerSlice].reverse());
   ctx.closePath();
   ctx.globalAlpha = 0.4;
   ctx.fillStyle = STENOSIS_HIGHLIGHT_COLOR;
@@ -326,34 +373,14 @@ function drawStenosisHighlight(
 
   ctx.strokeStyle = STENOSIS_HIGHLIGHT_COLOR;
   ctx.lineWidth = 1.5;
+  ctx.lineJoin = "round";
+  ctx.lineCap = "round";
   ctx.beginPath();
-  tracePath(ctx, upperSlice);
+  traceSmoothPath(ctx, upperSlice);
   ctx.stroke();
   ctx.beginPath();
-  tracePath(ctx, lowerSlice);
+  traceSmoothPath(ctx, lowerSlice);
   ctx.stroke();
-}
-
-/** The pre-existing "visual cue only, not a geometric simulation"
- * stent mesh (Section 28), drawn across the same real stenosis
- * interval -- see module docstring for why there is no separate real
- * stent location to draw it against instead. */
-function drawStentOverlay(ctx: CanvasRenderingContext2D, upperPx: PixelPoint[], lowerPx: PixelPoint[], indices: number[]): void {
-  ctx.save();
-  ctx.strokeStyle = STENT_STROKE;
-  ctx.lineWidth = 1;
-  ctx.setLineDash([4, 3]);
-  ctx.beginPath();
-  tracePath(ctx, indices.map((i) => upperPx[i]));
-  tracePath(ctx, indices.map((i) => lowerPx[i]));
-  const braceCount = Math.min(4, indices.length - 1);
-  for (let k = 0; k <= braceCount; k++) {
-    const i = indices[Math.round((k / braceCount) * (indices.length - 1))];
-    ctx.moveTo(...upperPx[i]);
-    ctx.lineTo(...lowerPx[i]);
-  }
-  ctx.stroke();
-  ctx.restore();
 }
 
 /** Live monitoring text: "Proximal"/"Distal" orientation labels plus
@@ -413,13 +440,16 @@ function drawFlowStateIndicator(ctx: CanvasRenderingContext2D, width: number, fl
 
 /** Pure(-ish) draw pass: given a 2D context already sized to
  * `width`/`height` CSS pixels, clears and redraws the whole scene.
- * Exported for direct testing against a mocked context. */
+ * Exported for direct testing against a mocked context. No longer
+ * takes `stentPresent` -- final visualization pass removes ALL spatial
+ * stent rendering (see module docstring); stent status is now a plain
+ * non-spatial badge rendered by the `VesselCanvas` component itself,
+ * not a canvas draw concern. */
 export function drawVessel(
   ctx: CanvasRenderingContext2D,
   width: number,
   height: number,
-  frame: StreamFrame | null,
-  stentPresent: boolean | null
+  frame: StreamFrame | null
 ): void {
   ctx.clearRect(0, 0, width, height);
   if (width <= 0 || height <= 0) return;
@@ -459,9 +489,6 @@ export function drawVessel(
   );
   if (stenosisIndices.length > 0) {
     drawStenosisHighlight(ctx, upperPx, lowerPx, stenosisIndices);
-    if (stentPresent) {
-      drawStentOverlay(ctx, upperPx, lowerPx, stenosisIndices);
-    }
   }
 
   drawMonitoringLabels(ctx, width, height, marginX, upperPx, frame);
@@ -501,20 +528,31 @@ export function VesselCanvas({ frame, stentPresent }: VesselCanvasProps) {
     canvas.style.height = `${size.height}px`;
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 
-    drawVessel(ctx, size.width, size.height, frame, stentPresent);
-  }, [size, frame, stentPresent]);
+    drawVessel(ctx, size.width, size.height, frame);
+  }, [size, frame]);
 
   return (
     <div aria-label="Vessel visualization" data-testid="vessel-canvas">
-      <div className="vessel-frame" ref={containerRef} style={{ width: "100%", height: 220 }}>
+      <div className="vessel-frame" ref={containerRef}>
         <canvas ref={canvasRef} aria-hidden="true" style={{ display: "block", width: "100%", height: "100%" }} />
+      </div>
+      <div className="vessel-status-row">
+        <span
+          className="status-badge"
+          data-testid="stent-status"
+          data-status={stentPresent === null ? "unknown" : stentPresent ? "present" : "absent"}
+        >
+          <span className="chip-dot" />
+          {`Stent: ${formatStentStatus(stentPresent)}`}
+        </span>
       </div>
       <p className="vessel-summary" data-testid="vessel-summary">
         {describeFrame(frame, stentPresent)}
       </p>
       <p className="vessel-caption">
         Schematic educational visualization -- not an anatomically accurate rendering, and not a diagnostic tool.
-        The shaded region marks the simulated lesion's real extent. The small status dot reflects the current ML
+        The shaded region marks the simulated lesion's real extent. Stent status is a non-spatial indicator only --
+        this system has no real stent location data, so none is drawn. The small status dot reflects the current ML
         flow-state classification only -- it does not determine the lesion's location, shape, or severity.
       </p>
     </div>
