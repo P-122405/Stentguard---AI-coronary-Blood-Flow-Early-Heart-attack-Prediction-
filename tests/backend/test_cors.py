@@ -268,11 +268,24 @@ def test_websocket_stream_route_still_registered(client):
     # 4404 close code (Section 24, `simulation_stream.py`) proves the
     # route is registered and dispatching into the real handler, the
     # same convention `tests/backend/test_simulation_stream.py` uses.
+    #
+    # Red-team QA fix: the unknown-session path now calls `accept()`
+    # before `close(code=4404, ...)` (see `simulation_stream.py`'s own
+    # fix docstring -- a WS close code can only exist on a real Close
+    # frame, which the protocol only permits after a successful opening
+    # handshake). With the handshake now genuinely accepted,
+    # `websocket_connect(...)`'s own `__enter__` no longer raises on
+    # connect by itself -- the close frame is only observed on an
+    # explicit receive, exactly like `test_simulation_stream.py`'s own
+    # `test_connect_to_unknown_session_closes_with_4404` already does.
+    # A bare `with ...: pass` (no receive) silently misses the close
+    # entirely and would false-pass this assertion no matter what code
+    # the server sent.
     from starlette.websockets import WebSocketDisconnect
 
     with pytest.raises(WebSocketDisconnect) as exc_info:
-        with client.websocket_connect("/simulation/does-not-exist/stream"):
-            pass
+        with client.websocket_connect("/simulation/does-not-exist/stream") as ws:
+            ws.receive_json()
     assert exc_info.value.code == 4404
 
 

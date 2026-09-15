@@ -516,6 +516,25 @@ def test_malformed_control_message_is_ignored_not_fatal(client, fast_scenario):
         ws.send_json({"action": "stop"})
 
 
+def test_non_json_text_frame_is_ignored_not_fatal(client, fast_scenario):
+    """Red-team QA regression: a text WS frame that isn't even valid JSON
+    (distinct from `test_malformed_control_message_is_ignored_not_fatal`'s
+    "valid JSON, wrong shape" case) used to raise `json.JSONDecodeError`
+    straight out of `receive_json()`, uncaught by the loop's own
+    `except asyncio.TimeoutError` -- killing the connection with no close
+    frame at all, contradicting this module's own "a malformed control
+    message is ignored, never crashes the connection" promise. Verified
+    live against a real socket (not just this TestClient double) before
+    the fix landed."""
+    session_id = _start(client)
+    with client.websocket_connect(f"/simulation/{session_id}/stream") as ws:
+        ws.receive_json()
+        ws.send_text("not-json-at-all{{{")
+        frame = ws.receive_json()  # stream continues
+        assert frame["t"] > 0
+        ws.send_json({"action": "stop"})
+
+
 def test_extra_fields_on_control_message_are_rejected_but_not_fatal(client, fast_scenario):
     session_id = _start(client)
     with client.websocket_connect(f"/simulation/{session_id}/stream") as ws:
@@ -536,6 +555,43 @@ def test_connect_to_unknown_session_closes_with_4404(client):
         with client.websocket_connect("/simulation/does-not-exist/stream") as ws:
             ws.receive_json()
     assert exc_info.value.code == 4404
+
+
+def test_unknown_session_close_accepts_the_handshake_before_closing():
+    """Red-team QA regression: RFC 6455 has no way to deliver a WS close
+    *code* before a successful opening handshake -- a close-before-accept
+    sends no Close frame at all, so a real client (a real browser, or
+    `websockets` over an actual socket) sees the handshake rejected at the
+    bare HTTP level (403), never code 4404, even though
+    `test_connect_to_unknown_session_closes_with_4404` above stays green:
+    `TestClient`'s in-process double doesn't reproduce that real-transport
+    distinction. Verified live against a real uvicorn socket before this
+    fix (got HTTP 403); this test instead asserts the fix directly --
+    `accept()` is called before `close(code=4404, ...)` -- against a mock
+    `WebSocket`, independent of any test-double behavior.
+
+    Plain `asyncio.run()` rather than `@pytest.mark.asyncio`, matching
+    `test_malformed_scenario_fails_application_startup`'s own established
+    convention: pytest-asyncio isn't installed in this environment.
+    """
+    import asyncio
+    from unittest.mock import AsyncMock
+
+    from backend.app.services.simulation_stream import WS_CLOSE_SESSION_NOT_FOUND, stream_session
+
+    reset_session_store()
+    store = get_session_store()
+    websocket = AsyncMock()
+    calls: list[str] = []
+    websocket.accept.side_effect = lambda *a, **k: calls.append("accept")
+    websocket.close.side_effect = lambda *a, **k: calls.append("close")
+
+    asyncio.run(stream_session(websocket, "does-not-exist", store))
+
+    assert calls == ["accept", "close"]
+    websocket.close.assert_awaited_once_with(
+        code=WS_CLOSE_SESSION_NOT_FOUND, reason="unknown session id: 'does-not-exist'"
+    )
 
 
 def test_connect_to_already_stopped_session_closes_with_4409(client, fast_scenario):

@@ -112,6 +112,7 @@ from __future__ import annotations
 
 import asyncio
 import bisect
+import json
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -418,6 +419,18 @@ async def stream_session(websocket: WebSocket, session_id: str, store: Simulatio
     try:
         session = store.get(session_id)
     except SessionNotFoundError:
+        # Red-team QA fix: a WebSocket close code only exists on a WS Close
+        # frame, which the protocol can only send AFTER a successful
+        # opening handshake (RFC 6455) -- closing with a code before
+        # accept() sends no such frame at all; the ASGI server instead
+        # rejects the handshake at the HTTP level (a real client sees a
+        # bare HTTP 403, never code 4404). Starlette's in-process
+        # `TestClient.websocket_connect` doesn't reproduce that real-socket
+        # distinction, which is why `test_connect_to_unknown_session_closes_
+        # with_4404` was green despite this. accept() first, exactly like
+        # the already-stopped case below, so a real client actually
+        # receives 4404 instead of an unlabeled abnormal closure.
+        await websocket.accept()
         await websocket.close(code=WS_CLOSE_SESSION_NOT_FOUND, reason=f"unknown session id: {session_id!r}")
         return
 
@@ -481,6 +494,20 @@ async def stream_session(websocket: WebSocket, session_id: str, store: Simulatio
                     websocket.receive_json(), timeout=BACKEND_EMIT_INTERVAL_S
                 )
             except asyncio.TimeoutError:
+                message = None
+            except json.JSONDecodeError:
+                # Red-team QA fix: `receive_json()` raises this directly
+                # (uncaught) for a text frame that isn't valid JSON at all --
+                # a distinct failure mode from "valid JSON, wrong shape"
+                # (the `ValidationError` case below), and previously NOT
+                # covered by it: this exception propagated all the way out
+                # of `stream_session`, killing the connection with no close
+                # frame at all -- exactly the "malformed frame handling"
+                # this module's own docstring already promises ("a
+                # malformed control message is ignored, never crashes the
+                # connection") but did not, in this one case, actually
+                # deliver. Treated identically to a timeout: no message to
+                # act on this tick, stream continues.
                 message = None
 
             if message is not None:
