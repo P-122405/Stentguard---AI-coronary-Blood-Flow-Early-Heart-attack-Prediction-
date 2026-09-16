@@ -104,6 +104,7 @@ CREATE TABLE IF NOT EXISTS monitoring_sessions (
     session_id             TEXT PRIMARY KEY,
     patient_id             TEXT NOT NULL REFERENCES patients(patient_id),
     procedure_id           TEXT REFERENCES procedures(procedure_id),
+    vessel_id              TEXT REFERENCES vessels(vessel_id),
     simulation_session_id  TEXT,
     scenario_id            TEXT,
     status                 TEXT NOT NULL,
@@ -150,6 +151,30 @@ CREATE TABLE IF NOT EXISTS events (
 CREATE INDEX IF NOT EXISTS idx_events_session ON events(session_id, recorded_at);
 """
 
+# Core Phase 2I: `monitoring_sessions.vessel_id` is a new column on a
+# table that may already exist on disk (`data/core/stentguard_core.sqlite3`)
+# from before this change -- `CREATE TABLE IF NOT EXISTS` above only
+# covers a fresh database, it does not retrofit an existing table.
+# `ALTER TABLE ... ADD COLUMN`, guarded by `PRAGMA table_info` so it is
+# safe to run on every `init_db` call (matching `_SCHEMA`'s own
+# `IF NOT EXISTS` "safe to call repeatedly" character), is the smallest
+# fix consistent with this module's explicit "no migration framework"
+# scope.
+_MONITORING_SESSIONS_MIGRATIONS: list[tuple[str, str]] = [
+    ("vessel_id", "ALTER TABLE monitoring_sessions ADD COLUMN vessel_id TEXT REFERENCES vessels(vessel_id)"),
+]
+
+
+def _apply_migrations(connection: sqlite3.Connection) -> None:
+    existing_columns = {
+        row["name"] for row in connection.execute("PRAGMA table_info(monitoring_sessions)").fetchall()
+    }
+    for column_name, statement in _MONITORING_SESSIONS_MIGRATIONS:
+        if column_name not in existing_columns:
+            connection.execute(statement)
+    connection.execute("CREATE INDEX IF NOT EXISTS idx_monitoring_sessions_vessel ON monitoring_sessions(vessel_id)")
+    connection.commit()
+
 
 def init_db(db_path: Path = DB_PATH) -> sqlite3.Connection:
     """Open (creating the file/directory if needed) and schema-init a
@@ -166,6 +191,7 @@ def init_db(db_path: Path = DB_PATH) -> sqlite3.Connection:
     connection.execute("PRAGMA foreign_keys = ON")
     connection.executescript(_SCHEMA)
     connection.commit()
+    _apply_migrations(connection)
     return connection
 
 
