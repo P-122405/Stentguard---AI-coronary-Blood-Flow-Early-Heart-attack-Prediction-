@@ -194,6 +194,23 @@ def test_create_lesion_rejects_severity_at_100_pct(client, vessel_id):
     assert response.status_code == 422
 
 
+def test_create_lesion_rejects_length_exceeding_vessel_length(client, vessel_id):
+    """Core Phase 2I, decision 5: rejected at record-creation time (the
+    vessel's own baseline_length_mm, 40.0, is already known here), not
+    deferred to a later, harder-to-diagnose simulation-start failure."""
+    response = client.post(
+        f"/vessels/{vessel_id}/lesions", json={"severity_pct": 50.0, "length_mm": 41.0}
+    )
+    assert response.status_code == 422
+
+
+def test_create_lesion_accepts_length_equal_to_vessel_length(client, vessel_id):
+    response = client.post(
+        f"/vessels/{vessel_id}/lesions", json={"severity_pct": 50.0, "length_mm": 40.0}
+    )
+    assert response.status_code == 200
+
+
 def test_create_stent_returns_200(client, vessel_id):
     response = client.post(
         f"/vessels/{vessel_id}/stents",

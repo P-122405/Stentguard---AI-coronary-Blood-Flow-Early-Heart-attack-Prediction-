@@ -89,8 +89,15 @@ class VesselRepository:
         return self._conn.execute("SELECT * FROM lesions WHERE lesion_id = ?", (lesion_id,)).fetchone()
 
     def list_lesions(self, vessel_id: str) -> list[sqlite3.Row]:
+        # `rowid` (SQLite's own monotonic insertion-order column) breaks
+        # ties on `created_at` -- same fix, same reason, as
+        # `MonitoringRepository.list_measurements` (see that method's
+        # docstring): `datetime.now()` resolution on the host platform
+        # can produce two lesions with an identical `created_at` string,
+        # and `backend.app.services.clinical_scenario`'s "select the
+        # latest lesion" now depends on this order being unambiguous.
         return self._conn.execute(
-            "SELECT * FROM lesions WHERE vessel_id = ? ORDER BY created_at", (vessel_id,)
+            "SELECT * FROM lesions WHERE vessel_id = ? ORDER BY created_at, rowid", (vessel_id,)
         ).fetchall()
 
     # -- stents -----------------------------------------------------------
@@ -114,8 +121,11 @@ class VesselRepository:
         return self._conn.execute("SELECT * FROM stents WHERE stent_id = ?", (stent_id,)).fetchone()
 
     def list_stents(self, vessel_id: str) -> list[sqlite3.Row]:
+        # Same `rowid` tiebreak as `list_lesions` above, for the same
+        # reason: `backend.app.services.clinical_scenario`'s "select the
+        # latest deployed stent" depends on this order being unambiguous.
         return self._conn.execute(
-            "SELECT * FROM stents WHERE vessel_id = ? ORDER BY created_at", (vessel_id,)
+            "SELECT * FROM stents WHERE vessel_id = ? ORDER BY created_at, rowid", (vessel_id,)
         ).fetchall()
 
 

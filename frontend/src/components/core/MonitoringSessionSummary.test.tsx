@@ -9,6 +9,7 @@ const SESSION: MonitoringSession = {
   session_id: "s1",
   patient_id: "p1",
   procedure_id: null,
+  vessel_id: null,
   simulation_session_id: null,
   scenario_id: "severe",
   status: "running",

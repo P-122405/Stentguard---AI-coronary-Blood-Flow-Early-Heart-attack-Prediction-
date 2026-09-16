@@ -162,6 +162,12 @@ export interface MonitoringSession {
   session_id: string;
   patient_id: string;
   procedure_id: string | null;
+  /** Core Phase 2I: set for a patient-specific clinical monitoring
+   * session (mutually exclusive with scenario_id -- see
+   * backend/app/schemas/monitoring.py's module docstring). When set,
+   * starting this session derives its simulation configuration from
+   * this vessel's recorded lesion/stent data instead of a preset. */
+  vessel_id: string | null;
   simulation_session_id: string | null;
   scenario_id: string | null;
   status: MonitoringSessionStatus;
@@ -180,6 +186,9 @@ export interface MonitoringSession {
 export interface MonitoringSessionCreateRequest {
   patient_id: string;
   procedure_id?: string | null;
+  /** Core Phase 2I: mutually exclusive with scenario_id -- the backend
+   * rejects a request carrying both with a 422. */
+  vessel_id?: string | null;
   scenario_id?: string | null;
   simulation_session_id?: string | null;
 }

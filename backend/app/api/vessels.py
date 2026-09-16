@@ -37,6 +37,7 @@ from backend.app.schemas.vessel import (
     VesselResponse,
     VesselStateResponse,
 )
+from backend.app.services.clinical_scenario import ClinicalConfigurationError, validate_lesion_length
 from backend.app.services.patient_repository import PatientRepository, get_patient_repository
 from backend.app.services.procedure_repository import ProcedureNotFoundError, ProcedureRepository, get_procedure_repository
 from backend.app.services.vessel_repository import VesselNotFoundError, VesselRepository, get_vessel_repository
@@ -163,7 +164,10 @@ def get_vessel_state(
     "/vessels/{vessel_id}/lesions",
     response_model=LesionResponse,
     summary="Add a lesion to an existing vessel",
-    responses={404: {"description": "No vessel with this id exists."}},
+    responses={
+        404: {"description": "No vessel with this id exists."},
+        422: {"description": "length_mm exceeds the vessel's baseline_length_mm."},
+    },
 )
 def create_lesion(
     vessel_id: str,
@@ -171,9 +175,14 @@ def create_lesion(
     repository: VesselRepository = Depends(get_vessel_repository),
 ) -> LesionResponse:
     try:
-        repository.get_vessel(vessel_id)
+        vessel = repository.get_vessel(vessel_id)
     except VesselNotFoundError:
         raise HTTPException(status_code=404, detail=f"unknown vessel id: {vessel_id!r}")
+
+    try:
+        validate_lesion_length(request.length_mm, vessel["baseline_length_mm"])
+    except ClinicalConfigurationError as exc:
+        raise HTTPException(status_code=422, detail=str(exc))
 
     row = repository.add_lesion(vessel_id, request.location_frac, request.severity_pct, request.length_mm)
     return _lesion_response(row)

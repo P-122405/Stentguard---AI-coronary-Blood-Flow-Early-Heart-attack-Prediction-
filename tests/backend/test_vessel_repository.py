@@ -70,6 +70,40 @@ def test_list_stents_empty_when_none_added(repo, patient_id):
     assert repo.list_stents(vessel["vessel_id"]) == []
 
 
+def test_list_lesions_breaks_created_at_ties_by_insertion_order(repo, conn, patient_id):
+    """Core Phase 2I: `backend.app.services.clinical_scenario`'s "select
+    the latest lesion" depends on `list_lesions` never leaving a
+    `created_at` tie ambiguous -- same fix, same reason, as
+    `MonitoringRepository.list_measurements` (commit 389ad56)."""
+    vessel = repo.create_vessel(patient_id, None, "LAD", None, 2.0, 40.0)
+    first = repo.add_lesion(vessel["vessel_id"], 0.3, 20.0, 4.0)
+    second = repo.add_lesion(vessel["vessel_id"], 0.6, 60.0, 8.0)
+    # Force an identical created_at on both rows -- the exact scenario
+    # a coarse-resolution clock or a tight insert loop can produce.
+    conn.execute(
+        "UPDATE lesions SET created_at = '2026-01-01T00:00:00+00:00' WHERE lesion_id IN (?, ?)",
+        (first["lesion_id"], second["lesion_id"]),
+    )
+    conn.commit()
+
+    lesions = repo.list_lesions(vessel["vessel_id"])
+    assert [row["lesion_id"] for row in lesions] == [first["lesion_id"], second["lesion_id"]]
+
+
+def test_list_stents_breaks_created_at_ties_by_insertion_order(repo, conn, patient_id):
+    vessel = repo.create_vessel(patient_id, None, "LAD", None, 2.0, 40.0)
+    first = repo.add_stent(vessel["vessel_id"], "A", 0.3, "deployed", 0.5)
+    second = repo.add_stent(vessel["vessel_id"], "B", 0.6, "deployed", 0.7)
+    conn.execute(
+        "UPDATE stents SET created_at = '2026-01-01T00:00:00+00:00' WHERE stent_id IN (?, ?)",
+        (first["stent_id"], second["stent_id"]),
+    )
+    conn.commit()
+
+    stents = repo.list_stents(vessel["vessel_id"])
+    assert [row["stent_id"] for row in stents] == [first["stent_id"], second["stent_id"]]
+
+
 def test_list_for_procedure_returns_only_that_procedures_vessel(repo, conn, patient_id):
     procedures = ProcedureRepository(conn)
     proc_1 = procedures.create(patient_id, "diagnostic_angiography", "2026-09-01T10:00:00Z", "LAD", "planned", None)

@@ -37,6 +37,12 @@ from backend.app.schemas.monitoring import (
 )
 from backend.app.schemas.scenario import ScenarioConfig
 from backend.app.schemas.simulation import SessionStatus as SimulationSessionStatus
+from backend.app.services.clinical_scenario import (
+    ClinicalConfigurationError,
+    ClinicalOwnershipError,
+    build_clinical_scenario_config,
+    validate_vessel_ownership,
+)
 from backend.app.services.monitoring_repository import (
     InvalidSessionTransitionError,
     MonitoringRepository,
@@ -47,6 +53,7 @@ from backend.app.services.patient_repository import PatientRepository, get_patie
 from backend.app.services.procedure_repository import ProcedureNotFoundError, ProcedureRepository, get_procedure_repository
 from backend.app.services.scenario_registry import get_scenario_registry
 from backend.app.services.simulation_session import SessionNotFoundError, SimulationSessionStore, get_session_store
+from backend.app.services.vessel_repository import VesselNotFoundError, VesselRepository, get_vessel_repository
 
 router = APIRouter(tags=["monitoring"])
 
@@ -67,6 +74,7 @@ def _session_response(row: sqlite3.Row) -> MonitoringSessionResponse:
         session_id=row["session_id"],
         patient_id=row["patient_id"],
         procedure_id=row["procedure_id"],
+        vessel_id=row["vessel_id"],
         simulation_session_id=simulation_session_id,
         scenario_id=row["scenario_id"],
         status=row["status"],
@@ -125,13 +133,17 @@ def _event_response(row: sqlite3.Row) -> EventResponse:
     "/monitoring/sessions",
     response_model=MonitoringSessionResponse,
     summary="Create a monitoring session (status: created)",
-    responses={404: {"description": "patient_id, procedure_id, or scenario_id does not exist."}},
+    responses={
+        404: {"description": "patient_id, procedure_id, vessel_id, or scenario_id does not exist / does not belong together."},
+        422: {"description": "vessel_id and scenario_id were both given (mutually exclusive)."},
+    },
 )
 def create_monitoring_session(
     request: MonitoringSessionCreateRequest,
     monitoring: MonitoringRepository = Depends(get_monitoring_repository),
     patients: PatientRepository = Depends(get_patient_repository),
     procedures: ProcedureRepository = Depends(get_procedure_repository),
+    vessels: VesselRepository = Depends(get_vessel_repository),
     scenarios: dict[str, ScenarioConfig] = Depends(get_scenario_registry),
 ) -> MonitoringSessionResponse:
     if not patients.exists(request.patient_id):
@@ -148,12 +160,23 @@ def create_monitoring_session(
                 detail=f"procedure {request.procedure_id!r} does not belong to patient {request.patient_id!r}",
             )
 
+    if request.vessel_id is not None:
+        try:
+            vessel = vessels.get_vessel(request.vessel_id)
+        except VesselNotFoundError:
+            raise HTTPException(status_code=404, detail=f"unknown vessel id: {request.vessel_id!r}")
+        try:
+            validate_vessel_ownership(vessel, patient_id=request.patient_id, procedure_id=request.procedure_id)
+        except ClinicalOwnershipError as exc:
+            raise HTTPException(status_code=404, detail=str(exc))
+
     if request.scenario_id is not None and request.scenario_id not in scenarios:
         raise HTTPException(status_code=404, detail=f"unknown scenario id: {request.scenario_id!r}")
 
     row = monitoring.create_session(
         patient_id=request.patient_id,
         procedure_id=request.procedure_id,
+        vessel_id=request.vessel_id,
         scenario_id=request.scenario_id,
         simulation_session_id=request.simulation_session_id,
     )
@@ -254,24 +277,30 @@ def get_clinical_context_for_simulation_session(
     response_model=MonitoringSessionResponse,
     summary="Transition a monitoring session from created to running",
     description=(
-        "Sprint fix (clinical/simulation integration): if this session has a "
-        "scenario_id and no simulation_session_id yet, this also starts a "
-        "real SimulationSessionStore session for that scenario (the same "
-        "engine POST /simulation/start uses) and records its id here -- the "
-        "seam that previously existed as an unused column. A session created "
-        "without a scenario_id, or one that already has a "
-        "simulation_session_id (set explicitly at create time), only "
-        "transitions status, exactly as before."
+        "If this session has a vessel_id and no simulation_session_id yet, "
+        "this derives a patient-specific ScenarioConfig from that vessel's "
+        "recorded lesion/stent data (Core Phase 2I) and starts a real "
+        "SimulationSessionStore session for it. Else, if this session has a "
+        "scenario_id and no simulation_session_id yet, this starts a real "
+        "SimulationSessionStore session for that preset scenario (the same "
+        "engine POST /simulation/start uses) -- the original sprint-fix "
+        "behavior, unchanged. A session created without either, or one that "
+        "already has a simulation_session_id (set explicitly at create "
+        "time), only transitions status, exactly as before. vessel_id and "
+        "scenario_id are mutually exclusive at create time, so at most one "
+        "of these two branches can ever apply to a given session."
     ),
     responses={
-        404: {"description": "No monitoring session with this id exists."},
+        404: {"description": "No monitoring session with this id exists, or its linked vessel is no longer valid."},
         409: {"description": "The session is not in the 'created' state."},
+        422: {"description": "The vessel's clinical data cannot produce a valid simulation configuration."},
     },
 )
 def start_monitoring_session(
     session_id: str,
     monitoring: MonitoringRepository = Depends(get_monitoring_repository),
     scenarios: dict[str, ScenarioConfig] = Depends(get_scenario_registry),
+    vessels: VesselRepository = Depends(get_vessel_repository),
     sim_store: SimulationSessionStore = Depends(get_session_store),
 ) -> MonitoringSessionResponse:
     try:
@@ -285,7 +314,29 @@ def start_monitoring_session(
         )
 
     new_simulation_session_id: str | None = None
-    if session["scenario_id"] and not session["simulation_session_id"]:
+    if session["vessel_id"] and not session["simulation_session_id"]:
+        # Core Phase 2I: the clinical monitoring path. Re-derived fresh at
+        # start time (never cached from create time) so it reflects
+        # whatever lesion/stent rows exist right now -- a lesion/stent
+        # added after the session was created but before it starts is
+        # still picked up. Ownership is re-validated defensively here too
+        # (build_clinical_scenario_config calls validate_vessel_ownership
+        # again), mirroring the scenario_id branch's own "defensive, not
+        # reachable in normal operation" re-check below.
+        try:
+            clinical_result = build_clinical_scenario_config(
+                vessel_id=session["vessel_id"],
+                patient_id=session["patient_id"],
+                procedure_id=session["procedure_id"],
+                vessels=vessels,
+            )
+        except ClinicalOwnershipError as exc:
+            raise HTTPException(status_code=404, detail=str(exc))
+        except ClinicalConfigurationError as exc:
+            raise HTTPException(status_code=422, detail=str(exc))
+        sim_session = sim_store.start(clinical_result.scenario_config, monitoring_session_id=session_id)
+        new_simulation_session_id = sim_session.session_id
+    elif session["scenario_id"] and not session["simulation_session_id"]:
         # Defensive, not reachable in normal operation: create_monitoring_session
         # already validated scenario_id against this same registry, which is
         # loaded once at startup and never mutated at runtime. Guarded anyway

@@ -48,14 +48,15 @@ class MonitoringRepository:
         procedure_id: str | None,
         scenario_id: str | None,
         simulation_session_id: str | None,
+        vessel_id: str | None = None,
     ) -> sqlite3.Row:
         session_id = str(uuid.uuid4())
         now = _now()
         self._conn.execute(
             "INSERT INTO monitoring_sessions "
-            "(session_id, patient_id, procedure_id, simulation_session_id, scenario_id, status, started_at, ended_at, created_at, updated_at) "
-            "VALUES (?, ?, ?, ?, ?, 'created', NULL, NULL, ?, ?)",
-            (session_id, patient_id, procedure_id, simulation_session_id, scenario_id, now, now),
+            "(session_id, patient_id, procedure_id, vessel_id, simulation_session_id, scenario_id, status, started_at, ended_at, created_at, updated_at) "
+            "VALUES (?, ?, ?, ?, ?, ?, 'created', NULL, NULL, ?, ?)",
+            (session_id, patient_id, procedure_id, vessel_id, simulation_session_id, scenario_id, now, now),
         )
         self._conn.commit()
         return self.get_session(session_id)

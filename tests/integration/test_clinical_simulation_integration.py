@@ -42,9 +42,10 @@ from backend.app.services.monitoring_repository import reset_monitoring_reposito
 from backend.app.services.patient_repository import reset_patient_repository
 from backend.app.services.procedure_repository import reset_procedure_repository
 from backend.app.services.scenario_registry import get_scenario_registry, reset_scenario_registry_cache
-from backend.app.services.simulation_session import reset_session_store
+from backend.app.services.simulation_session import get_session_store, reset_session_store
 from backend.app.services.simulation_stream import reset_stream_state
 from backend.app.services.vessel_repository import reset_vessel_repository
+from simulation.stentguard_sim.physics.stent import DEFAULT_STENT_EFFECTIVENESS
 
 FAST_SCENARIO_ID = "fast-clinical-integration-scenario"
 
@@ -345,3 +346,245 @@ def test_by_simulation_lookup_rejects_a_bare_nonexistent_id_cleanly(client):
 def test_procedure_vessels_lookup_rejects_nonexistent_procedure(client):
     response = client.get("/procedures/does-not-exist/vessels")
     assert response.status_code == 404
+
+
+# --------------------------------------------------------------------------
+# Core Phase 2I: patient-specific clinical simulation, end to end. Proves
+# the exact relationship this phase's brief specifies:
+#
+#     Patient -> Procedure -> Vessel -> Lesion/Stent -> MonitoringSession
+#                                                             |
+#                                                             v
+#                                        patient-specific ScenarioConfig
+#                                                             |
+#                                                             v
+#                                        SimulationSession -> live stream
+#                                                             |
+#                                                             v
+#                                                     ML inference + persistence
+#
+# -- and, critically, that the clinical values *causally* drive the
+# result: this is not merely "both records exist" but "the specific
+# severity/effectiveness recorded changes what gets simulated."
+# --------------------------------------------------------------------------
+
+
+@pytest.fixture()
+def bare_clinical_context(client) -> dict:
+    """Same shape as `clinical_context` but with NO lesion/stent added
+    yet -- this test suite adds its own, in a controlled order, to
+    prove *which* one gets selected."""
+    patient = client.post("/patients", json={"label": "Demo Patient B", "age_years": 58, "sex": "M"}).json()
+    procedure = client.post(
+        "/procedures",
+        json={
+            "patient_id": patient["patient_id"],
+            "procedure_type": "diagnostic_angiography",
+            "performed_at": "2026-09-15T09:00:00Z",
+            "target_vessel": "LAD",
+        },
+    ).json()
+    vessel = client.post(
+        "/vessels",
+        json={
+            "patient_id": patient["patient_id"],
+            "procedure_id": procedure["procedure_id"],
+            "name": "LAD segment 1",
+            "baseline_radius_mm": 2.5,
+            "baseline_length_mm": 40.0,
+        },
+    ).json()
+    return {"patient": patient, "procedure": procedure, "vessel": vessel}
+
+
+def test_patient_specific_clinical_simulation_end_to_end(client, bare_clinical_context):
+    """The mandatory end-to-end test: create patient -> procedure ->
+    vessel -> (two lesions, three stents with mixed deployment states)
+    -> monitoring session -> start -> prove the *latest* lesion and the
+    *latest deployed* stent were the ones actually used by the real
+    running SimulationSession -- not merely that all these rows exist
+    in SQLite."""
+    patient_id = bare_clinical_context["patient"]["patient_id"]
+    procedure_id = bare_clinical_context["procedure"]["procedure_id"]
+    vessel_id = bare_clinical_context["vessel"]["vessel_id"]
+
+    # Two lesions, recorded in order -- the second (75%) must win.
+    client.post(f"/vessels/{vessel_id}/lesions", json={"location_frac": 0.3, "severity_pct": 20.0, "length_mm": 4.0})
+    latest_lesion = client.post(
+        f"/vessels/{vessel_id}/lesions", json={"location_frac": 0.6, "severity_pct": 75.0, "length_mm": 8.0}
+    ).json()
+
+    # Three stents: a planned one (must be ignored), an older deployed
+    # one, and the newest deployed one with an explicit effectiveness --
+    # the newest deployed stent must win, not the newest stent overall.
+    client.post(f"/vessels/{vessel_id}/stents", json={"model_name": "Planned", "deployment_state": "planned", "effectiveness": 0.99})
+    client.post(f"/vessels/{vessel_id}/stents", json={"model_name": "OlderDeployed", "effectiveness": 0.6})
+    latest_stent = client.post(
+        f"/vessels/{vessel_id}/stents", json={"model_name": "NewestDeployed", "effectiveness": 0.9}
+    ).json()
+
+    # Create + start the clinical monitoring session (vessel_id path,
+    # no scenario_id -- must not silently fall back to a preset).
+    session = client.post(
+        "/monitoring/sessions",
+        json={"patient_id": patient_id, "procedure_id": procedure_id, "vessel_id": vessel_id},
+    ).json()
+    assert session["vessel_id"] == vessel_id
+    assert session["scenario_id"] is None
+
+    started = client.post(f"/monitoring/sessions/{session['session_id']}/start")
+    assert started.status_code == 200
+    body = started.json()
+    simulation_session_id = body["simulation_session_id"]
+    assert simulation_session_id is not None
+    # Still no scenario_id backfilled onto the persisted record -- the
+    # derived clinical config's synthetic id is a SimulationSession
+    # concern only, never written back into monitoring_sessions.scenario_id.
+    assert body["scenario_id"] is None
+
+    # Inspect the REAL, actually-running SimulationSession directly --
+    # not a mock, not a re-derivation -- to prove causality, not just
+    # coexistence.
+    sim_session = get_session_store().get(simulation_session_id)
+    assert sim_session.result.scenario.stenosis_percentage == pytest.approx(
+        latest_lesion["severity_pct"] * (1 - latest_stent["effectiveness"])
+    )
+    assert sim_session.stent_effectiveness == latest_stent["effectiveness"]
+    assert sim_session.result.scenario.baseline_radius_mm == 2.5
+    assert sim_session.result.scenario.vessel_length_mm == 40.0
+    assert sim_session.result.scenario.stenosis_length_mm == latest_lesion["length_mm"]
+
+    # The live WebSocket stream still works for a clinically-derived
+    # session -- same StreamFrame shape as the preset path. ml_prediction
+    # is null until the first ML window completes (Phase 10's own
+    # documented warmup behavior -- tests/backend/test_simulation_stream.py's
+    # own convention), so loop a bounded number of frames for it to
+    # appear rather than asserting it on frame 1.
+    ml_prediction = None
+    with client.websocket_connect(body["ws_url"]) as ws:
+        first_frame = ws.receive_json()
+        assert set(first_frame.keys()) == {"t", "pressure", "flow", "geometry", "ml_prediction", "ml_available", "vessel_geometry"}
+        assert first_frame["vessel_geometry"]["points"]
+        assert first_frame["ml_available"] is True
+
+        # This session uses the clinical builder's default heart_rate_bpm
+        # (75, see ScenarioParams -- no clinical field captures heart
+        # rate), unlike test_simulation_stream.py's own fast_scenario
+        # (600 bpm) -- so the first complete ML window (warmup 2 cycles +
+        # window 2 cycles, ~3.2s of simulated/wall-clock time at 75 bpm)
+        # takes noticeably longer to arrive at 25 Hz (~80 frames); 150
+        # gives a safe margin without an unbounded wait.
+        frame = first_frame
+        for _ in range(150):
+            if frame["ml_prediction"] is not None:
+                ml_prediction = frame["ml_prediction"]
+                break
+            frame = ws.receive_json()
+        ws.send_json({"action": "stop"})
+
+    # ML inference still works for a clinically-derived session.
+    assert ml_prediction is not None, "ml_prediction never appeared within 150 frames"
+    assert "flow_state" in ml_prediction
+    assert 0.0 <= ml_prediction["confidence"] <= 1.0
+
+    # Monitoring persistence still works: the stop transition succeeds
+    # and the session's clinical link (vessel_id) survives it.
+    stop_response = client.post(f"/monitoring/sessions/{session['session_id']}/stop")
+    assert stop_response.status_code == 200
+    stopped_body = stop_response.json()
+    assert stopped_body["status"] == "stopped"
+    assert stopped_body["vessel_id"] == vessel_id
+
+
+def test_changing_clinical_lesion_severity_changes_the_resulting_simulation(client, bare_clinical_context):
+    """The causality requirement, isolated: same vessel, only the
+    recorded lesion severity differs between two monitoring sessions ->
+    the two real SimulationSessions must produce different
+    stenosis_percentage values, proving the clinical record -- not a
+    coincidence or a shared default -- drove the difference."""
+    patient_id = bare_clinical_context["patient"]["patient_id"]
+    vessel_id = bare_clinical_context["vessel"]["vessel_id"]
+
+    def start_session_with_stenosis_percentage() -> float:
+        session = client.post("/monitoring/sessions", json={"patient_id": patient_id, "vessel_id": vessel_id}).json()
+        started = client.post(f"/monitoring/sessions/{session['session_id']}/start").json()
+        sim_session = get_session_store().get(started["simulation_session_id"])
+        return sim_session.result.scenario.stenosis_percentage
+
+    client.post(f"/vessels/{vessel_id}/lesions", json={"severity_pct": 15.0, "length_mm": 4.0})
+    low_severity_result = start_session_with_stenosis_percentage()
+
+    client.post(f"/vessels/{vessel_id}/lesions", json={"severity_pct": 85.0, "length_mm": 5.0})
+    high_severity_result = start_session_with_stenosis_percentage()
+
+    assert low_severity_result == pytest.approx(15.0)
+    assert high_severity_result == pytest.approx(85.0)
+    assert low_severity_result != high_severity_result
+
+
+def test_no_lesion_recorded_produces_a_healthy_zero_stenosis_simulation(client, bare_clinical_context):
+    """Decision 2, proven end to end: a vessel with no recorded lesion
+    starts a real simulation at 0% stenosis -- never a fabricated
+    lesion, never a start-time failure."""
+    patient_id = bare_clinical_context["patient"]["patient_id"]
+    vessel_id = bare_clinical_context["vessel"]["vessel_id"]
+
+    session = client.post("/monitoring/sessions", json={"patient_id": patient_id, "vessel_id": vessel_id}).json()
+    started = client.post(f"/monitoring/sessions/{session['session_id']}/start").json()
+    sim_session = get_session_store().get(started["simulation_session_id"])
+    assert sim_session.result.scenario.stenosis_percentage == 0.0
+
+
+def test_deployed_stent_with_null_effectiveness_uses_the_documented_fallback_end_to_end(client, bare_clinical_context):
+    patient_id = bare_clinical_context["patient"]["patient_id"]
+    vessel_id = bare_clinical_context["vessel"]["vessel_id"]
+    client.post(f"/vessels/{vessel_id}/lesions", json={"severity_pct": 70.0, "length_mm": 6.0})
+    client.post(f"/vessels/{vessel_id}/stents", json={"model_name": "NoEffectivenessOnRecord"})  # effectiveness omitted -> NULL
+
+    session = client.post("/monitoring/sessions", json={"patient_id": patient_id, "vessel_id": vessel_id}).json()
+    started = client.post(f"/monitoring/sessions/{session['session_id']}/start").json()
+    sim_session = get_session_store().get(started["simulation_session_id"])
+
+    assert sim_session.stent_effectiveness == DEFAULT_STENT_EFFECTIVENESS
+    assert sim_session.result.scenario.stenosis_percentage == pytest.approx(70.0 * (1 - DEFAULT_STENT_EFFECTIVENESS))
+
+
+def test_vessel_ownership_is_enforced_end_to_end(client, bare_clinical_context):
+    """A monitoring session must not be able to use a vessel belonging
+    to another patient, through the real API, not just the unit-level
+    validate_vessel_ownership tests."""
+    vessel_id = bare_clinical_context["vessel"]["vessel_id"]
+    other_patient = client.post("/patients", json={"label": "Unrelated Patient"}).json()
+
+    response = client.post(
+        "/monitoring/sessions", json={"patient_id": other_patient["patient_id"], "vessel_id": vessel_id}
+    )
+    assert response.status_code == 404
+
+
+def test_vessel_and_scenario_id_together_is_rejected_end_to_end(client, bare_clinical_context, fast_scenario):
+    """The clinical monitoring path must never silently fall back to a
+    preset -- an ambiguous request is rejected outright, not resolved
+    by an undocumented precedence rule."""
+    patient_id = bare_clinical_context["patient"]["patient_id"]
+    vessel_id = bare_clinical_context["vessel"]["vessel_id"]
+    response = client.post(
+        "/monitoring/sessions",
+        json={"patient_id": patient_id, "vessel_id": vessel_id, "scenario_id": FAST_SCENARIO_ID},
+    )
+    assert response.status_code == 422
+
+
+def test_preset_scenario_path_is_unaffected_by_the_clinical_path(client, fast_scenario, clinical_context):
+    """Backward compatibility: the original scenario_id path (used by
+    `clinical_context` + `fast_scenario`, exactly as the pre-existing
+    tests above already exercise) still produces a monitoring session
+    with vessel_id left None -- the two paths never bleed into each
+    other."""
+    patient_id = clinical_context["patient"]["patient_id"]
+    session = client.post(
+        "/monitoring/sessions", json={"patient_id": patient_id, "scenario_id": FAST_SCENARIO_ID}
+    ).json()
+    assert session["vessel_id"] is None
+    started = client.post(f"/monitoring/sessions/{session['session_id']}/start").json()
+    assert started["simulation_session_id"] is not None

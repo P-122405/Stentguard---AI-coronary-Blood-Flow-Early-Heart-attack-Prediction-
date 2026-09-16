@@ -23,6 +23,7 @@ from backend.app.services.patient_repository import reset_patient_repository
 from backend.app.services.procedure_repository import reset_procedure_repository
 from backend.app.services.scenario_registry import get_scenario_registry, reset_scenario_registry_cache
 from backend.app.services.simulation_session import reset_session_store
+from backend.app.services.vessel_repository import VesselRepository, reset_vessel_repository
 
 
 @pytest.fixture(autouse=True)
@@ -32,6 +33,7 @@ def _clear_caches(monkeypatch):
     reset_connection()
     reset_patient_repository()
     reset_procedure_repository()
+    reset_vessel_repository()
     reset_monitoring_repository()
     reset_session_store()
     yield
@@ -39,6 +41,7 @@ def _clear_caches(monkeypatch):
     reset_connection()
     reset_patient_repository()
     reset_procedure_repository()
+    reset_vessel_repository()
     reset_monitoring_repository()
     reset_session_store()
 
@@ -63,6 +66,18 @@ def procedure_id(client, patient_id) -> str:
         "target_vessel": "LAD",
     }
     return client.post("/procedures", json=body).json()["procedure_id"]
+
+
+@pytest.fixture()
+def vessel_id(client, patient_id, procedure_id) -> str:
+    body = {
+        "patient_id": patient_id,
+        "procedure_id": procedure_id,
+        "name": "LAD segment 1",
+        "baseline_radius_mm": 2.0,
+        "baseline_length_mm": 40.0,
+    }
+    return client.post("/vessels", json=body).json()["vessel_id"]
 
 
 # --------------------------------------------------------------------------
@@ -226,6 +241,105 @@ def test_start_with_an_already_linked_simulation_session_id_is_not_overwritten(c
     # Not a real live session, so no ws_url fabrication beyond the path
     # convention -- the caller who manually linked it owns that contract.
     assert body["ws_url"] == "/simulation/manually-linked/stream"
+
+
+# --------------------------------------------------------------------------
+# Core Phase 2I: patient-specific clinical monitoring (vessel_id path).
+# --------------------------------------------------------------------------
+
+
+def test_create_with_valid_vessel_id(client, patient_id, procedure_id, vessel_id):
+    response = client.post(
+        "/monitoring/sessions",
+        json={"patient_id": patient_id, "procedure_id": procedure_id, "vessel_id": vessel_id},
+    )
+    assert response.status_code == 200
+    body = response.json()
+    assert body["vessel_id"] == vessel_id
+    assert body["scenario_id"] is None
+
+
+def test_create_rejects_unknown_vessel_id(client, patient_id):
+    response = client.post(
+        "/monitoring/sessions", json={"patient_id": patient_id, "vessel_id": "does-not-exist"}
+    )
+    assert response.status_code == 404
+
+
+def test_create_rejects_vessel_belonging_to_another_patient(client, patient_id, vessel_id):
+    other_patient_id = client.post("/patients", json={"label": "Other"}).json()["patient_id"]
+    response = client.post(
+        "/monitoring/sessions", json={"patient_id": other_patient_id, "vessel_id": vessel_id}
+    )
+    assert response.status_code == 404
+
+
+def test_create_rejects_vessel_belonging_to_another_procedure(client, patient_id, vessel_id):
+    other_procedure = client.post(
+        "/procedures",
+        json={
+            "patient_id": patient_id,
+            "procedure_type": "diagnostic_angiography",
+            "performed_at": "2026-09-02T10:00:00Z",
+            "target_vessel": "RCA",
+        },
+    ).json()
+    response = client.post(
+        "/monitoring/sessions",
+        json={"patient_id": patient_id, "procedure_id": other_procedure["procedure_id"], "vessel_id": vessel_id},
+    )
+    assert response.status_code == 404
+
+
+def test_create_rejects_ambiguous_vessel_id_and_scenario_id(client, patient_id, vessel_id):
+    response = client.post(
+        "/monitoring/sessions",
+        json={"patient_id": patient_id, "vessel_id": vessel_id, "scenario_id": "severe"},
+    )
+    assert response.status_code == 422
+
+
+def test_start_with_vessel_id_derives_a_clinical_simulation_and_streams(client, patient_id, vessel_id):
+    client.post(f"/vessels/{vessel_id}/lesions", json={"severity_pct": 65.0, "length_mm": 5.0})
+    client.post(f"/vessels/{vessel_id}/stents", json={"effectiveness": 0.9})
+
+    session = client.post("/monitoring/sessions", json={"patient_id": patient_id, "vessel_id": vessel_id}).json()
+    assert session["simulation_session_id"] is None
+
+    response = client.post(f"/monitoring/sessions/{session['session_id']}/start")
+    assert response.status_code == 200
+    body = response.json()
+    assert body["simulation_session_id"] is not None
+    assert body["ws_url"] == f"/simulation/{body['simulation_session_id']}/stream"
+    # This session was never given a scenario_id -- it must stay None,
+    # never silently backfilled with the derived clinical config's own id.
+    assert body["scenario_id"] is None
+
+    with client.websocket_connect(body["ws_url"]) as ws:
+        frame = ws.receive_json()
+        assert "vessel_geometry" in frame
+        ws.send_json({"action": "stop"})
+
+
+def test_start_with_vessel_id_and_no_lesion_uses_healthy_zero_stenosis(client, patient_id, vessel_id):
+    """Decision 2: a vessel with no recorded lesion is a valid,
+    honest healthy state -- starting monitoring must not fail, and
+    must not fabricate a hidden lesion."""
+    session = client.post("/monitoring/sessions", json={"patient_id": patient_id, "vessel_id": vessel_id}).json()
+    response = client.post(f"/monitoring/sessions/{session['session_id']}/start")
+    assert response.status_code == 200
+    assert response.json()["simulation_session_id"] is not None
+
+
+def test_start_with_vessel_id_rejects_lesion_length_exceeding_vessel_length(client, patient_id, vessel_id):
+    """Bypasses the create_lesion-time check by writing the row
+    directly through the repository, to prove the builder's own
+    defense-in-depth check (not just the record-creation-time one)
+    actually rejects an invalid combination at start time too."""
+    VesselRepository(get_connection()).add_lesion(vessel_id, None, 50.0, 999.0)  # vessel is 40.0mm long
+    session = client.post("/monitoring/sessions", json={"patient_id": patient_id, "vessel_id": vessel_id}).json()
+    response = client.post(f"/monitoring/sessions/{session['session_id']}/start")
+    assert response.status_code == 422
 
 
 # --------------------------------------------------------------------------

@@ -894,5 +894,96 @@ describe("SimulationPanel", () => {
       const clinicalStatus = await screen.findByTestId("clinical-status-section");
       await waitFor(() => expect(within(clinicalStatus).getByTestId("vessel-name").textContent).toBe("LAD segment 1"));
     });
+
+    it("Core Phase 2I: with a selected vessel, Start Monitoring sends vessel_id, never scenario_id", async () => {
+      const vessel = {
+        vessel_id: "v1",
+        patient_id: "p1",
+        procedure_id: null,
+        name: "LAD segment 1",
+        vessel_type: null,
+        baseline_radius_mm: 2.0,
+        baseline_length_mm: 40.0,
+        created_at: "t",
+        updated_at: "t",
+      };
+      let monitoringSessionCreateBody: unknown = null;
+      vi.stubGlobal(
+        "fetch",
+        vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
+          const url = typeof input === "string" ? input : input.toString();
+          const method = init?.method ?? "GET";
+          if (url.endsWith("/scenarios")) {
+            return Promise.resolve(jsonResponse({ scenarios: [{ id: "severe", label: "Severe stenosis", tags: [] }] }));
+          }
+          if (url.endsWith("/ml/models")) return Promise.resolve(jsonResponse({ models: [] }));
+          if (url.endsWith("/patients") && method === "GET") return Promise.resolve(jsonResponse({ patients: [] }));
+          if (url.endsWith("/patients") && method === "POST") {
+            return Promise.resolve(
+              jsonResponse({ patient_id: "p1", label: "Demo Patient A", age_years: null, sex: null, notes: null, created_at: "t", updated_at: "t" })
+            );
+          }
+          if (url.endsWith("/patients/p1/procedures")) return Promise.resolve(jsonResponse({ procedures: [] }));
+          if (url.endsWith("/vessels") && method === "POST") return Promise.resolve(jsonResponse(vessel));
+          if (url.endsWith("/vessels/v1/state")) {
+            return Promise.resolve(jsonResponse({ vessel, lesions: [], stents: [] }));
+          }
+          if (url.endsWith("/monitoring/sessions") && method === "POST") {
+            monitoringSessionCreateBody = init?.body ? JSON.parse(init.body as string) : null;
+            return Promise.resolve(
+              jsonResponse({
+                session_id: "mon-1",
+                patient_id: "p1",
+                procedure_id: null,
+                vessel_id: "v1",
+                simulation_session_id: null,
+                scenario_id: null,
+                status: "created",
+                started_at: null,
+                ended_at: null,
+                created_at: "t",
+                updated_at: "t",
+                ws_url: null,
+              })
+            );
+          }
+          if (url.endsWith("/monitoring/sessions/mon-1/start")) {
+            return Promise.resolve(
+              jsonResponse({
+                session_id: "mon-1",
+                patient_id: "p1",
+                procedure_id: null,
+                vessel_id: "v1",
+                simulation_session_id: "sim-linked-1",
+                scenario_id: null,
+                status: "running",
+                started_at: "t",
+                ended_at: null,
+                created_at: "t",
+                updated_at: "t",
+                ws_url: "/simulation/sim-linked-1/stream",
+              })
+            );
+          }
+          return Promise.reject(new Error(`unexpected fetch in test: ${method} ${url}`));
+        })
+      );
+      render(<SimulationPanel />);
+      await waitFor(() => expect(screen.getByRole("option", { name: "Severe stenosis" })).toBeTruthy());
+
+      fireEvent.change(screen.getByLabelText("New patient label"), { target: { value: "Demo Patient A" } });
+      fireEvent.click(screen.getByRole("button", { name: "Create patient" }));
+      await waitFor(() => expect(screen.getByLabelText("Vessel name")).toBeTruthy());
+      fireEvent.click(screen.getByRole("button", { name: "Create vessel" }));
+
+      const clinicalStatus = await screen.findByTestId("clinical-status-section");
+      await waitFor(() => expect(within(clinicalStatus).getByTestId("vessel-name").textContent).toBe("LAD segment 1"));
+
+      fireEvent.click(screen.getByRole("button", { name: "Start Monitoring" }));
+      await waitFor(() => expect(screen.getByTestId("session-id").textContent).toBe("sim-linked-1"));
+
+      expect(monitoringSessionCreateBody).toMatchObject({ patient_id: "p1", vessel_id: "v1" });
+      expect(monitoringSessionCreateBody).not.toHaveProperty("scenario_id");
+    });
   });
 });

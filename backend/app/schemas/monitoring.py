@@ -40,7 +40,7 @@ rest of the system.
 """
 from __future__ import annotations
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from backend.app.schemas.inference import NON_CLINICAL_DISCLAIMER
 
@@ -50,16 +50,43 @@ class MonitoringSessionCreateRequest(BaseModel):
 
     patient_id: str = Field(..., min_length=1, description="Must reference an existing patient.")
     procedure_id: str | None = Field(default=None, description="Must reference a procedure belonging to the same patient, if given.")
-    scenario_id: str | None = Field(default=None, description="Must reference a registered scenario (GET /scenarios), if given.")
+    vessel_id: str | None = Field(
+        default=None,
+        description=(
+            "Core Phase 2I: the patient-specific clinical monitoring path. Must reference a "
+            "vessel belonging to patient_id (and to procedure_id, if given). When set, starting "
+            "this session derives its simulation configuration from that vessel's recorded "
+            "lesion/stent data instead of a scenario preset -- mutually exclusive with "
+            "scenario_id (see the model validator below)."
+        ),
+    )
+    scenario_id: str | None = Field(
+        default=None,
+        description=(
+            "Standalone/preset simulation path. Must reference a registered scenario "
+            "(GET /scenarios), if given. Mutually exclusive with vessel_id: a clinical "
+            "monitoring session must not silently fall back to a preset."
+        ),
+    )
     simulation_session_id: str | None = Field(
         default=None, description="Optional link to an existing MVP simulation session id. Not validated against the live simulation store in Phase 1."
     )
+
+    @model_validator(mode="after")
+    def _vessel_id_and_scenario_id_are_mutually_exclusive(self) -> "MonitoringSessionCreateRequest":
+        if self.vessel_id is not None and self.scenario_id is not None:
+            raise ValueError(
+                "vessel_id and scenario_id are mutually exclusive -- a clinical monitoring "
+                "session (vessel_id) must not also carry a preset scenario_id"
+            )
+        return self
 
 
 class MonitoringSessionResponse(BaseModel):
     session_id: str
     patient_id: str
     procedure_id: str | None
+    vessel_id: str | None
     simulation_session_id: str | None
     scenario_id: str | None
     status: str

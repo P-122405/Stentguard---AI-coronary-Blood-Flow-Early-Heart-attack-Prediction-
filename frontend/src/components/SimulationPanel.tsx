@@ -202,12 +202,22 @@ export function SimulationPanel() {
       return;
     }
 
+    // Core Phase 2I: a selected vessel (vesselState is only ever
+    // non-null once one is chosen/created -- see ClinicalContextPanel's
+    // own ClinicalSelection docstring) takes the patient-specific
+    // clinical path -- vessel_id, never scenario_id alongside it (the
+    // backend rejects both together with a 422; this must not silently
+    // fall back to the preset dropdown's current value). Only a
+    // patient/procedure with no vessel selected yet keeps using the
+    // original scenario_id path, unchanged.
+    const vesselId = vesselState?.vessel.vessel_id ?? null;
+
     setStarting(true);
-    const created = await createMonitoringSession({
-      patient_id: clinicalContext.patientId,
-      procedure_id: clinicalContext.procedureId,
-      scenario_id: selectedScenarioId,
-    });
+    const created = await createMonitoringSession(
+      vesselId
+        ? { patient_id: clinicalContext.patientId, procedure_id: clinicalContext.procedureId, vessel_id: vesselId }
+        : { patient_id: clinicalContext.patientId, procedure_id: clinicalContext.procedureId, scenario_id: selectedScenarioId }
+    );
     if (!created.ok) {
       setStarting(false);
       setClinicalStartError(created.error.message);
@@ -221,14 +231,20 @@ export function SimulationPanel() {
       return;
     }
     if (!started.data.simulation_session_id || !started.data.ws_url) {
-      // Should not happen for a scenario-bearing session (the backend
-      // always links one -- see backend/app/api/monitoring.py), but
-      // never fabricate a session to attach to if it somehow didn't.
+      // Should not happen for a scenario- or vessel-bearing session (the
+      // backend always links one -- see backend/app/api/monitoring.py),
+      // but never fabricate a session to attach to if it somehow didn't.
       setClinicalStartError("Monitoring session started but no simulation session was linked.");
       return;
     }
     setMonitoringSession(started.data);
-    simulation.startExisting(started.data.simulation_session_id, selectedScenarioId, started.data.ws_url);
+    // The "Scenario" session-meta label: a real preset id for the
+    // scenario_id path, or the vessel's own real name for the clinical
+    // path (mirrors backend.app.services.clinical_scenario's own
+    // `label=f"Clinical: {vessel['name']}"` -- not a fabricated value,
+    // started.data.scenario_id is genuinely null for this session).
+    const displayScenarioLabel = vesselId ? `Clinical: ${vesselState?.vessel.name}` : selectedScenarioId;
+    simulation.startExisting(started.data.simulation_session_id, displayScenarioLabel, started.data.ws_url);
   }
 
   // Reconciles the linked MonitoringSession's status whenever the real
