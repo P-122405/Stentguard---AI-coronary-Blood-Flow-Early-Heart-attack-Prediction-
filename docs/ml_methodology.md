@@ -215,7 +215,12 @@ model's own `n_features_in_`, feature names/order, class labels, random seed
 (`0`), the full selection/refit/test-evaluation numbers above, dataset
 provenance (version, generator/sim-engine versions, seed, and SHA-256 hashes
 of the exact `features.parquet`/`metadata.json` files used), and software
-versions (`scikit-learn 1.9.0`, `numpy 2.5.2`, `joblib 1.5.3`).
+versions actually recorded at persist time (`scikit-learn 1.9.1`,
+`numpy 2.4.6`, `joblib 1.6.0` — read directly from
+`models/random_forest_v1/manifest.json`, the authoritative source; the
+environment used to fit the currently-committed artifact may differ from
+whatever versions are installed in a given development environment at any
+later time).
 
 `ml.stentguard_ml.persistence.load_model` re-validates a loaded model against
 its manifest on every load (feature schema, `n_features_in_`, and the
@@ -233,6 +238,17 @@ regenerates them implicitly.
 | **Training** (`scripts/train_baseline.py`) | Load dataset → select best candidate on val → refit winner on train+val → evaluate once on test → persist `model.joblib`+manifest → write experiment record | Test is never read before the winner is fixed |
 | **Evaluation** (same script, plus `evaluation.importance`/`calibration` when computed) | Scores an already-fitted model against val (importance/calibration) or test (final metrics) | No `.fit()` call anywhere in evaluation code |
 | **Inference** (`backend.app.services.inference.InferenceService`, used by `POST /ml/predict` and the WS stream) | Loads the persisted model once (process-wide singleton), calls `.predict_proba()` per request | Never calls `.fit()`, never accesses a dataset split, never retrains |
+
+**Training-time vs. runtime feature order** — verified identical, not merely
+assumed: both `ml.stentguard_ml.training.*` (via
+`ml.stentguard_ml.features.loader.MODEL_FEATURE_COLUMNS`) and the live WS
+inference path (`backend.app.services.simulation_stream._latest_ml_prediction`,
+`backend.app.schemas.inference`) import that exact same tuple rather than
+each maintaining its own copy — there is structurally no second list that
+could drift. `ml.stentguard_ml.persistence` additionally hard-asserts the
+fitted model's own `feature_names_in_` equals `MODEL_FEATURE_COLUMNS` at both
+save time and load time, so any future drift would fail loudly (`ValueError`)
+rather than silently mis-ordering a feature vector.
 
 ## 11. Model metadata surface
 

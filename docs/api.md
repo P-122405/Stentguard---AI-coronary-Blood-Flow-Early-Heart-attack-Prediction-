@@ -285,12 +285,18 @@ Filesystem-path fields (`artifacts` in the underlying record) are excluded.
 Core Phase 1/2 adds a persisted (SQLite, `data/core/stentguard_core.sqlite3`)
 patient/procedure/vessel/monitoring-session domain, entirely additive to the
 MVP endpoints above — none of these share a path prefix with an MVP route,
-and none of the MVP endpoints change behavior because this layer exists (see
+and none of the MVP endpoints change behavior because this layer exists.
+Since Core Phase 2I (`backend/app/services/clinical_scenario.py`), a
+`vessel_id`-bearing `MonitoringSession` genuinely derives its simulated
+`ScenarioConfig` from that vessel's own recorded lesion/stent rows (see
+`docs/architecture.md` §8a for the full mapping) — this supersedes the
+earlier Phase 2H boundary where clinical values were display-only; see
 `docs/limitations.md`'s "Core clinical/monitoring layer limitations" for the
-real boundaries: recorded lesion/stent values never drive the simulated
-scenario, and `MonitoringSession` never duplicates `SimulationSession`'s
-runtime data — it only points at it). All records are synthetic
-research/demo data, never real PHI. Mirrored field-for-field in
+current, precise behavior (latest-lesion/latest-deployed-stent selection,
+the 0.85 NULL-effectiveness fallback, and what still isn't modeled).
+`MonitoringSession` still never duplicates `SimulationSession`'s runtime
+data — it only points at it (`simulation_session_id`). All records are
+synthetic research/demo data, never real PHI. Mirrored field-for-field in
 `frontend/src/api/coreTypes.ts` / `coreClient.ts`.
 
 | Endpoint | Purpose |
@@ -307,10 +313,10 @@ research/demo data, never real PHI. Mirrored field-for-field in
 | `POST /vessels/{id}/lesions` | Record a lesion (`severity_pct`, `length_mm`, optional `location_frac`) |
 | `POST /vessels/{id}/stents` | Record a stent (`model_name`, `effectiveness`, optional `location_frac`) |
 | `GET /procedures/{id}/vessels` | List vessels recorded for a procedure |
-| `POST /monitoring/sessions` | Create a monitoring session (status `created`), optionally linked to a `procedure_id`/`scenario_id` |
+| `POST /monitoring/sessions` | Create a monitoring session (status `created`), optionally linked to a `procedure_id` and to exactly one of `vessel_id` (patient-specific clinical path) or `scenario_id` (standalone preset path) — the two are mutually exclusive (422 if both given) |
 | `GET /monitoring/sessions/{id}` | Retrieve one monitoring session |
 | `GET /patients/{id}/monitoring-sessions` | List a patient's monitoring sessions |
-| `POST /monitoring/sessions/{id}/start` | Transition `created` → `running`; if the session has a `scenario_id` and no `simulation_session_id` yet, this also starts a real simulation session and links it (`simulation_session_id`/`ws_url` on the response) |
+| `POST /monitoring/sessions/{id}/start` | Transition `created` → `running`. If the session has a `vessel_id` and no `simulation_session_id` yet, derives a `ScenarioConfig` from that vessel's recorded lesion/stent data (`docs/architecture.md` §8a) and starts a real simulation session for it. Else, if it has a `scenario_id` and no `simulation_session_id` yet, starts a real simulation session for that preset. Either way, `simulation_session_id`/`ws_url` are set on the response. |
 | `POST /monitoring/sessions/{id}/stop` | Transition `running` → `stopped` |
 | `GET /monitoring/sessions/by-simulation/{simulation_session_id}` | Reverse lookup: which patient/procedure a live `simulation_session_id` belongs to — `404` if none, `simulation_session_live: false` (not an error) if the link is real but the in-memory simulation session is gone |
 | `GET /monitoring/sessions/{id}/measurements` | All persisted measurement rows for a session (throttled to ≤1/simulated-second — see `docs/limitations.md`) |
@@ -321,7 +327,10 @@ research/demo data, never real PHI. Mirrored field-for-field in
 **Errors**: `404` for any unknown id, or a `procedure_id`/`vessel_id` that
 does not belong to the given `patient_id`; `409` for an invalid
 `MonitoringSession` status transition (e.g. starting an already-`running`
-session).
+session); `422` for `vessel_id` and `scenario_id` given together on create,
+for a `lesions.length_mm` exceeding its vessel's `baseline_length_mm` (on
+`POST /vessels/{id}/lesions` or, defensively, at start time), or for any
+other request-body validation failure.
 
 ---
 

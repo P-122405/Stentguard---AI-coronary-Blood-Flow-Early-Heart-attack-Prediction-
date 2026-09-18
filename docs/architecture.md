@@ -165,10 +165,19 @@ The last four are the Core clinical/monitoring layer (`docs/api.md`'s "Core
 clinical/monitoring endpoints" — full endpoint list there): a persisted
 (SQLite, `backend/app/core/db.py`) patient/procedure/vessel/monitoring-session
 domain, purely additive — no MVP router's path or behavior changes because
-this layer exists. `monitoring`'s `start_monitoring_session` is the one
-seam that reaches into `simulation_session`/`scenario_registry` (to start
-and link a real MVP simulation session for a scenario-bearing
-`MonitoringSession`); every other Core route only ever touches SQLite.
+this layer exists. `monitoring`'s `start_monitoring_session` is the seam
+that reaches into `simulation_session`/`scenario_registry` to start and link
+a real MVP simulation session, via either of two mutually-exclusive paths: a
+`scenario_id`-bearing session runs one of the five fixed preset scenarios
+unchanged; a `vessel_id`-bearing session (Core Phase 2I,
+`backend.app.services.clinical_scenario.build_clinical_scenario_config`)
+instead derives a patient-specific `ScenarioConfig` from that vessel's own
+recorded lesion/stent rows — see §8a. `vessels`'s `create_lesion` route also
+calls into `clinical_scenario.validate_lesion_length` (the same length check
+`build_clinical_scenario_config` re-applies defensively at start time) so a
+lesion longer than its own vessel is rejected at record-creation time, not
+deferred to a later, harder-to-diagnose simulation-start failure. Every
+other Core route only ever touches SQLite.
 
 **Startup (`lifespan`)**: eagerly loads and validates the scenario registry,
 and opens/schema-inits the SQLite connection, so a malformed
@@ -248,10 +257,77 @@ stenosis percentage — never a separate code path or mechanical simulation.
 
 **Not implemented, despite appearing in the architecture draft's Section 11
 example**: `geometry.nodes` (a spatial node mesh) and a stenosis
-position-along-vessel value. The model has no spatial discretization within
-a segment at all — `GeometrySummary` in a `StreamFrame` reports lumped
-scalars (baseline/effective radius, vessel/stenosis length), never node
-coordinates. See §16.A.
+position-along-vessel value as a *physics* quantity. The physics engine
+itself has no spatial discretization within a segment at all —
+`GeometrySummary` in a `StreamFrame` reports lumped scalars (baseline/
+effective radius, vessel/stenosis length), never node coordinates. See
+§16.A.
+
+**Added later, and distinct from the above (Core Phase 2F)**:
+`StreamFrame.vessel_geometry` *does* carry a 21-point spatial boundary-curve
+payload (`VesselGeometryPayload`) for rendering — see §7a. This is not a
+contradiction of the paragraph above: `vessel_geometry` is a derived,
+purely-geometric visualization construct computed once per session from the
+same lumped scalars, never a second physics computation, and it carries real
+per-point pressure/velocity values at exactly its two true endpoints only
+(everything interior is shape, not simulated signal). §7a and §9a below give
+the full, honest breakdown of which rendered pixels are physics output.
+
+### 7a. Vessel geometry / visualization pipeline (Core Phase 2F)
+
+```
+VesselState (3 nodes: proximal/throat/distal — the model's real physics points)
+        │  simulation.stentguard_sim.vessel_state.vessel_state_from_result
+        ▼
+dense VesselState (21 nodes, DEFAULT_DENSE_NODE_COUNT — odd, so a centered
+        │  lesion's own s_frac == 0.5 always lands on a sampled node)
+        │  simulation.stentguard_sim.dense_vessel_state.dense_vessel_state_from_result
+        ▼
+radius/stenosis taper profile (smooth raised-cosine, zero value/derivative at
+        │  both lesion edges, minimum at the lesion's arithmetic center)
+        │  simulation.stentguard_sim.stenosis_profile.stenosis_radius_profile
+        ▼
+centerline + upper/lower boundary curves (2D layout space, millimetres —
+        │  explicitly not screen pixels; centerline includes an arbitrary,
+        │  documented "gentle organic undulation" with no physiological
+        │  meaning)
+        │  simulation.stentguard_sim.vessel_geometry.build_vessel_geometry
+        ▼
+VesselGeometryPayload (list of {s_frac, upper_x_mm, upper_y_mm,
+        │  lower_x_mm, lower_y_mm} + stenosis interval + stent presence)
+        │  backend.app.services.vessel_geometry_payload.build_vessel_geometry_payload
+        │  — computed exactly ONCE per WS connection (shape never varies
+        │  across a trajectory in this model), then reused on every frame
+        ▼
+StreamFrame.vessel_geometry  →  frontend/src/components/VesselCanvas.tsx
+```
+
+**The honesty boundary, per-node** (`dense_vessel_state.py`'s own
+docstring, verified against the actual endpoint-selection code): a node's
+`s_frac`/`x_mm`/`y_mm`/`radius_mm` is real geometry (narrowed by the real
+recorded/preset `severity_pct`) at every one of the 21 samples — but
+`pressure_mmhg`/`velocity_m_s` are non-`None` **only at the two true
+endpoints** (`s_frac == 0.0` and `1.0`); all 19 interior nodes carry
+`pressure_mmhg=None, velocity_m_s=None` by construction, never an
+interpolated or fabricated value. `flow_ml_s` is the one exception carried
+at every node, because flow is conserved along this single non-branching
+segment at every instant (a real, already-computed 0D scalar, simply
+restated per node, not re-derived per node).
+
+**What `VesselCanvas.tsx` actually draws**: a closed lumen/wall shape from
+the two boundary curves (`drawLumenAndWall`, a filled+stroked path — not two
+parallel lines), a shaded stenosis-interval highlight over the same
+geometry payload (never a separately-fabricated shape), plain text labels
+for the two real endpoint pressure values and the real flow value, and a
+small ML-flow-state status dot kept deliberately separate (chromatically and
+spatially) from the stenosis highlight so it cannot be read as having
+determined the lesion's shape/location/severity. **No spatial stent
+rendering exists** — `StentRegion.s_start_frac`/`s_end_frac` are always
+`None` (no real stent location data anywhere in the system), so stent
+presence is shown only as a plain, non-spatial "present/not present" badge.
+The canvas's own caption states this explicitly: "Schematic educational
+visualization — not an anatomically accurate rendering, and not a
+diagnostic tool."
 
 ## 8. Scenario/config architecture
 
@@ -279,6 +355,55 @@ there is no way to override these via a scenario YAML file today. The
 architecture draft's `stenosis.location_frac` and
 `stent.recovery_factor`/`compliance_factor` fields are not part of the
 schema at all (§16.B) — they are omitted, not accepted-but-ignored.
+
+### 8a. Clinical scenario builder (Core Phase 2I)
+
+A second, parallel producer of `ScenarioConfig` exists alongside the YAML
+registry above — `backend.app.services.clinical_scenario
+.build_clinical_scenario_config`, the sole translation point from persisted
+clinical records to the same schema:
+
+```
+Patient  →  Procedure  →  Vessel (vessels table: baseline_radius_mm,
+                            baseline_length_mm)
+                              │
+                              ├─ Lesion(s) (lesions table)
+                              └─ Stent(s)  (stents table)
+                              │
+                              ▼  build_clinical_scenario_config
+                    backend.app.services.clinical_scenario
+                              │
+                              ▼
+                       ScenarioConfig  (identical schema/shape to the
+                              │         YAML-registry path — §8)
+                              ▼
+        SimulationSessionStore.start(config, monitoring_session_id=...)
+              (the same store/method the preset path uses — no second
+               simulation engine, no bypass)
+```
+
+Field-level mapping and selection rules (each independently covered by
+`tests/backend/test_clinical_scenario.py` and end-to-end by
+`tests/integration/test_clinical_simulation_integration.py`):
+
+| Clinical source | `ScenarioConfig` field | Rule |
+|---|---|---|
+| `vessels.baseline_radius_mm` | `vessel.radius_mm` | Direct |
+| `vessels.baseline_length_mm` | `vessel.length_mm` | Direct |
+| Most recently created lesion (`created_at`, `rowid`-tiebroken) | `stenosis.severity_pct`, `stenosis.length_mm` | Selection, never aggregation; no lesion → `severity_pct=0.0` (honest healthy baseline, never a fabricated row) |
+| Most recently created **deployed** stent (`deployment_state == "deployed"`, others filtered out first) | `stent.present`, `stent.effectiveness` | No deployed stent → `stent.present=False`; deployed with `effectiveness IS NULL` → falls back to `physics.stent.DEFAULT_STENT_EFFECTIVENESS` (0.85), reported as source `"fallback"` vs. `"clinical"` |
+| `lesions.location_frac`, `stents.location_frac` | *(none)* | Never read — no position-along-vessel concept exists anywhere in the physics engine (§7) |
+
+Validation: `vessel_id`/`scenario_id` are mutually exclusive on
+`MonitoringSessionCreateRequest` (a request with both is rejected, HTTP 422,
+by a Pydantic model validator — never resolved by an undocumented
+precedence rule); vessel ownership (`vessel.patient_id`/`procedure_id`
+matching the request) is checked both at `MonitoringSession` create time and
+again, defensively, at start time; a lesion longer than its own vessel is
+rejected at record-creation time (`POST /vessels/{id}/lesions`) and would be
+rejected again at start time if one somehow existed regardless. See
+`docs/limitations.md`'s "Core clinical/monitoring layer limitations" for the
+full behavioral catalog and `docs/api.md` for the request/response contract.
 
 ## 9. ML architecture
 
@@ -345,12 +470,28 @@ The six pre-existing fields are byte-for-value unchanged. See §16.D.
 **Startup**: FastAPI `lifespan` loads and validates `config/scenarios/*.yaml`
 into the scenario-registry singleton. The ML model is *not* loaded yet.
 
-**Simulation**: `POST /simulation/start {scenario_id}` → registry lookup →
-`simulation_session._run_scenario` calls `simulate`/`simulate_after_stent` →
-`run_simulation` computes the complete trajectory synchronously → a new
-`SimulationSession` is cached in `SimulationSessionStore` → the response
-returns `session_id` + a relative `ws_url`. The frontend then opens
-`WS /simulation/{session_id}/stream`, which replays the cached trajectory (§7, §12).
+**Simulation (standalone preset)**: `POST /simulation/start {scenario_id}` →
+registry lookup → `simulation_session._run_scenario` calls
+`simulate`/`simulate_after_stent` → `run_simulation` computes the complete
+trajectory synchronously → a new `SimulationSession` is cached in
+`SimulationSessionStore` → the response returns `session_id` + a relative
+`ws_url`. The frontend then opens `WS /simulation/{session_id}/stream`,
+which replays the cached trajectory (§7, §12).
+
+**Simulation (patient-specific clinical)**: `POST /monitoring/sessions
+{patient_id, procedure_id?, vessel_id}` persists a `MonitoringSession` row
+(status `created`, no simulation yet) → `POST /monitoring/sessions/{id}
+/start` calls `clinical_scenario.build_clinical_scenario_config` (§8a) to
+derive a `ScenarioConfig` from that vessel's current lesion/stent rows,
+re-validated fresh at start time (never cached from create time, so a
+lesion/stent added between create and start is picked up) → the exact same
+`SimulationSessionStore.start()` used above runs it, this time also
+recording `monitoring_session_id` on the `SimulationSession` → the response
+carries the same `simulation_session_id`/`ws_url` shape, and the frontend
+attaches to it via the same WS stream/replay machinery (§7, §12) with no
+code path difference from that point on. Vessel geometry, ML inference, and
+persisted measurements/predictions/events (§6) all behave identically for a
+clinically-derived session as for a preset one.
 
 **ML**: on each WebSocket tick, `simulation_stream` reuses
 `datasets.stentguard_datasets.features.extract_features_from_result`
@@ -496,14 +637,21 @@ item below was verified by direct inspection of code, not inferred.
 `"geometry": {"nodes": [...]}`, implying a spatial node mesh; Section 11's
 original model was a 3-node RC-network integrated with `scipy.solve_ivp`.
 
-**As-built**: the implemented model (`docs/mathematical_model.md`) is
-purely algebraic, has no spatial discretization within a segment, and no
-node mesh anywhere. `GeometrySummary` reports four lumped scalars
+**As-built**: the implemented *physics* model (`docs/mathematical_model.md`)
+is purely algebraic, has no spatial discretization within a segment, and no
+physics node mesh anywhere. `GeometrySummary` reports four lumped scalars
 (`baseline_radius_mm`, `effective_radius_mm`, `vessel_length_mm`,
 `stenosis_length_mm`). This is documented in `docs/mathematical_model.md` §1
 as an explicit, approved supersession — not an unintentional gap — but the
 node-mesh framing in Section 24's example should be read as aspirational/
-historical, never as current behavior.
+historical, never as a description of the *physics engine's* current
+behavior. Separately, and added later (Core Phase 2F, §7a), a real
+*visualization*-only spatial payload (`StreamFrame.vessel_geometry`, 21
+boundary points) was added purely for rendering — it is derived geometry,
+not a second physics computation, and carries real pressure/velocity values
+at only its two true endpoints. Section 24's illustrative example is
+therefore closer to true for the *rendering* layer than it ever was
+intended to be for the physics layer, purely by later, independent addition.
 
 ### B. Scenario fields
 
@@ -599,7 +747,46 @@ extension consistent with the draft's own "no domain logic in the wrong
 layer" principle, not a violation of it, but it is additive relative to
 Section 31 and worth naming explicitly.
 
-## 17. Related documents
+## 17. Real vs. simulated vs. derived vs. predicted
+
+Every value a client can observe, classified by its actual origin (verified
+against the source module in each row, not assumed from field naming):
+
+| Field / element | Source | Category | Used by physics? | Used by ML? | Used by visualization? |
+|---|---|---|---|---|---|
+| `vessels.baseline_radius_mm`/`baseline_length_mm` | User-entered via `ClinicalContextPanel` → SQLite | REAL CLINICAL (synthetic demo data, never real PHI) | Yes (§8a) | No | No |
+| `lesions.severity_pct`/`length_mm` | User-entered → SQLite | REAL CLINICAL | Yes, if vessel-linked (§8a) | No | No |
+| `lesions.location_frac`, `stents.location_frac` | User-entered → SQLite | REAL CLINICAL, STORED ONLY | No | No | No |
+| `stents.effectiveness`, `deployment_state` | User-entered → SQLite | REAL CLINICAL | Yes, if deployed + vessel-linked (§8a) | No | No |
+| `config/scenarios/*.yaml` preset values | Committed config file | STATIC CONFIGURATION | Yes (§8) | No | No |
+| `SimulationResult.{time,flow,pressure,velocity,pressure_drop}` | `run_simulation` (real algebraic solver) | SIMULATED | — (is physics output) | Feature source (windowed) | Two endpoint values only |
+| `summary_metrics` (`GET /metrics/{id}`) | Aggregated from the above, at session start | SIMULATED (derived aggregate, no re-simulation) | No | No | No |
+| Dense `VesselState` geometry (`s_frac`, `x_mm`, `y_mm`, `radius_mm`, all 21 nodes) | `dense_vessel_state_from_result`/`stenosis_profile`/`vessel_geometry` | DERIVED (real narrowing shape, schematic layout — see §7a) | No | No | Yes |
+| Dense-node `pressure_mmhg`/`velocity_m_s` (19 interior nodes) | — | NOT MODELED (explicitly `None`, never fabricated) | — | — | — |
+| Dense-node `pressure_mmhg`/`velocity_m_s` (2 endpoint nodes) | Same `SimulationResult` values above | SIMULATED | — | — | Yes |
+| `ml_prediction.flow_state`/`.confidence` | `InferenceService.predict()` on the frozen Random Forest | ML PREDICTED | No | — (is the ML output) | Yes (status dot, ML panel) |
+| `measurements`/`predictions`/`events` (SQLite, monitoring-linked sessions only) | Throttled copies of the above, written by `simulation_stream._record_monitoring_snapshot` | SIMULATED / ML PREDICTED (persisted copies, not independently computed) | No | No | Read path only (`GET .../measurements` etc.) |
+| Centerline undulation, lumen fill color, flow-state status-dot color | Fixed constants in `vessel_geometry.py`/`VesselCanvas.tsx` | STATIC CONFIGURATION | No | No | Yes (decorative/layout only) |
+
+## 18. Claims audit
+
+Assessed against the actual, verified implementation above — not against
+intent or aspiration. Each common project-description term is classified
+`SUPPORTED`, `PARTIALLY SUPPORTED`, or `NOT ESTABLISHED`.
+
+| Claim | Status | Basis |
+|---|---|---|
+| "Real-time streaming" | **PARTIALLY SUPPORTED** — precise term: *real-time streaming/replay of a precomputed simulation*. The full trajectory is computed synchronously and cached at session-start time (§7, §12); the WebSocket then replays it paced at a fixed 25 Hz / 1:1 sim-to-wall-clock ratio (§6). There is no incremental/live solver step happening per tick. |
+| "Patient-specific simulation" | **SUPPORTED**, with a stated boundary — the simulated `ScenarioConfig` genuinely derives from a real vessel's own recorded lesion/stent rows (§8a), verified causally (changing a recorded severity/effectiveness changes the resulting simulation's output). Not patient-specific in the sense of real anatomy, calibrated parameters, or validated physiology (`docs/mathematical_model.md` §5) — "patient-specific" describes which recorded clinical values feed the model, not clinical fidelity of the model itself. |
+| "AI" / "machine learning" | **SUPPORTED**, scope-limited — a real, trained `RandomForestClassifier` (`docs/ml_methodology.md`) classifies windowed simulated signals into one of four synthetic severity classes. Not deep learning, not a diagnostic AI, and trained/evaluated entirely on synthetic simulator output, never real patient signals. |
+| "Clinical monitoring" | **PARTIALLY SUPPORTED** — a real Patient→Procedure→Vessel→Lesion→Stent→MonitoringSession→live-stream pipeline exists and functions end-to-end (§8a, §11). It is explicitly **not** clinical monitoring of a real patient: every disclaimer in this repository states the system "does not diagnose, does not measure a real patient." |
+| "Hemodynamics" | **PARTIALLY SUPPORTED** — real, algebraic Hagen–Poiseuille-inspired pressure/flow/resistance relationships (`docs/mathematical_model.md` §3) genuinely respond to stenosis/stent parameters. Not a spatially-resolved hemodynamic field, not CFD, not validated against measured hemodynamic data. |
+| "Prediction" | **SUPPORTED**, with the disclaimer always attached — `ml_prediction`/`POST /ml/predict` return a real model output (`predict_proba`-derived confidence), always paired with `NON_CLINICAL_DISCLAIMER` (§13, §16.C). Never a diagnostic probability. |
+| "3D" | **NOT ESTABLISHED**. The physics model is 0D (§7); the visualization is a 2D layout (`vessel_geometry.py`'s own module docstring: "a plain 2D Cartesian model/layout space... explicitly NOT screen pixels"). No 3D representation exists anywhere in this repository. |
+| "CFD" | **NOT ESTABLISHED** — explicitly and repeatedly disclaimed as *not* CFD in `docs/mathematical_model.md` §5 and `docs/limitations.md`. No mesh, no Navier–Stokes, no turbulence model. |
+| "Accuracy" (of the ML classifier) | **SUPPORTED for the stated, narrow claim only** — 0.9225 test accuracy is a real, reproducible number (`docs/ml_methodology.md` §6) for classifying *synthetic simulator output* into synthetic severity classes. It is not, and must never be presented as, diagnostic accuracy against real patient outcomes — no such evaluation exists anywhere in this repository. |
+
+## 19. Related documents
 
 - [`docs/api.md`](api.md) — full REST + WebSocket contract reference.
 - [`docs/ml_methodology.md`](ml_methodology.md) — dataset, features,

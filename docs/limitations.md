@@ -199,17 +199,46 @@ Each item is tagged with its status:
 
 ## Core clinical/monitoring layer limitations
 
-- **Recorded lesion/stent metadata never drives the simulated physics**
-  (implemented, scope-limited — a deliberate boundary, not an oversight).
-  `POST /vessels/{id}/lesions`/`.../stents` persist a severity/length/
-  effectiveness a user enters through `ClinicalContextPanel` into SQLite for
-  display only (`VesselSummary`); the actual simulated scenario a
-  `MonitoringSession` runs is always one of the five fixed
-  `config/scenarios/*.yaml` presets, selected independently by
-  `scenario_id`. Entering "80% severity" clinically and picking the
-  `healthy` scenario produces a healthy trajectory — this is not
-  reconciled anywhere, by design (wiring recorded clinical values into
-  scenario selection is out of scope for Core Phase 2H).
+- **Recorded lesion/stent metadata now drives the simulated physics (Core
+  Phase 2I, `backend/app/services/clinical_scenario.py`) — this supersedes
+  the earlier Phase 2H boundary** (implemented). A `MonitoringSession`
+  created with a `vessel_id` (mutually exclusive with `scenario_id` — a
+  request carrying both is rejected with 422) derives its `ScenarioConfig`
+  directly from that vessel's own recorded rows at start time:
+  `vessels.baseline_radius_mm`/`baseline_length_mm` map straight to
+  `ScenarioConfig.vessel`; the **most recently created lesion** (by
+  `created_at`, `rowid`-tiebroken) supplies `stenosis.severity_pct`/
+  `length_mm` (no lesion recorded → an honest 0%-stenosis healthy baseline,
+  never a fabricated row); the **most recently created *deployed* stent**
+  supplies `stent.effectiveness` (a `planned`/`retrieved` stent is ignored;
+  a deployed stent with no recorded effectiveness falls back to the
+  existing named constant `physics.stent.DEFAULT_STENT_EFFECTIVENESS`,
+  0.85, tagged `"fallback"` rather than `"clinical"` so the two are always
+  distinguishable). Multiple lesions/stents are a *selection*, never an
+  aggregation — verified end-to-end by
+  `tests/integration/test_clinical_simulation_integration.py`'s causality
+  tests (e.g. changing a vessel's recorded lesion severity between two
+  monitoring sessions changes the resulting real `SimulationSession`'s
+  `stenosis_percentage` by exactly the expected amount) and by a manual
+  browser/API E2E pass against the real on-disk SQLite database. The
+  **standalone `scenario_id` path is unchanged and still available** — a
+  `MonitoringSession` created with `scenario_id` (no `vessel_id`) still
+  runs one of the five fixed `config/scenarios/*.yaml` presets exactly as
+  before this phase.
+  - **Still not modeled, unchanged from before**: `lesions.location_frac`
+    and `stents.location_frac` are persisted (for display only) but never
+    read into `ScenarioConfig` — the 0D physics engine has no
+    position-along-vessel concept for either a stenosis or a stent (see
+    `docs/mathematical_model.md` §4). This is the same boundary the
+    superseded bullet above described; only the "clinical values never
+    reach the physics at all" claim was stale, not the location-fidelity
+    boundary.
+  - **UI gap, not a backend limitation**: `ClinicalContextPanel`'s "Add
+    stent" form requires a numeric `effectiveness` client-side
+    (`Number.parseFloat` + range check) and has no way to submit one with
+    the field left empty — a NULL-effectiveness deployed stent (and its
+    documented 0.85 fallback) can currently only be created via a direct
+    API call or the automated test suite, not through this browser form.
 - **`MonitoringSession` and `SimulationSession` are pointers, never
   duplicated data** (implemented). `backend/app/schemas/monitoring.py`'s
   `MonitoringSession` carries only `simulation_session_id`; it stores no
