@@ -200,10 +200,12 @@ process-wide instance, `reset_x_cache()` is a test-only hook:
 - `dataset_info` — reads the dataset-generation experiment record the
   currently-served model's manifest points to.
 
-**Settings** (`backend/app/core/settings.py`) currently expose exactly one
-consumed field: `cors_origins` (from `STENTGUARD_CORS_ORIGINS`, default
-`http://localhost:5173`). `STENTGUARD_ENV`/`LOG_LEVEL`/`HOST`/`PORT` are
-documented in `.env.example` but read by no route or startup path today.
+**Settings** (`backend/app/core/settings.py`) expose two consumed fields:
+`cors_origins` (from `STENTGUARD_CORS_ORIGINS`, default
+`http://localhost:5173`) and `log_level` (from `STENTGUARD_LOG_LEVEL`,
+default `INFO`, applied to the root logger once via `logging.basicConfig`
+in `main.py`'s `lifespan`). `STENTGUARD_ENV`/`HOST`/`PORT` were removed from
+`.env.example` — nothing ever read them.
 
 **Error handling**: a single registered exception handler maps
 `InferenceRequestError` (raised only by `POST /ml/predict`'s validation) to

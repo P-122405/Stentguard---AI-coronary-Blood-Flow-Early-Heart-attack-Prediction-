@@ -123,7 +123,7 @@ Prerequisites: Ubuntu Linux, Python 3.12.3, Node.js 24.18.0 / npm 11.16.0.
 ```bash
 python3 -m venv .venv && source .venv/bin/activate
 pip install fastapi uvicorn[standard] pydantic pydantic-settings pyyaml \
-            numpy scipy scikit-learn joblib pyarrow \
+            numpy scikit-learn joblib pyarrow \
             pytest pytest-asyncio httpx hypothesis
 uvicorn backend.app.main:app --reload
 ```
@@ -132,9 +132,10 @@ The backend is run directly from source (no `pip install -e .` step) — this
 matches how the test suite itself runs (`pyproject.toml`'s
 `[tool.pytest.ini_options] pythonpath = ["."]`), and is why every command
 above must be run from the repository root, not from inside `backend/`.
-`pandas` is a declared `pyproject.toml` dependency but is not actually
-required by any code path (`ml/stentguard_ml/features/loader.py` uses
-`pyarrow` directly) and is not installed in the reference `.venv/`.
+Neither `pandas` nor `scipy` is imported by any code path
+(`ml/stentguard_ml/features/loader.py` uses `pyarrow` directly, and the
+simulator is pure-Python arithmetic) — both were removed from
+`pyproject.toml`'s dependency list rather than left as dead declarations.
 
 **Frontend** (from `frontend/`):
 

@@ -39,6 +39,7 @@ records only (see ``backend.app.schemas.patient``'s own docstring).
 """
 from __future__ import annotations
 
+import logging
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 
@@ -75,7 +76,12 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     SQLite connection (``backend.app.core.db.get_connection``) so a
     filesystem/schema problem also fails fast and visibly at startup,
     matching the scenario registry's own convention -- never a dataset
-    file, never the ML model."""
+    file, never the ML model.
+
+    Also applies ``Settings.log_level`` to the root logger via
+    ``logging.basicConfig`` -- exactly once, at startup, never
+    re-applied mid-request."""
+    logging.basicConfig(level=get_settings().log_level)
     get_scenario_registry()
     get_connection()
     yield

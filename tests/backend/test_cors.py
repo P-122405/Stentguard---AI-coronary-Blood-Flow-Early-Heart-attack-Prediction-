@@ -114,13 +114,39 @@ def test_settings_does_not_declare_any_filesystem_model_or_dataset_field():
 
 
 def test_unrelated_stentguard_variables_do_not_raise(monkeypatch):
-    # extra="ignore": documented-but-currently-unused STENTGUARD_* vars
-    # from .env.example must never break settings construction.
+    # extra="ignore": an undeclared STENTGUARD_* var (ENV/HOST/PORT were
+    # removed from .env.example -- nothing ever read them) must never
+    # break settings construction. STENTGUARD_LOG_LEVEL is a real,
+    # modeled field now (see test_log_level_* below) -- included here
+    # too, to confirm it coexists fine with a genuinely unrelated one.
     monkeypatch.setenv("STENTGUARD_ENV", "development")
     monkeypatch.setenv("STENTGUARD_LOG_LEVEL", "INFO")
-    monkeypatch.setenv("STENTGUARD_HOST", "127.0.0.1")
-    monkeypatch.setenv("STENTGUARD_PORT", "8000")
     Settings()  # must not raise
+
+
+def test_log_level_defaults_to_info():
+    settings = Settings()
+    assert settings.log_level == "INFO"
+
+
+def test_log_level_is_read_from_the_environment(monkeypatch):
+    monkeypatch.setenv("STENTGUARD_LOG_LEVEL", "DEBUG")
+    settings = Settings()
+    assert settings.log_level == "DEBUG"
+
+
+def test_log_level_is_case_insensitive(monkeypatch):
+    monkeypatch.setenv("STENTGUARD_LOG_LEVEL", "debug")
+    settings = Settings()
+    assert settings.log_level == "DEBUG"
+
+
+def test_invalid_log_level_raises(monkeypatch):
+    from pydantic import ValidationError
+
+    monkeypatch.setenv("STENTGUARD_LOG_LEVEL", "NOT_A_LEVEL")
+    with pytest.raises(ValidationError):
+        Settings()
 
 
 def test_get_settings_is_a_cached_singleton():

@@ -18,8 +18,9 @@ replace, the live auto-generated OpenAPI docs at `GET /openapi.json` (or
 `/docs`) when the backend is running.
 
 **Base URL**: `http://localhost:8000` by default (`VITE_API_BASE_URL` on the
-frontend side; the backend itself binds per `STENTGUARD_HOST`/
-`STENTGUARD_PORT`, both currently unused by any route — see `.env.example`).
+frontend side; the backend's bind host/port are whatever the `uvicorn`
+invocation passes — there is no `STENTGUARD_HOST`/`STENTGUARD_PORT` setting,
+see `.env.example`).
 
 **Authentication**: none. There is no auth mechanism anywhere in this
 backend — every endpoint below is unauthenticated. This is an accepted MVP

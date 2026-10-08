@@ -1,19 +1,20 @@
 """Application settings (Phase 6 Step 1; Section 25: "core/ (settings)";
 Section 38: "CORS restricted to the known frontend origin").
 
-Scoped to exactly what this step needs: the CORS-allowed origin list
-read from ``STENTGUARD_CORS_ORIGINS`` -- already declared, but unused
-until now, in ``.env.example``. No model path, dataset path, training
-configuration, or simulation parameter lives here; this is application
-wiring only (Section 31: ``backend/`` "Must not contain: Physics
-equations, model-fitting logic"). ``.env.example`` also documents
-``STENTGUARD_ENV``/``STENTGUARD_LOG_LEVEL``/``STENTGUARD_HOST``/
-``STENTGUARD_PORT``, none of which any current route or startup path
-needs -- they are deliberately not modeled here; adding fields nothing
-reads yet would be exactly the "giant global settings system for
-future phases" this step is scoped away from. ``extra="ignore"`` lets
-those already-documented, currently-unused variables coexist in a
-developer's ``.env`` without this model rejecting them.
+Two fields are modeled: the CORS-allowed origin list
+(``STENTGUARD_CORS_ORIGINS``) and the Python logging level
+(``STENTGUARD_LOG_LEVEL``), both actually read by startup code (see
+``log_level``'s own docstring below for where). No model path, dataset
+path, training configuration, or simulation parameter lives here; this
+is application wiring only (Section 31: ``backend/`` "Must not
+contain: Physics equations, model-fitting logic"). ``.env.example``
+previously also documented ``STENTGUARD_ENV``/``STENTGUARD_HOST``/
+``STENTGUARD_PORT`` -- removed (not modeled here, and nothing ever read
+them) rather than left as dead documentation; adding fields nothing
+reads would be exactly the "giant global settings system for future
+phases" this step is scoped away from. ``extra="ignore"`` lets an
+unrelated variable coexist in a developer's ``.env`` without this model
+rejecting them.
 
 Caching mirrors every other service in this codebase
 (``backend.app.services.scenario_registry``/``inference``'s own
@@ -22,12 +23,14 @@ competing cache mechanism.
 """
 from __future__ import annotations
 
-from typing import Annotated
+from typing import Annotated, Literal
 
 from pydantic import Field, field_validator
 from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
 
 _DEFAULT_CORS_ORIGINS = ("http://localhost:5173",)
+
+LogLevel = Literal["DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"]
 
 
 class Settings(BaseSettings):
@@ -39,6 +42,11 @@ class Settings(BaseSettings):
     ``.env.example`` already documents (Vite's own default dev-server
     port) -- never a wildcard, so an unconfigured deployment fails
     closed rather than open (Section 38).
+
+    ``log_level`` defaults to ``INFO``; applied to the root logger once,
+    at startup, by ``backend.app.main``'s ``lifespan`` via
+    ``logging.basicConfig(level=...)`` -- never read a second time
+    mid-request.
     """
 
     model_config = SettingsConfigDict(env_prefix="STENTGUARD_", env_file=".env", extra="ignore")
@@ -52,6 +60,11 @@ class Settings(BaseSettings):
     # receives the raw string.
     cors_origins: Annotated[list[str], NoDecode] = Field(
         default_factory=lambda: list(_DEFAULT_CORS_ORIGINS)
+    )
+
+    log_level: LogLevel = Field(
+        default="INFO",
+        description="Python logging level name applied to the root logger at startup.",
     )
 
     @field_validator("cors_origins", mode="before")
@@ -68,6 +81,18 @@ class Settings(BaseSettings):
         if isinstance(value, str):
             origins = [origin.strip() for origin in value.split(",") if origin.strip()]
             return origins or list(_DEFAULT_CORS_ORIGINS)
+        return value
+
+    @field_validator("log_level", mode="before")
+    @classmethod
+    def _uppercase_log_level(cls, value: object) -> object:
+        """Case-insensitive, matching how most shells/CI set env vars
+        (``info``/``Info``/``INFO`` all resolve identically) -- a
+        value outside the five standard names still fails pydantic's
+        own ``Literal`` validation after this normalization, never
+        silently accepted."""
+        if isinstance(value, str):
+            return value.upper()
         return value
 
 

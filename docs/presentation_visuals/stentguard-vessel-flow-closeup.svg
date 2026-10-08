@@ -1,0 +1,62 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="900" viewBox="0 0 1600 900" role="img" aria-labelledby="title desc">
+  <title id="title">StentGuard simulated vessel narrowing close-up</title>
+  <desc id="desc">A schematic cutaway of a narrowed vessel with simulated flow streamlines, particles, and illustrative pressure and velocity indicators. Not to scale and not clinical imaging.</desc>
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#183F52"/><stop offset="1" stop-color="#245D65"/></linearGradient>
+    <linearGradient id="wall" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#F2B7A7"/><stop offset="1" stop-color="#D87972"/></linearGradient>
+    <linearGradient id="lumen" x1="0" y1="0" x2="1" y2="0"><stop stop-color="#B6555A"/><stop offset=".45" stop-color="#973E4B"/><stop offset="1" stop-color="#C45E62"/></linearGradient>
+    <linearGradient id="stenosis" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#E7A08C"/><stop offset="1" stop-color="#B8565B"/></linearGradient>
+    <marker id="arrow" markerWidth="12" markerHeight="12" refX="10" refY="6" orient="auto"><path d="M1 1 L11 6 L1 11Z" fill="#A9E0D3"/></marker>
+    <filter id="shadow" x="-20%" y="-30%" width="140%" height="160%"><feDropShadow dx="0" dy="12" stdDeviation="14" flood-color="#092630" flood-opacity=".35"/></filter>
+    <style>
+      text{font-family:Arial,Helvetica,sans-serif;fill:#F5F7F2}.eyebrow{font-size:15px;font-weight:700;letter-spacing:2px;fill:#A9E0D3}.title{font-size:44px;font-weight:700}.sub{font-size:20px;fill:#C4DAD5}.label{font-size:15px;font-weight:700;letter-spacing:1px}.small{font-size:14px;fill:#C4DAD5}
+    </style>
+  </defs>
+  <rect width="1600" height="900" fill="url(#bg)"/>
+  <g opacity=".08" fill="none" stroke="#D6EEE7" stroke-width="1">
+    <path d="M0 120 C360 20 580 250 910 135 S1320 20 1600 140"/><path d="M0 155 C355 55 588 282 915 170 S1325 55 1600 175"/>
+    <path d="M0 760 C360 650 580 880 910 765 S1320 650 1600 770"/><path d="M0 795 C355 685 588 912 915 800 S1325 685 1600 805"/>
+  </g>
+  <path d="M0 0H1600V16H0Z" fill="#D8773C"/>
+  <text x="90" y="100" class="eyebrow">STENTGUARD · SIMULATED HEMODYNAMICS</text>
+  <text x="90" y="162" class="title">From vessel geometry to flow signals</text>
+  <text x="90" y="202" class="sub">A conceptual cutaway of how a narrowed segment changes the modelled flow path</text>
+
+  <g filter="url(#shadow)">
+    <path d="M105 340 H480 C565 340 609 381 682 412 C741 438 850 438 918 412 C991 381 1035 340 1120 340 H1495 V640 H1120 C1035 640 991 599 918 568 C850 542 741 542 682 568 C609 599 565 640 480 640 H105Z" fill="url(#wall)" stroke="#F6C9B7" stroke-width="4"/>
+    <path d="M105 416 H480 C565 416 615 447 691 468 C747 484 839 484 909 468 C985 447 1035 416 1120 416 H1495 V564 H1120 C1035 564 985 533 909 512 C839 496 747 496 691 512 C615 533 565 564 480 564 H105Z" fill="url(#lumen)" stroke="#8F3B48" stroke-width="2"/>
+  </g>
+  <path d="M107 340 H480 C565 340 609 381 682 412 C741 438 850 438 918 412 C991 381 1035 340 1120 340 H1495" fill="none" stroke="#F8D0BE" stroke-width="5" opacity=".8"/>
+  <path d="M107 640 H480 C565 640 609 599 682 568 C741 542 850 542 918 568 C991 599 1035 640 1120 640 H1495" fill="none" stroke="#BD6261" stroke-width="5" opacity=".8"/>
+
+  <g fill="none" stroke="#A9E0D3" stroke-linecap="round" opacity=".92">
+    <path d="M150 453 C390 453 526 453 657 472 C743 485 846 485 946 472 C1100 453 1244 453 1440 453" stroke-width="5" marker-end="url(#arrow)"/>
+    <path d="M150 480 C405 480 530 480 682 484 C775 487 860 487 955 484 C1120 480 1260 480 1440 480" stroke-width="3" opacity=".62" marker-end="url(#arrow)"/>
+    <path d="M150 527 C390 527 526 527 657 508 C743 495 846 495 946 508 C1100 527 1244 527 1440 527" stroke-width="5" marker-end="url(#arrow)"/>
+  </g>
+  <g fill="#F7D9C8" stroke="#FDEEE3" stroke-width="2">
+    <circle cx="199" cy="469" r="7"/><circle cx="316" cy="508" r="6"/><circle cx="450" cy="464" r="8"/><circle cx="612" cy="490" r="6"/><circle cx="812" cy="476" r="6"/><circle cx="1050" cy="514" r="7"/><circle cx="1210" cy="463" r="6"/><circle cx="1370" cy="505" r="8"/>
+  </g>
+
+  <g>
+    <path d="M790 299 V355" stroke="#F4C386" stroke-width="2" stroke-dasharray="5 6"/>
+    <rect x="692" y="250" width="196" height="42" rx="21" fill="#F4C386"/>
+    <text x="713" y="277" font-size="14" font-weight="700" fill="#183342" letter-spacing=".8">NARROWED SEGMENT</text>
+    <path d="M318 601 V669 H204" fill="none" stroke="#A9E0D3" stroke-width="2"/>
+    <circle cx="318" cy="601" r="5" fill="#A9E0D3"/>
+    <text x="108" y="702" class="label">UPSTREAM</text>
+    <text x="108" y="726" class="small">Scenario input</text>
+    <path d="M1286 601 V669 H1396" fill="none" stroke="#A9E0D3" stroke-width="2"/>
+    <circle cx="1286" cy="601" r="5" fill="#A9E0D3"/>
+    <text x="1320" y="702" class="label">DOWNSTREAM</text>
+    <text x="1320" y="726" class="small">Pressure / flow output</text>
+  </g>
+
+  <g transform="translate(335 752)">
+    <rect width="930" height="70" rx="10" fill="#143642" stroke="#5B8787" stroke-width="1.5"/>
+    <circle cx="34" cy="35" r="7" fill="#F4C386"/>
+    <text x="58" y="31" class="label">MODEL NOTE</text>
+    <text x="58" y="54" class="small">Algebraic reduced-order simulation · schematic, not to scale · not CFD or medical imaging</text>
+  </g>
+  <text x="90" y="862" class="small">Illustrative research output only · no patient-specific or clinical interpretation.</text>
+</svg>
