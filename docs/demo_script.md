@@ -45,10 +45,12 @@ status change 1:40–3:00, continuous run past 60 s 3:00–4:20, closing
 
 **3. Read the patient list.**
 - **Do:** Point to the four rows.
-- **Screen:** Each row shows the vessel (`LAD segment 1`), **Lesion before
-  stent** `80%`, effectiveness (0.95, 0.85, 0.60, 0.30), **Narrowing after
-  stent** (4%, 12%, 32%, 56%), the stent model and deployment state
-  `deployed`.
+- **Screen:** Each row shows a status badge -- **✓ within healthy range
+  (pressure drop 1.03x)**, **! deviating (1.10x)**, **! deviating (1.55x)**,
+  **!! significantly deviating (4.85x)** -- then the vessel (`LAD segment
+  1`), **Lesion before stent** `80%`, effectiveness (0.95, 0.85, 0.60,
+  0.30), **Narrowing after stent** (4%, 12%, 32%, 56%), the stent model and
+  deployment state `deployed`.
 - **Say:** "The patient is the entry point. Clicking one opens their
   analysis and starts monitoring. A patient with no vessel or no deployed
   stent can't be monitored, and the analysis view says why."
@@ -58,12 +60,21 @@ status change 1:40–3:00, continuous run past 60 s 3:00–4:20, closing
 - **Screen:** The analysis view opens and starts by itself: the stented
   patient on the left and the **Healthy reference (simulated)** on the
   right, each with live readings above its vessel, both vessels at the same
-  scale; with 0.95 effectiveness only a
-  4% narrowing remains, so the two look almost identical. On the pressure
-  and flow charts the solid patient line and the dashed reference line lie
-  on top of each other. The **Comparison** panel shows **✓ within healthy
-  range**, pressure-drop ratio **1.03x**, and, after about 3.2 s, ML class
-  **healthy** (confidence 0.89 in the 2026-10-09 run).
+  scale and each annotated with its **Min. lumen diameter** (3.84 mm, 4%
+  narrowing, against 4.00 mm). The **Comparison** panel leads with a large
+  **✓ Within healthy range** badge and "Pressure drop is 1.03 times the
+  healthy reference", then the table of what differs: lumen area 11.58 vs
+  12.57 mm² (92.2% of healthy), peak velocity at the narrowing 0.242 vs
+  0.223 m/s (1.09x). **Physics comparison** and **ML classifier** sit side
+  by side; after about 3.2 s the classifier says **healthy** (confidence
+  0.89 in the 2026-10-09 run).
+- **Do:** Scroll to **Metrics**.
+- **Screen:** The first chart, **Pressure drop across the vessel**, starts
+  at 0: the solid patient line peaks at 0.480 mmHg, just above the dashed
+  reference at 0.468 mmHg. **Velocity at the narrowest section** is next.
+  **Deviation from healthy** shows the ratio as a flat line at 1.03, just
+  under the dotted **1.08** line, inside the band labelled *within healthy
+  range* (log axis 0.8 to 5).
 - **Say:** "The reference is the same vessel simulated with no lesion and no
   stent, through the same simulator. A well-deployed stent tracks it almost
   exactly — the pressure drop is only 3% higher."
@@ -74,10 +85,14 @@ status change 1:40–3:00, continuous run past 60 s 3:00–4:20, closing
 - **Do:** Click **All patients** (this stops Patient A), then the
   **Patient C - under-expanded stent** card.
 - **Screen:** A clearly narrower patient vessel beside the unchanged
-  reference. The dashed reference line now sits below the solid patient
-  pressure line. **Comparison**: **! deviating**, ratio **1.55x**; ML class
-  **mild** (0.98). The **Events** list gains a `comparison_status_changed`
-  (warning) entry.
+  reference, annotated **Min. lumen diameter 2.72 mm (32% narrowing)**.
+  **Comparison**: **! Deviating**, "Pressure drop is 1.55 times the healthy
+  reference"; lumen area 5.81 mm² (46.2% of healthy); peak velocity at the
+  narrowing 0.482 vs 0.223 m/s (2.16x); ML class **mild** (0.98). On the
+  **Pressure drop** chart the patient peaks at 0.726 mmHg against 0.468;
+  on **Velocity at the narrowest section** the patient line is more than
+  twice the reference. The **Events** list gains a
+  `comparison_status_changed` (warning) entry.
 - **Say:** "Effectiveness 0.60 leaves 32% of the lesion. The pressure drop
   across the vessel is now 55% higher than the healthy reference, and the
   status changes level."
@@ -85,23 +100,38 @@ status change 1:40–3:00, continuous run past 60 s 3:00–4:20, closing
 **6. Switch to the failing stent.**
 - **Do:** Click **All patients**, then the **Patient D - failing stent**
   card.
-- **Screen:** A marked narrowing. **Comparison**: **!! significantly
-  deviating**, ratio **4.85x**, pressure difference up to about +1.8 mmHg
-  at peak flow; ML class **moderate** (1.00). A
-  `comparison_status_changed` event with severity `critical`. Further down,
-  the **Velocity through the narrowing** chart shows the patient at about
-  0.83 m/s mean against 0.16 m/s for the reference, and the session-metrics
-  table lists patient, healthy reference and difference: mean pressure drop
-  +385%, total resistance +385%, flow rate "same".
-- **Say:** "At 0.30 effectiveness, 56% of the lesion remains and the
-  pressure drop is almost five times the reference. Flow difference stays
-  at zero: flow is the input of this model, so only pressure can deviate.
-  The thresholds are synthetic labels, not clinical cut-offs."
+- **Screen:** A marked narrowing, **Min. lumen diameter 1.76 mm (56%
+  narrowing)**. **Comparison**: **!! Significantly deviating**, "Pressure
+  drop is 4.85 times the healthy reference"; lumen area 2.43 mm² (19.4% of
+  healthy); peak velocity at the narrowing 1.151 vs 0.223 m/s (5.17x); ML
+  class **moderate** (1.00). A `comparison_status_changed` event with
+  severity `critical`.
+- **Do:** Scroll through **Metrics** from the top.
+- **Screen:** **Pressure drop across the vessel** (axis 0 to 3 mmHg): the
+  patient peaks at 2.27 mmHg, the reference at 0.47. **Velocity at the
+  narrowest section** (axis 0 to 1.5 m/s): 1.15 against 0.22 m/s.
+  **Deviation from healthy** (log axis 0.8 to 10): a flat line at 4.85,
+  above the dotted **3.25** line, in the band labelled *significantly
+  deviating*. Below them, **Absolute pressure (inlet)** has a marked axis
+  break (60 to 63 mmHg) and the caption "The absolute pressures differ by
+  less than 2 mmHg (at most 1.80 mmHg), which is why the difference charts
+  are shown first." **Flow** is one grey line labelled as the same for
+  patient and reference.
+- **Say:** "At 0.30 effectiveness, 56% of the lesion remains: the lumen is
+  a fifth of the healthy area, blood moves five times faster through it,
+  and the pressure drop is almost five times the reference. The absolute
+  pressures barely differ, so the charts lead with the differences. Flow is
+  the input of this model, so it is drawn once. The thresholds are
+  synthetic labels, not clinical cut-offs."
 
 **7. (Optional) The boundary case.**
 - **Do:** Open **Patient B - typical stent result** (0.85) from the list.
-- **Screen:** ML says **healthy** at about 0.68; Comparison says **!
-  deviating** at ratio **1.10x**.
+- **Screen:** **Physics comparison** says **! deviating** at ratio
+  **1.10x**; **ML classifier** says **healthy** at about 0.68. A neutral
+  note says the two methods disagree near the healthy/mild boundary and
+  links to the known limitation; both results stay on screen. On the
+  **Deviation from healthy** chart the line sits just above the 1.08
+  threshold.
 - **Say:** "12% residual sits just above the 10% healthy/mild line. The
   classifier calls it healthy with low confidence; the comparison puts it
   just over the threshold. That is the documented healthy/mild boundary in
@@ -114,8 +144,8 @@ status change 1:40–3:00, continuous run past 60 s 3:00–4:20, closing
   question; point to the clock.
 - **Screen:** The Comparison panel's clock passes **01:00** and keeps
   going. The charts keep scrolling as a rolling window of the last 600
-  frames; there is no jump where the stored beats repeat. Status and ratio
-  stay steady.
+  frames (about 25 per second, paced 1:1 with the wall clock); there is no
+  jump where the stored beats repeat. Status and ratio stay steady.
 - **Say:** "The old dashboard stopped after ten seconds. Now monitoring runs
   until you stop it. Because the waveform is periodic, the backend repeats
   whole cardiac cycles, so time keeps counting up with no seam — a test run
@@ -241,3 +271,19 @@ periods, the beat after the seam is exactly the beat that would follow, so
 there is no jump; a 120 s test run confirmed it. The trade-off, stated in
 `docs/limitations.md`: nothing evolves over time — a long session shows the
 same beat repeated.
+
+**Q13. Why are the absolute pressure curves almost identical?**
+Because in this model the inlet pressure is the fixed outlet pressure plus
+the pressure drop: `P_inlet(t) = P_ref + ΔP_total(t)`, with `P_ref` the same
+fixed 60 mmHg reference pressure for patient and healthy reference
+(`docs/mathematical_model.md` §3, "the downstream circulation is collapsed
+into one fixed reference pressure", §4). The drop itself is
+`ΔP_total(t) = Q(t) · R_total`, and `Q(t)` is the same imposed waveform for
+both runs. With the default vessel the healthy drop peaks at about
+0.47 mmHg, and even the failing stent (56% residual) only raises it to about
+2.27 mmHg, so the two inlet curves differ by at most 1.8 mmHg on top of
+60 mmHg -- about 3%. The narrowing changes the *drop* (and `R_extra`, which
+scales with `1/r_eff⁴` over the 6 mm lesion only), not the 60 mmHg baseline
+both curves sit on. That is why the dashboard leads with the pressure drop,
+the velocity at the narrowing (`v = Q / A(r_eff)`) and their ratio to the
+reference, and keeps absolute pressure below them with a marked axis break.

@@ -128,6 +128,20 @@ boundary (`compute_loop_segment` / `stream_position` in
 `backend/app/services/simulation_stream.py`). Only a degenerate trajectory
 shorter than one cardiac cycle still ends when it has been played out.
 
+**Pacing.** Frames go out on a fixed schedule, one every 40 ms (25 Hz),
+measured from the start of the stream -- not "wait 40 ms after finishing
+the previous frame", which let each frame's own work and the OS timer
+granularity add up to ~19 Hz. `t` is read from the clock, so simulated time
+tracks wall-clock time 1:1 either way (a 30 s test asserts the ratio is
+within 5% of 1 and the rate at least 90% of 25 Hz). If two deadlines land
+on the same 10 ms sample, the second frame is skipped rather than sent with
+a repeated `t`. After a stall longer than one interval the schedule
+restarts from the current time instead of sending a burst. ML scoring of a
+new feature window (~130–220 ms) runs in a worker thread; until it returns,
+frames keep the previous `ml_prediction` and its own `ml_window_index`, so
+scoring never pauses the stream (it used to block it for about a quarter
+of every 0.8 s beat).
+
 **Server → client**, one `StreamFrame` per tick:
 
 ```json
@@ -173,7 +187,23 @@ shorter than one cardiac cycle still ends when it has been played out.
     "pressure_drop_ratio": 123.8,
     "ml_flow_state": "severe",
     "ml_confidence": 0.91,
-    "status": "significantly deviating"
+    "status": "significantly deviating",
+    "pressure_drop_difference_mmhg": 57.7,
+    "stenosis_velocity_difference_m_s": 7.83,
+    "stenosis_velocity_ratio": 25.0,
+    "ml_agrees_with_status": true,
+    "summary": {
+      "patient_stenosis_pct": 80.0, "reference_stenosis_pct": 0.0, "stenosis_difference_pct_points": 80.0,
+      "patient_min_lumen_diameter_mm": 0.8, "reference_min_lumen_diameter_mm": 4.0, "min_lumen_diameter_difference_mm": -3.2,
+      "patient_lumen_area_mm2": 0.503, "reference_lumen_area_mm2": 12.566, "lumen_area_difference_mm2": -12.063,
+      "lumen_area_pct_of_reference": 4.0,
+      "patient_peak_pressure_drop_mmhg": 58.2, "reference_peak_pressure_drop_mmhg": 0.468,
+      "peak_pressure_drop_difference_mmhg": 57.7, "peak_pressure_drop_ratio": 124.4,
+      "patient_peak_stenosis_velocity_m_s": 5.57, "reference_peak_stenosis_velocity_m_s": 0.223,
+      "peak_stenosis_velocity_difference_m_s": 5.35, "peak_stenosis_velocity_ratio": 25.0,
+      "patient_resistance_pa_s_m3": 2.77e9, "reference_resistance_pa_s_m3": 2.23e7, "resistance_ratio": 124.4,
+      "within_healthy_range_max_ratio": 1.08, "deviating_max_ratio": 3.25
+    }
   },
   "ml_window_index": 4
 }
@@ -229,6 +259,33 @@ example (documented as adaptations, not accidental drift — see
   `"deviating"`, above → `"significantly deviating"` (the default demo
   vessel's ratio at the 10% and 50% synthetic class boundaries).
   `ml_flow_state`/`ml_confidence` repeat the patient's current ML class.
+  Comparison view additions (all computed in the backend; the frontend only
+  displays them):
+  - `pressure_drop_difference_mmhg`: patient minus reference total pressure
+    drop at this `t`.
+  - `stenosis_velocity_difference_m_s` / `stenosis_velocity_ratio`: patient
+    minus / divided by reference velocity at the narrowest section at this
+    `t` (the reference's narrowest section is its unnarrowed lumen).
+  - `ml_agrees_with_status`: whether the ML class is in the same band as
+    `status` (healthy ↔ within healthy range, mild ↔ deviating,
+    moderate/severe ↔ significantly deviating — the thresholds sit at
+    those class boundaries); `null` before the first prediction. The
+    dashboard shows a neutral "the two methods disagree" note when `false`
+    (e.g. Patient B: deviating at 1.10x, ML healthy at 0.68).
+  - `summary` (`ComparisonSummary`): per-session patient / reference values,
+    computed once per connection and repeated on every frame: narrowing
+    after the stent (%), minimum lumen diameter (mm, 2 × effective
+    radius), lumen area at the narrowest section (mm² and % of the
+    reference), peak pressure drop and peak velocity at the narrowing
+    (patient, reference, difference, ratio), total resistance (patient,
+    reference, ratio), and the two status thresholds. Every value is read
+    from the two cached `SimulationResult`s (`scenario.stenosis_percentage`,
+    `parameters.effective_radius_m` / `effective_area_m2` /
+    `resistance_total_pa_s_m3`, maxima of `pressure_drop.total` and
+    `velocity.stenosis`) or is a difference/ratio/unit conversion of them —
+    no physics in `backend/`. `peak_pressure_drop_ratio` equals
+    `resistance_ratio` and every frame's `pressure_drop_ratio`, because the
+    drop is flow × a fixed resistance.
 - `ml_window_index` (monitoring redesign): index of the feature window the
   current `ml_prediction` was scored on, counted over the whole continuous
   session — it increases by one per cardiac cycle once windows start, and
@@ -397,7 +454,7 @@ synthetic research/demo data, never real PHI. Mirrored field-for-field in
 | `GET /monitoring/sessions/{id}/measurements/recent` | Most recent `limit` (default 50) measurements |
 | `GET /monitoring/sessions/{id}/predictions` | Persisted prediction history (one row per changed flow-state classification) |
 | `GET /monitoring/sessions/{id}/events` | Persisted event history: `flow_state_severe` (transition into the severe ML class) and `comparison_status_changed` (overall comparison status changed level; severity `info`/`warning`/`critical`) |
-| `GET /monitoring/patient-overview` | The dashboard's patient list: one row per patient with their most recent vessel (`vessel_id`, `vessel_name`, radius, length), latest lesion `lesion_severity_pct`, and latest deployed stent (`stent_model`, `stent_effectiveness`, `stent_deployment_state`; the latest stent of any state if none is deployed), `residual_stenosis_pct` (the narrowing left after the stent — the stenosis percentage monitoring will simulate, from the same clinical scenario configuration and the simulator's `apply_stent`; `null` when not monitorable), plus `monitorable` and a `not_monitorable_reason` when the patient has no vessel or no deployed stent. Read-only. |
+| `GET /monitoring/patient-overview` | The dashboard's patient list: one row per patient with their most recent vessel (`vessel_id`, `vessel_name`, radius, length), latest lesion `lesion_severity_pct`, and latest deployed stent (`stent_model`, `stent_effectiveness`, `stent_deployment_state`; the latest stent of any state if none is deployed), `residual_stenosis_pct` (the narrowing left after the stent — the stenosis percentage monitoring will simulate, from the same clinical scenario configuration and the simulator's `apply_stent`; `null` when not monitorable), `comparison_status` and `pressure_drop_ratio` (the physics comparison status Start Monitoring will show for the current configuration — patient and healthy reference run through the same `_run_scenario` path, compared on peak pressure drop; constant over a session; shown as a badge in the patient list; `null` when not monitorable), plus `monitorable` and a `not_monitorable_reason` when the patient has no vessel or no deployed stent. Read-only. |
 
 **Errors**: `404` for any unknown id, or a `procedure_id`/`vessel_id` that
 does not belong to the given `patient_id`; `409` for an invalid

@@ -136,10 +136,23 @@ technology, was never installed; see §16). No chart library either
 - **Components** — `SimulationPanel` (owns `useSimulation()`, the shared
   session state every child reads; two views — the patient list, and the
   per-patient analysis view a card click opens, which starts monitoring and
-  shows the stented patient and the healthy reference side by side), `VesselCanvas` (Canvas 2D rendering of
-  the lumped geometry + a stent overlay when applicable), `MetricsPanel`
-  (SVG pressure/flow/velocity charts, patient solid vs reference dashed, and
-  a patient / healthy reference / difference session-metrics table),
+  shows the stented patient and the healthy reference side by side), `PatientList`
+  (one card per patient with the backend's physics status badge),
+  `VesselCanvas` (Canvas 2D rendering of the lumped geometry, annotated with
+  the backend's minimum lumen diameter and, for the patient, the percentage
+  narrowing), `ComparisonPanel` (large status badge with a plain-language
+  sentence; patient / reference / difference for narrowing, lumen area, peak
+  pressure drop, peak velocity at the narrowing and resistance; "Physics
+  comparison" and "ML classifier" as two separate results with a neutral
+  note when the backend reports they disagree), `MetricsPanel` (SVG charts
+  in the order that separates patient from reference -- pressure drop
+  across the vessel and velocity at the narrowest section, patient solid vs
+  reference dashed on zero-based axes; the pressure-drop ratio on a
+  labelled log axis with the two thresholds and three status bands;
+  absolute pressure with a marked axis break; flow as one line, since it is
+  the same input for both -- each with axis titles and units, a legend and
+  current readouts; and a patient / healthy reference / difference
+  session-metrics table),
   `MLPredictionPanel` (displays
   `latestFrame.ml_prediction` — it never calls `POST /ml/predict` itself,
   see §6), `DisclaimerBanner` (always rendered, independent of state),
@@ -231,8 +244,9 @@ boundary shape only.
   channel. A client first creates a session via `POST /simulation/start`
   (REST), then connects to the `ws_url` that response returns.
 - **Stream lifecycle**: connect → optionally receive `pause`/`resume`/`stop`
-  control messages → receive `StreamFrame` pushes at a paced ~25 Hz,
-  continuously (§12) → the stream ends when a `stop` is issued (via either
+  control messages → receive `StreamFrame` pushes on a fixed 40 ms
+  schedule (25 Hz; a frame that would repeat the previous sample is
+  skipped), with `t` paced 1:1 with wall-clock time, continuously (§12) → the stream ends when a `stop` is issued (via either
   the WS control message or the REST stop endpoint) or the client
   disconnects, which also stops the session. Close codes `4404` (unknown
   session) and `4409` (already stopped) are the only non-default codes in
@@ -509,7 +523,17 @@ also runs `healthy_reference.healthy_reference_config(config)` — the same
 on the same time grid. Each frame's `reference` block is a straight field
 copy of that result at the patient's index, and its `comparison` block is
 arithmetic over the two (`comparison.py`: differences, percentages, the
-pressure-drop ratio and the threshold status). No physics runs in
+pressure-drop ratio and the threshold status, the velocity difference and
+ratio at the narrowest section, and whether the ML class falls in the same
+band as the status). `comparison.summary` (`build_comparison_summary`) is
+built once per connection from the two cached results' own outputs --
+`scenario.stenosis_percentage`, `parameters.effective_radius_m` /
+`effective_area_m2` / `resistance_total_pa_s_m3`, and the maxima of
+`pressure_drop.total` and `velocity.stenosis` -- as patient / reference /
+difference / ratio, plus the two thresholds. `GET
+/monitoring/patient-overview` runs the same patient and reference
+configurations through `_run_scenario` to report each patient's
+`comparison_status` before monitoring starts. No physics runs in
 `backend/`.
 
 **ML**: `simulation_stream` reuses
@@ -520,7 +544,10 @@ the cached trajectory, the most recently completed window; beyond it, the
 window index keeps counting one per cardiac cycle and maps onto an
 equivalent cached window), and scores it against the `InferenceService`
 singleton (the same singleton `POST /ml/predict` uses) once per new window
-— not on every tick. `ml_prediction` is `null` until the first complete
+— not on every tick — in a worker thread (`asyncio.to_thread`), so the
+~130–220 ms scoring call never pauses frame delivery; frames carry the
+previous prediction, with its own `ml_window_index`, until the new one is
+ready. `ml_prediction` is `null` until the first complete
 post-warmup window exists.
 
 **Metrics**: `GET /metrics/{session_id}` reads

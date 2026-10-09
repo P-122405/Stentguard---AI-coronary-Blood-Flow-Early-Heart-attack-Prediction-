@@ -58,7 +58,7 @@ design-rationale context.
 
 ## Current capabilities
 
-Every item below is exercised by an automated test (`tests/`, 1612 passing
+Every item below is exercised by an automated test (`tests/`, 1634 passing
 as of 2026-10-09 — see [Testing](#testing)):
 
 - **Clinical record-keeping** — create/retrieve patients, procedures, and
@@ -299,8 +299,8 @@ npm run typecheck # tsc -b
 npm run build     # tsc -b && vite build
 ```
 
-As of 2026-10-09, `pytest` reports **1612 passed** and `npm test`
-(`frontend/`) reports **292 passed** — a snapshot at the time this document
+As of 2026-10-10, `pytest` reports **1634 passed** and `npm test`
+(`frontend/`) reports **346 passed** — a snapshot at the time this document
 was written, not a guaranteed count going forward.
 
 ## ML / evaluation artifacts

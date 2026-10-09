@@ -101,7 +101,15 @@ anything new — it replays the already-cached trajectory from §4 over the
 connected WebSocket, paced at a fixed rate:
 
 - **Backend emit rate**: 25 Hz (`BACKEND_EMIT_HZ`), the midpoint of the
-  architecture's own documented ~20–30 Hz range.
+  architecture's own documented ~20–30 Hz range. Frames go out on a fixed
+  schedule (one deadline every 40 ms from the start of the stream), not
+  "wait 40 ms after the previous frame's work" -- the latter delivered
+  ~19 Hz because each frame's own work and OS timer rounding were added to
+  every interval. A deadline that lands on the same 10 ms sample as the
+  previous frame sends nothing; after a stall the schedule restarts from
+  the current time rather than bursting. Scoring a new ML window
+  (~130–220 ms) runs in a worker thread so it does not hold up frames; the
+  previous prediction is sent until the new one is ready.
 - **Pacing ratio**: 1:1 sim-time-to-wall-clock — one simulated second is
   streamed over one real second, so the animation stays physiologically
   meaningful relative to the scenario's own `heart_rate_bpm`.
