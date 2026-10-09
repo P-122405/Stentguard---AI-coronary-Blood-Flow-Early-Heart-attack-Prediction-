@@ -193,6 +193,10 @@ Each item is tagged with its status:
   retraining the model requires explicitly running
   `scripts/generate_dataset.py` / `scripts/train_baseline.py` — nothing in
   the serving or documentation path does this implicitly or silently.
+- **Hashes reproduce only under pinned library versions.** Results are
+  deterministic for a fixed seed and the pinned library versions in
+  `requirements-lock.txt`; metrics reproduce across versions, but artifact
+  hashes and `created_at` timestamps do not.
 - **`load_model` re-validates on every load** (implemented). A loaded
   model's feature schema, `n_features_in_`, and checked hyperparameters must
   match its manifest, or loading fails loudly (`ml.stentguard_ml.persistence`).

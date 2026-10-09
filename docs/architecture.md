@@ -599,6 +599,12 @@ Verified mechanisms only:
   already-fitted model and a fixed validation split — re-running them
   produces byte-identical output (no timestamp, run id, or randomness is
   embedded).
+- **Scope of determinism**: results are deterministic for a fixed seed and
+  the pinned library versions in `requirements-lock.txt`; metrics reproduce
+  across versions, but artifact hashes and `created_at` timestamps do not.
+  The SHA-256 values in `experiments/` identify the committed artifacts; a
+  regeneration under different numpy/scikit-learn/joblib versions yields the
+  same metrics with different hashes.
 - **What is a mechanism vs. a demonstrated guarantee**: `persistence.
   build_and_save_final_model` refuses to persist a result if reproducing the
   selection step ever disagrees with the already-approved winner

@@ -215,12 +215,24 @@ model's own `n_features_in_`, feature names/order, class labels, random seed
 (`0`), the full selection/refit/test-evaluation numbers above, dataset
 provenance (version, generator/sim-engine versions, seed, and SHA-256 hashes
 of the exact `features.parquet`/`metadata.json` files used), and software
-versions actually recorded at persist time (`scikit-learn 1.9.1`,
-`numpy 2.4.6`, `joblib 1.6.0` — read directly from
-`models/random_forest_v1/manifest.json`, the authoritative source; the
-environment used to fit the currently-committed artifact may differ from
-whatever versions are installed in a given development environment at any
-later time).
+versions actually recorded at persist time. The committed experiment record
+(`experiments/exp_0.1.0_random_forest_v1/manifest.json`) records the
+environment that produced the committed `model_sha256`: Python 3.12.3,
+`numpy 2.5.2`, `scikit-learn 1.9.0`, `joblib 1.5.3`. Those library versions
+are pinned in `requirements-lock.txt`. A local regeneration writes whatever
+versions are installed into the gitignored `models/random_forest_v1/manifest.json`
+(for example, Python 3.11.9 / `numpy 2.4.6` / `scikit-learn 1.9.1` /
+`joblib 1.6.0` on the development machine).
+
+**What reproduces and what does not.** Results are deterministic for a fixed
+seed and the pinned library versions in `requirements-lock.txt`; metrics
+reproduce across versions, but artifact hashes and `created_at` timestamps do
+not. Concretely, regenerating with seed 20260823 under Python 3.11.9 /
+scikit-learn 1.9.1 reproduced every selection and test metric in §6 exactly
+(validation macro-F1 0.5727 / 0.8597 / 0.8539, test accuracy 0.9225, test
+macro-F1 0.9242), but produced a `model.joblib` whose SHA-256 differs from
+the committed `model_sha256`, because a different scikit-learn/numpy version
+serializes the fitted forest to different bytes.
 
 `ml.stentguard_ml.persistence.load_model` re-validates a loaded model against
 its manifest on every load (feature schema, `n_features_in_`, and the

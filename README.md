@@ -35,6 +35,9 @@ tested end-to-end:
 - **Reproducibility layer** (`experiments/`) — committed, hash-pinned
   pointer records for the dataset-generation and model-training runs that
   produced the currently-served artifacts (Section 30).
+  Results are deterministic for a fixed seed and the pinned library
+  versions in `requirements-lock.txt`; metrics reproduce across library
+  versions, but artifact hashes and `created_at` timestamps do not.
 
 This is an academic/research prototype: every simulated value, every
 prediction, and every metric anywhere in this system is illustrative and
@@ -87,6 +90,9 @@ as of this writing — see [Testing](#testing)):
   version, size, and class balance.
 - **Experiment records** — committed, SHA-256-pinned reproducibility
   manifests for both the dataset-generation run and the model-training run.
+  The hashes identify the exact artifacts that were committed; they are
+  only expected to match on regeneration under the pinned library versions
+  in `requirements-lock.txt` (metrics match on any version).
 - **Feature importance & calibration** — native + permutation feature
   importance and one-vs-rest calibration curves for the frozen model, both
   persisted in the committed experiment record's `metrics.json` and
@@ -136,6 +142,16 @@ Neither `pandas` nor `scipy` is imported by any code path
 (`ml/stentguard_ml/features/loader.py` uses `pyarrow` directly, and the
 simulator is pure-Python arithmetic) — both were removed from
 `pyproject.toml`'s dependency list rather than left as dead declarations.
+
+**Exact reproduction.** To reproduce the committed artifact hashes, also run
+
+```bash
+pip install -r requirements-lock.txt
+```
+
+which pins the numpy / scikit-learn / joblib versions recorded in the
+committed experiment manifest (these need Python 3.12; the committed run
+used 3.12.3). Results are deterministic for a fixed seed and the pinned library versions in `requirements-lock.txt`; metrics reproduce across library versions, but artifact hashes and `created_at` timestamps do not.
 
 **Frontend** (from `frontend/`):
 
@@ -251,6 +267,7 @@ feature-importance/calibration report: `docs/ml_methodology.md`.
 | [`docs/ml_methodology.md`](docs/ml_methodology.md) | Dataset, features, training/selection methodology, actual results |
 | [`docs/api.md`](docs/api.md) | Full REST + WebSocket API reference |
 | [`docs/limitations.md`](docs/limitations.md) | Evidence-based catalog of what this system does and does not establish |
+| [`docs/demo_script.md`](docs/demo_script.md) | 5-minute live demo walkthrough and likely examiner questions |
 | [`docs/STENTGUARD_ARCHITECTURE_DRAFT.md`](docs/STENTGUARD_ARCHITECTURE_DRAFT.md) | Full original architecture and phased plan (design-time document; the docs above are authoritative for as-built behavior) |
 
 ## Non-clinical scope
