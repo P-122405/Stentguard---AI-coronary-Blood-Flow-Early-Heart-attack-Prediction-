@@ -13,6 +13,7 @@
  * here is a synthetic, locally-entered research/demo record -- never
  * real Protected Health Information.
  */
+import type { ProgressionShape } from "../progression";
 import type { ComparisonStatus } from "./types";
 
 
@@ -79,6 +80,10 @@ export interface Stent {
   location_frac: number | null;
   deployment_state: string;
   effectiveness: number | null;
+  /** Simulated progression (time-compressed, synthetic); all null when none. */
+  progression_final_effectiveness?: number | null;
+  progression_duration_s?: number | null;
+  progression_shape?: ProgressionShape | null;
   created_at: string;
   updated_at: string;
 }
@@ -119,6 +124,11 @@ export interface StentCreateRequest {
   location_frac?: number | null;
   deployment_state?: string;
   effectiveness?: number | null;
+  /** Simulated progression (time-compressed, synthetic): give final
+   * effectiveness and duration together, or neither. */
+  progression_final_effectiveness?: number | null;
+  progression_duration_s?: number | null;
+  progression_shape?: ProgressionShape | null;
 }
 
 /** Core Phase 2H, Requirement 2 ("a Procedure must identify its
@@ -262,6 +272,10 @@ export interface PatientOverviewEntry {
   stent_model: string | null;
   stent_effectiveness: number | null;
   stent_deployment_state: string | null;
+  /** Simulated progression (time-compressed, synthetic) of the shown stent; null when none. */
+  progression_final_effectiveness: number | null;
+  progression_duration_s: number | null;
+  progression_shape: string | null;
   /** Narrowing left after the stent -- the stenosis % monitoring will
    * simulate (backend: clinical scenario + the simulator's apply_stent).
    * null when the patient cannot be monitored. */

@@ -230,6 +230,72 @@ describe("ClinicalContextPanel", () => {
     );
   });
 
+  async function openVessel() {
+    render(<ClinicalContextPanel onContextChange={onContextChange} monitoringSession={null} disabled={false} />);
+    await waitFor(() => expect(screen.getByRole("option", { name: "Demo Patient A" })).toBeTruthy());
+    fireEvent.change(screen.getByLabelText("Patient", { selector: "select" }), { target: { value: "p1" } });
+    await waitFor(() => expect(screen.getByLabelText("Vessel name")).toBeTruthy());
+    fireEvent.click(screen.getByRole("button", { name: "Create vessel" }));
+    await waitFor(() =>
+      expect(onContextChange).toHaveBeenLastCalledWith(expect.objectContaining({ vesselState: expect.anything() }))
+    );
+  }
+
+  function stentBodies(): Record<string, unknown>[] {
+    return fetchMock.mock.calls
+      .filter(([url, init]) => String(url).endsWith("/vessels/v1/stents") && init?.method === "POST")
+      .map(([, init]) => JSON.parse(String(init?.body)) as Record<string, unknown>);
+  }
+
+  function stubVesselFlow() {
+    stubFetch({
+      "GET /patients": () => jsonResponse({ patients: [PATIENT] }),
+      "GET /patients/p1/procedures": () => jsonResponse({ procedures: [] }),
+      "POST /vessels": () => jsonResponse(VESSEL),
+      "POST /vessels/v1/stents": () => jsonResponse({ stent_id: "s1" }),
+      "GET /vessels/v1/state": () => jsonResponse({ vessel: VESSEL, lesions: [], stents: [] }),
+    });
+  }
+
+  it("offers an optional, collapsed 'Simulated progression' section in the stent form", async () => {
+    stubVesselFlow();
+    await openVessel();
+    const section = screen.getByTestId("progression-section") as HTMLDetailsElement;
+    expect(section.open).toBe(false);
+    expect(section.querySelector("summary")?.textContent).toBe("Simulated progression (time-compressed, synthetic)");
+  });
+
+  it("adds a stent without progression fields when the final effectiveness is left empty", async () => {
+    stubVesselFlow();
+    await openVessel();
+    fireEvent.click(screen.getByRole("button", { name: "Add stent" }));
+    await waitFor(() => expect(stentBodies()).toHaveLength(1));
+    expect(stentBodies()[0]).toEqual({ model_name: "Generic DES 3.0x18mm", effectiveness: 0.85 });
+  });
+
+  it("sends the progression fields when a final effectiveness is given", async () => {
+    stubVesselFlow();
+    await openVessel();
+    fireEvent.change(screen.getByLabelText("Final effectiveness (0-1)"), { target: { value: "0.25" } });
+    fireEvent.click(screen.getByRole("button", { name: "Add stent" }));
+    await waitFor(() => expect(stentBodies()).toHaveLength(1));
+    expect(stentBodies()[0]).toMatchObject({
+      effectiveness: 0.85,
+      progression_final_effectiveness: 0.25,
+      progression_duration_s: 180,
+      progression_shape: "sigmoid",
+    });
+  });
+
+  it("rejects a final effectiveness that is not lower than the start, without calling the backend", async () => {
+    stubVesselFlow();
+    await openVessel();
+    fireEvent.change(screen.getByLabelText("Final effectiveness (0-1)"), { target: { value: "0.9" } });
+    fireEvent.click(screen.getByRole("button", { name: "Add stent" }));
+    await waitFor(() => expect(screen.getByRole("alert").textContent).toMatch(/lower than the starting/));
+    expect(stentBodies()).toHaveLength(0);
+  });
+
   it("disables every control while disabled=true", async () => {
     stubFetch({ "GET /patients": () => jsonResponse({ patients: [PATIENT] }) });
     render(<ClinicalContextPanel onContextChange={onContextChange} monitoringSession={null} disabled={true} />);

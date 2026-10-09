@@ -106,6 +106,11 @@ def _overview_entry(patient: sqlite3.Row, vessels: VesselRepository) -> PatientO
         stent_model=shown_stent["model_name"] if shown_stent is not None else None,
         stent_effectiveness=shown_stent["effectiveness"] if shown_stent is not None else None,
         stent_deployment_state=shown_stent["deployment_state"] if shown_stent is not None else None,
+        progression_final_effectiveness=(
+            shown_stent["progression_final_effectiveness"] if shown_stent is not None else None
+        ),
+        progression_duration_s=shown_stent["progression_duration_s"] if shown_stent is not None else None,
+        progression_shape=shown_stent["progression_shape"] if shown_stent is not None else None,
         residual_stenosis_pct=_residual_stenosis_pct(config) if config is not None else None,
         comparison_status=status,
         pressure_drop_ratio=drop_ratio,

@@ -18,7 +18,9 @@ without this schema needing to change.
 """
 from __future__ import annotations
 
-from pydantic import BaseModel, ConfigDict, Field
+from typing import Literal
+
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 
 class VesselCreateRequest(BaseModel):
@@ -42,6 +44,12 @@ class LesionCreateRequest(BaseModel):
     length_mm: float = Field(..., gt=0.0)
 
 
+PROGRESSION_LABEL = "Simulated progression (time-compressed, synthetic)"
+PROGRESSION_MIN_DURATION_S = 30.0
+PROGRESSION_MAX_DURATION_S = 3600.0
+ProgressionShape = Literal["linear", "sigmoid"]
+
+
 class StentCreateRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
@@ -51,6 +59,46 @@ class StentCreateRequest(BaseModel):
     effectiveness: float | None = Field(
         default=None, ge=0.0, le=1.0, description="Reduced-order effectiveness fed to the simulation stent-effect model."
     )
+    progression_final_effectiveness: float | None = Field(
+        default=None,
+        ge=0.0,
+        le=1.0,
+        description=(
+            f"{PROGRESSION_LABEL}: the effectiveness the stent declines to during monitoring "
+            "(in-stent restenosis as a prescribed schedule, not a biological model). Must be lower "
+            "than `effectiveness`."
+        ),
+    )
+    progression_duration_s: float | None = Field(
+        default=None,
+        ge=PROGRESSION_MIN_DURATION_S,
+        le=PROGRESSION_MAX_DURATION_S,
+        description=f"{PROGRESSION_LABEL}: seconds of monitoring over which the decline happens.",
+    )
+    progression_shape: ProgressionShape | None = Field(
+        default=None, description=f"{PROGRESSION_LABEL}: 'linear' or 'sigmoid' (default 'linear')."
+    )
+
+    @model_validator(mode="after")
+    def _progression_is_complete_and_declining(self) -> "StentCreateRequest":
+        final, duration, shape = (
+            self.progression_final_effectiveness,
+            self.progression_duration_s,
+            self.progression_shape,
+        )
+        if final is None and duration is None and shape is None:
+            return self
+        if final is None or duration is None:
+            raise ValueError(
+                "a simulated progression needs both progression_final_effectiveness and progression_duration_s"
+            )
+        if self.effectiveness is None:
+            raise ValueError("a simulated progression needs a starting effectiveness to decline from")
+        if not final < self.effectiveness:
+            raise ValueError("progression_final_effectiveness must be lower than the starting effectiveness")
+        if shape is None:
+            self.progression_shape = "linear"
+        return self
 
 
 class LesionResponse(BaseModel):
@@ -70,6 +118,9 @@ class StentResponse(BaseModel):
     location_frac: float | None
     deployment_state: str
     effectiveness: float | None
+    progression_final_effectiveness: float | None = None
+    progression_duration_s: float | None = None
+    progression_shape: ProgressionShape | None = None
     created_at: str
     updated_at: str
 

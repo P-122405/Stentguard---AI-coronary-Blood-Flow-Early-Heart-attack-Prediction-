@@ -211,6 +211,13 @@ class PatientOverviewEntry(BaseModel):
     lesion severity and stent effectiveness, run through the
     simulator's `apply_stent`). `null` when the patient cannot be
     monitored."""
+    progression_final_effectiveness: float | None = None
+    """Simulated progression (time-compressed, synthetic) of the shown
+    stent: the effectiveness it declines to during monitoring; with
+    `progression_duration_s` and `progression_shape`. All `null` when the
+    stent has no progression."""
+    progression_duration_s: float | None = None
+    progression_shape: str | None = None
     comparison_status: ComparisonStatus | None = None
     """Comparison view: the physics comparison status this patient's
     current vessel/lesion/stent produces against the healthy reference --

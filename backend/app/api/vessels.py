@@ -79,6 +79,9 @@ def _stent_response(row: sqlite3.Row) -> StentResponse:
         location_frac=row["location_frac"],
         deployment_state=row["deployment_state"],
         effectiveness=row["effectiveness"],
+        progression_final_effectiveness=row["progression_final_effectiveness"],
+        progression_duration_s=row["progression_duration_s"],
+        progression_shape=row["progression_shape"],
         created_at=row["created_at"],
         updated_at=row["updated_at"],
     )
@@ -205,7 +208,14 @@ def create_stent(
         raise HTTPException(status_code=404, detail=f"unknown vessel id: {vessel_id!r}")
 
     row = repository.add_stent(
-        vessel_id, request.model_name, request.location_frac, request.deployment_state, request.effectiveness
+        vessel_id,
+        request.model_name,
+        request.location_frac,
+        request.deployment_state,
+        request.effectiveness,
+        progression_final_effectiveness=request.progression_final_effectiveness,
+        progression_duration_s=request.progression_duration_s,
+        progression_shape=request.progression_shape,
     )
     return _stent_response(row)
 

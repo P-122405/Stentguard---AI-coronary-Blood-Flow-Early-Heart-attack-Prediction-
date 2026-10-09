@@ -117,13 +117,36 @@ class VesselRepository:
         location_frac: float | None,
         deployment_state: str,
         effectiveness: float | None,
+        *,
+        progression_final_effectiveness: float | None = None,
+        progression_duration_s: float | None = None,
+        progression_shape: str | None = None,
     ) -> sqlite3.Row:
+        """The three `progression_*` fields describe an optional simulated
+        progression (time-compressed, synthetic): the stent's effectiveness
+        declining from `effectiveness` to `progression_final_effectiveness`
+        over `progression_duration_s` of monitoring. All `None` (the
+        default) means no progression -- the stent behaves exactly as before.
+        Validation lives in `StentCreateRequest`."""
         stent_id = str(uuid.uuid4())
         now = _now()
         self._conn.execute(
-            "INSERT INTO stents (stent_id, vessel_id, model_name, location_frac, deployment_state, effectiveness, created_at, updated_at) "
-            "VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
-            (stent_id, vessel_id, model_name, location_frac, deployment_state, effectiveness, now, now),
+            "INSERT INTO stents (stent_id, vessel_id, model_name, location_frac, deployment_state, effectiveness, "
+            "progression_final_effectiveness, progression_duration_s, progression_shape, created_at, updated_at) "
+            "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            (
+                stent_id,
+                vessel_id,
+                model_name,
+                location_frac,
+                deployment_state,
+                effectiveness,
+                progression_final_effectiveness,
+                progression_duration_s,
+                progression_shape,
+                now,
+                now,
+            ),
         )
         self._conn.commit()
         return self._conn.execute("SELECT * FROM stents WHERE stent_id = ?", (stent_id,)).fetchone()

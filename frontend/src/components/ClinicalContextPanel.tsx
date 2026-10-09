@@ -60,6 +60,13 @@ import {
   listVesselsForProcedure,
 } from "../api/coreClient";
 import type { MonitoringEvent, MonitoringSession, Patient, Procedure, Vessel, VesselState } from "../api/coreTypes";
+import {
+  parseProgression,
+  PROGRESSION_LABEL,
+  PROGRESSION_MAX_DURATION_S,
+  PROGRESSION_MIN_DURATION_S,
+  type ProgressionShape,
+} from "../progression";
 
 export interface ClinicalSelection {
   patientId: string | null;
@@ -138,6 +145,11 @@ export function ClinicalContextPanel({ onContextChange, monitoringSession, disab
   const [newLesionLengthMm, setNewLesionLengthMm] = useState("6.0");
   const [newStentModel, setNewStentModel] = useState("Generic DES 3.0x18mm");
   const [newStentEffectiveness, setNewStentEffectiveness] = useState("0.85");
+  // Simulated progression (time-compressed, synthetic): optional; a blank
+  // final effectiveness means "no progression".
+  const [progressionFinal, setProgressionFinal] = useState("");
+  const [progressionDuration, setProgressionDuration] = useState("180");
+  const [progressionShape, setProgressionShape] = useState<ProgressionShape>("sigmoid");
   const [lesionStentBusy, setLesionStentBusy] = useState(false);
   const [lesionStentError, setLesionStentError] = useState<string | null>(null);
 
@@ -325,11 +337,17 @@ export function ClinicalContextPanel({ onContextChange, monitoringSession, disab
       setLesionStentError("Effectiveness must be between 0 and 1.");
       return;
     }
+    const progression = parseProgression(progressionFinal, progressionDuration, progressionShape, effectiveness);
+    if (typeof progression === "string") {
+      setLesionStentError(progression);
+      return;
+    }
     setLesionStentBusy(true);
     setLesionStentError(null);
     const result = await createStent(vessel.vessel_id, {
       model_name: newStentModel.trim() || null,
       effectiveness,
+      ...progression,
     });
     setLesionStentBusy(false);
     if (result.ok) await refreshVesselState(vessel.vessel_id);
@@ -575,6 +593,59 @@ export function ClinicalContextPanel({ onContextChange, monitoringSession, disab
               Add stent
             </button>
           </div>
+          <details className="progression-section" data-testid="progression-section">
+            <summary>{PROGRESSION_LABEL}</summary>
+            <p className="card-note">
+              Optional. The stent&apos;s effectiveness declines from the value above to a final value over the given
+              number of seconds of monitoring -- a prescribed, time-compressed synthetic schedule, not a model of how
+              fast real restenosis happens. Leave the final effectiveness empty for no progression.
+            </p>
+            <div className="field-row">
+              <div className="field">
+                <label htmlFor="new-stent-progression-final">Final effectiveness (0-1)</label>
+                <input
+                  id="new-stent-progression-final"
+                  className="input"
+                  type="number"
+                  step="0.05"
+                  min="0"
+                  max="1"
+                  value={progressionFinal}
+                  onChange={(event) => setProgressionFinal(event.target.value)}
+                  disabled={disabled}
+                />
+              </div>
+              <div className="field">
+                <label htmlFor="new-stent-progression-duration">
+                  Duration (s, {PROGRESSION_MIN_DURATION_S}-{PROGRESSION_MAX_DURATION_S})
+                </label>
+                <input
+                  id="new-stent-progression-duration"
+                  className="input"
+                  type="number"
+                  step="10"
+                  min={PROGRESSION_MIN_DURATION_S}
+                  max={PROGRESSION_MAX_DURATION_S}
+                  value={progressionDuration}
+                  onChange={(event) => setProgressionDuration(event.target.value)}
+                  disabled={disabled}
+                />
+              </div>
+              <div className="field">
+                <label htmlFor="new-stent-progression-shape">Shape</label>
+                <select
+                  id="new-stent-progression-shape"
+                  className="select"
+                  value={progressionShape}
+                  onChange={(event) => setProgressionShape(event.target.value as ProgressionShape)}
+                  disabled={disabled}
+                >
+                  <option value="sigmoid">sigmoid</option>
+                  <option value="linear">linear</option>
+                </select>
+              </div>
+            </div>
+          </details>
           {lesionStentError && <p role="alert" className="alert">{lesionStentError}</p>}
         </>
       )}

@@ -165,13 +165,30 @@ _MONITORING_SESSIONS_MIGRATIONS: list[tuple[str, str]] = [
 ]
 
 
-def _apply_migrations(connection: sqlite3.Connection) -> None:
-    existing_columns = {
-        row["name"] for row in connection.execute("PRAGMA table_info(monitoring_sessions)").fetchall()
-    }
-    for column_name, statement in _MONITORING_SESSIONS_MIGRATIONS:
+# Simulated progression (time-compressed, synthetic): optional per-stent
+# schedule along which the stent's effectiveness declines during a
+# monitoring session. Added the same guarded way, so an existing database
+# gains the columns (all NULL -- "no progression") on the next start, and a
+# fresh one gets them from the same statements.
+_STENTS_MIGRATIONS: list[tuple[str, str]] = [
+    ("progression_final_effectiveness", "ALTER TABLE stents ADD COLUMN progression_final_effectiveness REAL"),
+    ("progression_duration_s", "ALTER TABLE stents ADD COLUMN progression_duration_s REAL"),
+    ("progression_shape", "ALTER TABLE stents ADD COLUMN progression_shape TEXT"),
+]
+
+
+def _apply_table_migrations(
+    connection: sqlite3.Connection, table: str, migrations: list[tuple[str, str]]
+) -> None:
+    existing_columns = {row["name"] for row in connection.execute(f"PRAGMA table_info({table})").fetchall()}
+    for column_name, statement in migrations:
         if column_name not in existing_columns:
             connection.execute(statement)
+
+
+def _apply_migrations(connection: sqlite3.Connection) -> None:
+    _apply_table_migrations(connection, "monitoring_sessions", _MONITORING_SESSIONS_MIGRATIONS)
+    _apply_table_migrations(connection, "stents", _STENTS_MIGRATIONS)
     connection.execute("CREATE INDEX IF NOT EXISTS idx_monitoring_sessions_vessel ON monitoring_sessions(vessel_id)")
     connection.commit()
 
