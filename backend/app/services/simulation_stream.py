@@ -675,6 +675,20 @@ def _stop_after_disconnect(
             pass
 
 
+def _cancel_task(task: asyncio.Task | None) -> None:
+    """Cancel one of the stream loop's pending tasks (the control-message
+    read, or an ML scoring thread's future), if any, and mark any exception
+    it already finished with (e.g. a disconnect) as retrieved -- the loop is
+    exiting, so nothing is left to act on it."""
+    if task is None:
+        return
+    if task.done():
+        if not task.cancelled():
+            task.exception()
+    else:
+        task.cancel()
+
+
 async def _schedule_cleanup(session_id: str, store: SimulationSessionStore, state: _ConnectionState) -> None:
     """Section 24's disconnect-timeout: if no client has reconnected
     within `DISCONNECT_TIMEOUT_S`, stop the session (reusing Step 6B's
@@ -761,9 +775,16 @@ async def stream_session(websocket: WebSocket, session_id: str, store: Simulatio
         else None
     )
     # ML is re-scored once per newly completed feature window (keyed by
-    # its session-wide window index), not on every ~40 ms tick.
+    # its session-wide window index), not on every ~40 ms tick. Scoring
+    # takes ~130-220 ms, so it runs in a worker thread: done on the event
+    # loop it blocked frame delivery for a quarter of every 0.8 s beat
+    # (~20 Hz instead of 25). Frames keep carrying the previous prediction
+    # -- and that prediction's own window index -- until the new one is
+    # ready, so `ml_window_index` is always the window actually scored.
     ml_cache_key: object = object()
     ml_cached: tuple[MLPredictionFrame | None, bool] = (None, True)
+    ml_task: asyncio.Task | None = None
+    ml_task_key: object = object()
 
     # Real-time monitoring layer: `session.monitoring_session_id` is
     # already resolved in-memory (Core monitoring integration) -- a
@@ -779,6 +800,18 @@ async def stream_session(websocket: WebSocket, session_id: str, store: Simulatio
     paused_duration = 0.0
     pause_started_at: float | None = None
 
+    # PACING: frames are emitted on a fixed schedule (`next_emit`, one
+    # BACKEND_EMIT_INTERVAL_S apart), not "wait one interval, then do a
+    # frame's work". Waiting a full interval *after* each frame's work
+    # (build, serialise, send, persist) plus OS timer rounding made the
+    # real emit rate ~19 Hz instead of 25 Hz -- simulated time still
+    # tracked wall-clock 1:1 (it is read from the clock), but every frame
+    # skipped 3-13 samples. One long-lived receive task carries control
+    # messages, so waiting for the next deadline never cancels a read.
+    next_emit = start + BACKEND_EMIT_INTERVAL_S  # first frame one interval in, as before
+    receive_task: asyncio.Task | None = None
+    last_t_wire: float | None = None
+
     try:
         while True:
             try:
@@ -788,28 +821,23 @@ async def stream_session(websocket: WebSocket, session_id: str, store: Simulatio
             if current.status == SessionStatus.STOPPED:
                 break
 
-            try:
-                message = await asyncio.wait_for(
-                    websocket.receive_json(), timeout=BACKEND_EMIT_INTERVAL_S
-                )
-            except asyncio.TimeoutError:
-                message = None
-            except json.JSONDecodeError:
-                # Red-team QA fix: `receive_json()` raises this directly
-                # (uncaught) for a text frame that isn't valid JSON at all --
-                # a distinct failure mode from "valid JSON, wrong shape"
-                # (the `ValidationError` case below), and previously NOT
-                # covered by it: this exception propagated all the way out
-                # of `stream_session`, killing the connection with no close
-                # frame at all -- exactly the "malformed frame handling"
-                # this module's own docstring already promises ("a
-                # malformed control message is ignored, never crashes the
-                # connection") but did not, in this one case, actually
-                # deliver. Treated identically to a timeout: no message to
-                # act on this tick, stream continues.
-                message = None
+            if receive_task is None:
+                receive_task = asyncio.ensure_future(websocket.receive_json())
+            wait_s = max(0.0, next_emit - loop.time()) if state.paused.is_set() else BACKEND_EMIT_INTERVAL_S
+            done, _ = await asyncio.wait({receive_task}, timeout=wait_s)
 
-            if message is not None:
+            if done:
+                finished, receive_task = receive_task, None
+                try:
+                    message = finished.result()
+                except json.JSONDecodeError:
+                    # Red-team QA fix: `receive_json()` raises this directly
+                    # for a text frame that isn't valid JSON at all -- a
+                    # distinct failure mode from "valid JSON, wrong shape"
+                    # (the `ValidationError` case below). A malformed
+                    # control message is ignored, never crashes the
+                    # connection: nothing to act on, stream continues.
+                    continue
                 try:
                     control = StreamControlMessage.model_validate(message)
                 except ValidationError:
@@ -828,6 +856,7 @@ async def stream_session(websocket: WebSocket, session_id: str, store: Simulatio
                         paused_duration += loop.time() - pause_started_at
                         pause_started_at = None
                         state.paused.set()
+                        next_emit = loop.time()
                 elif control.action == "stop":
                     store.stop(session_id)
                     break
@@ -836,12 +865,38 @@ async def stream_session(websocket: WebSocket, session_id: str, store: Simulatio
             if not state.paused.is_set():
                 continue
 
+            # Next deadline; after a stall longer than one interval, restart
+            # the schedule from now rather than bursting to catch up.
+            next_emit += BACKEND_EMIT_INTERVAL_S
+            if next_emit < loop.time() - BACKEND_EMIT_INTERVAL_S:
+                next_emit = loop.time() + BACKEND_EMIT_INTERVAL_S
+
             elapsed = loop.time() - start - paused_duration
             idx, t_wire = stream_position(elapsed, time_grid, loop_segment)
+            if t_wire == last_t_wire:
+                # Two deadlines landed on the same 10 ms sample (OS timer
+                # jitter): no new sample, so no frame.
+                continue
+            last_t_wire = t_wire
             window_index, ml_lookup_elapsed = ml_window_position(elapsed, windows, loop_segment)
-            if window_index != ml_cache_key:
-                ml_cached = _safe_latest_ml_prediction(windows, ml_lookup_elapsed, inference_service)
-                ml_cache_key = window_index
+            if ml_task is not None and ml_task.done():
+                # `_safe_latest_ml_prediction` never raises; a cancelled or
+                # failed thread is still reported as ML unavailable.
+                failed = ml_task.cancelled() or ml_task.exception() is not None
+                ml_cached = (None, False) if failed else ml_task.result()
+                ml_cache_key, ml_task = ml_task_key, None
+            if ml_task is None and window_index != ml_cache_key:
+                if window_index is None:
+                    # No complete window yet: nothing to score, and the check
+                    # is cheap, so it stays inline -- which also reports an
+                    # unavailable/failing inference service from frame one.
+                    ml_cached = _safe_latest_ml_prediction(windows, ml_lookup_elapsed, inference_service)
+                    ml_cache_key = None
+                else:
+                    ml_task = asyncio.ensure_future(
+                        asyncio.to_thread(_safe_latest_ml_prediction, windows, ml_lookup_elapsed, inference_service)
+                    )
+                    ml_task_key = window_index
             frame = _build_frame(
                 session,
                 idx,
@@ -849,7 +904,7 @@ async def stream_session(websocket: WebSocket, session_id: str, store: Simulatio
                 ml_cached,
                 vessel_geometry,
                 reference_geometry,
-                window_index,
+                ml_cache_key if isinstance(ml_cache_key, int) else None,
                 comparison_summary,
             )
             await websocket.send_json(frame.model_dump())
@@ -885,7 +940,11 @@ async def stream_session(websocket: WebSocket, session_id: str, store: Simulatio
         # -- the socket is still open and must be closed explicitly, or
         # the client is left waiting indefinitely for a close frame
         # that never arrives.
+        _cancel_task(receive_task)
+        _cancel_task(ml_task)
         await websocket.close()
     finally:
+        _cancel_task(receive_task)
+        _cancel_task(ml_task)
         state.connected = False
         state.cleanup_task = asyncio.create_task(_schedule_cleanup(session_id, store, state))

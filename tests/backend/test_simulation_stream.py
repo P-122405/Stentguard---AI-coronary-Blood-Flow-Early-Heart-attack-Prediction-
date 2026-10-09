@@ -278,6 +278,57 @@ def test_frames_advance_t_monotonically(client, fast_scenario):
         ws.send_json({"action": "stop"})
 
 
+def test_slow_ml_scoring_does_not_stall_frame_delivery(client, monkeypatch):
+    """ML scoring runs in a worker thread: a scorer that takes 300 ms (real
+    scoring takes ~130-220 ms) must not open a gap in the frame stream --
+    it did when scoring ran on the event loop -- and its prediction still
+    arrives."""
+    real = stream_module._latest_ml_prediction
+
+    def _slow(windows, elapsed_s, service):
+        time.sleep(0.3)
+        return real(windows, elapsed_s, service)
+
+    monkeypatch.setattr(stream_module, "_latest_ml_prediction", _slow)
+    session_id = client.post("/simulation/start", json={"scenario_id": "moderate"}).json()["session_id"]
+    wall: list[float] = []
+    predictions = 0
+    with client.websocket_connect(f"/simulation/{session_id}/stream") as ws:
+        while not wall or wall[-1] - wall[0] < 6.0:  # first window completes at 3.2 s, then one per 0.8 s
+            frame = ws.receive_json()
+            wall.append(time.monotonic())
+            predictions += frame["ml_prediction"] is not None
+        ws.send_json({"action": "stop"})
+    assert predictions > 0
+    assert max(b - a for a, b in zip(wall, wall[1:])) < 0.2
+
+
+PACING_TEST_WALL_S = 30.0
+
+
+def test_simulated_time_tracks_wall_clock_1_to_1_over_30_seconds(client):
+    """Stream a real canonical scenario for 30 s of wall-clock time:
+    simulated time must advance within 5% of wall-clock time, frames
+    must keep coming at close to BACKEND_EMIT_HZ (the gap was ~19 Hz
+    when the loop waited a full interval after each frame's work), and
+    no frame repeats a sample. Takes ~30 s by design."""
+    session_id = client.post("/simulation/start", json={"scenario_id": "moderate"}).json()["session_id"]
+    t_values: list[float] = []
+    wall: list[float] = []
+    with client.websocket_connect(f"/simulation/{session_id}/stream") as ws:
+        while not wall or wall[-1] - wall[0] < PACING_TEST_WALL_S:
+            t_values.append(ws.receive_json()["t"])
+            wall.append(time.monotonic())
+        ws.send_json({"action": "stop"})
+
+    wall_s = wall[-1] - wall[0]
+    sim_s = t_values[-1] - t_values[0]
+    assert abs(sim_s / wall_s - 1.0) <= 0.05, (sim_s, wall_s)
+    frames_per_s = (len(t_values) - 1) / wall_s
+    assert frames_per_s >= 0.9 * stream_module.BACKEND_EMIT_HZ, frames_per_s
+    assert all(b > a for a, b in zip(t_values, t_values[1:]))
+
+
 # --------------------------------------------------------------------------
 # ml_prediction: absent until warmup, then present and correct.
 # --------------------------------------------------------------------------
