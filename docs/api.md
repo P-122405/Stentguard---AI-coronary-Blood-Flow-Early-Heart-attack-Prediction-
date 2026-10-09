@@ -298,6 +298,54 @@ validation are kept field-for-field identical by
 `tests/backend/test_stream_frame_schema_parity.py` and
 `frontend/src/hooks/streamFrameParity.test.ts`.
 
+**Simulated progression (time-compressed, synthetic).** For a
+monitoring session whose stent has progression fields (see
+`POST /vessels/{id}/stents`), the start precomputes a step plan
+(`backend/app/services/progression.py`): one ordinary simulator run per
+heartbeat with that beat's scheduled stent effectiveness, through the same
+`_run_scenario` → `simulate_after_stent()` path, each changing residual
+narrowing by at most 1 percentage point (a schedule too fast for that is
+stretched). Patient E's 180 s plan is 227 steps, ~0.2 s, built in the sync
+start route (threadpool). The stream plays each step for one heartbeat and
+switches only at a heartbeat boundary, taken at the flow minimum of the
+simulated waveform; `t` keeps increasing; after the final value the last
+step is held until stop/disconnect. Pausing pauses the progression (the
+schedule runs on stream time, which excludes pauses). The healthy reference
+stays constant. ML is scored for every window on the step active at the
+window's end. A stent without progression fields streams exactly as
+described above.
+
+Two blocks inside `comparison` carry it (nested there, so the frame's
+top-level keys are unchanged):
+
+```json
+"progression": {
+  "label": "Simulated progression (time-compressed, synthetic)",
+  "effectiveness": 0.374, "residual_stenosis_pct": 50.1,
+  "fraction_complete": 0.793, "active": true,
+  "start_effectiveness": 0.85, "final_effectiveness": 0.25,
+  "duration_s": 180.0, "shape": "sigmoid"
+},
+"trend": {
+  "direction": "rising", "rate_per_s": 0.0829, "window_s": 10.0,
+  "next_threshold": null, "seconds_to_next_threshold": null
+}
+```
+
+- `progression` is `null` for a stent without a progression. `active` is
+  `false` once the final value is reached. `summary` (above) then
+  describes the step currently streamed, so lumen area, diameter and peaks
+  update live.
+- `trend` is on every frame (for every session): the slope of
+  `pressure_drop_ratio` over the last 10 simulated seconds (`window_s` is
+  shorter at the start; under one heartbeat of history it reports
+  `stable`, 0). `direction` is `rising`/`falling` beyond ±0.001 per s,
+  else `stable`. When rising and below the top threshold,
+  `next_threshold` is the next threshold above the current ratio and
+  `seconds_to_next_threshold` the straight-line time to reach it — a
+  linear extrapolation with no validated predictive value; both are
+  `null` otherwise.
+
 **Client → server**, optional control messages (`extra="forbid"` — nothing
 else is accepted):
 
@@ -316,9 +364,12 @@ keeps running with no viewer; reconnecting afterwards gets `4409`.
 **Persisted monitoring writes** (monitoring-linked sessions only) stay
 bounded however long a session runs: at most one measurement row per
 simulated second, a prediction row only when the class/confidence changes,
-a `flow_state_severe` event only on a transition into `severe`, and a
+a `flow_state_severe` event only on a transition into `severe`, a
 `comparison_status_changed` event only when the overall status level
-changes (a session that starts deviating records one at start).
+changes (a session that starts deviating records one at start; a
+progression records one per threshold crossing), and a `trend_warning`
+event (severity `warning`) the first time `trend.seconds_to_next_threshold`
+drops below 30 s — at most once per threshold per session.
 
 ### `GET /metrics/{session_id}`
 
@@ -442,7 +493,7 @@ synthetic research/demo data, never real PHI. Mirrored field-for-field in
 | `GET /vessels/{id}` | Retrieve one vessel |
 | `GET /vessels/{id}/state` | Vessel plus its current lesion(s)/stent(s) — the one read `ClinicalContextPanel`/`VesselSummary` use |
 | `POST /vessels/{id}/lesions` | Record a lesion (`severity_pct`, `length_mm`, optional `location_frac`) |
-| `POST /vessels/{id}/stents` | Record a stent (`model_name`, `effectiveness`, optional `location_frac`) |
+| `POST /vessels/{id}/stents` | Record a stent (`model_name`, `effectiveness`, optional `location_frac`). Optional simulated progression (time-compressed, synthetic): `progression_final_effectiveness` (0–1, lower than `effectiveness`, which is then required), `progression_duration_s` (30–3600, required with it) and `progression_shape` (`linear` default, or `sigmoid`); otherwise 422. The response and `GET /vessels/{id}/state` stents carry the three fields (`null` when none). |
 | `GET /procedures/{id}/vessels` | List vessels recorded for a procedure |
 | `POST /monitoring/sessions` | Create a monitoring session (status `created`), optionally linked to a `procedure_id` and to exactly one of `vessel_id` (patient-specific clinical path) or `scenario_id` (standalone preset path) — the two are mutually exclusive (422 if both given) |
 | `GET /monitoring/sessions/{id}` | Retrieve one monitoring session |
@@ -453,8 +504,8 @@ synthetic research/demo data, never real PHI. Mirrored field-for-field in
 | `GET /monitoring/sessions/{id}/measurements` | All persisted measurement rows for a session (throttled to ≤1/simulated-second — see `docs/limitations.md`) |
 | `GET /monitoring/sessions/{id}/measurements/recent` | Most recent `limit` (default 50) measurements |
 | `GET /monitoring/sessions/{id}/predictions` | Persisted prediction history (one row per changed flow-state classification) |
-| `GET /monitoring/sessions/{id}/events` | Persisted event history: `flow_state_severe` (transition into the severe ML class) and `comparison_status_changed` (overall comparison status changed level; severity `info`/`warning`/`critical`) |
-| `GET /monitoring/patient-overview` | The dashboard's patient list: one row per patient with their most recent vessel (`vessel_id`, `vessel_name`, radius, length), latest lesion `lesion_severity_pct`, and latest deployed stent (`stent_model`, `stent_effectiveness`, `stent_deployment_state`; the latest stent of any state if none is deployed), `residual_stenosis_pct` (the narrowing left after the stent — the stenosis percentage monitoring will simulate, from the same clinical scenario configuration and the simulator's `apply_stent`; `null` when not monitorable), `comparison_status` and `pressure_drop_ratio` (the physics comparison status Start Monitoring will show for the current configuration — patient and healthy reference run through the same `_run_scenario` path, compared on peak pressure drop; constant over a session; shown as a badge in the patient list; `null` when not monitorable), plus `monitorable` and a `not_monitorable_reason` when the patient has no vessel or no deployed stent. Read-only. |
+| `GET /monitoring/sessions/{id}/events` | Persisted event history: `flow_state_severe` (transition into the severe ML class) , `comparison_status_changed` (overall comparison status changed level; severity `info`/`warning`/`critical`) and `trend_warning` (linear estimate to the next threshold first under 30 s; once per threshold per session) |
+| `GET /monitoring/patient-overview` | The dashboard's patient list: one row per patient with their most recent vessel (`vessel_id`, `vessel_name`, radius, length), latest lesion `lesion_severity_pct`, and latest deployed stent (`stent_model`, `stent_effectiveness`, `stent_deployment_state`; the latest stent of any state if none is deployed), `residual_stenosis_pct` (the narrowing left after the stent — the stenosis percentage monitoring will simulate, from the same clinical scenario configuration and the simulator's `apply_stent`; `null` when not monitorable), the shown stent's `progression_final_effectiveness`, `progression_duration_s` and `progression_shape` (`null` when it has none), `comparison_status` and `pressure_drop_ratio` (the physics comparison status Start Monitoring will show for the current configuration — patient and healthy reference run through the same `_run_scenario` path, compared on peak pressure drop; for a progressive stent, the status at the start; shown as a badge in the patient list; `null` when not monitorable), plus `monitorable` and a `not_monitorable_reason` when the patient has no vessel or no deployed stent. Read-only. |
 
 **Errors**: `404` for any unknown id, or a `procedure_id`/`vessel_id` that
 does not belong to the given `patient_id`; `409` for an invalid

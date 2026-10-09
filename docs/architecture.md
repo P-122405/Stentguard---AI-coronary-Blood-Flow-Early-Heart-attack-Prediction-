@@ -144,11 +144,16 @@ technology, was never installed; see §16). No chart library either
   sentence; patient / reference / difference for narrowing, lumen area, peak
   pressure drop, peak velocity at the narrowing and resistance; "Physics
   comparison" and "ML classifier" as two separate results with a neutral
-  note when the backend reports they disagree), `MetricsPanel` (SVG charts
+  note when the backend reports they disagree, plus Trend and progression
+  rows), `AlertBanner` (one dismissible, screen-reader-announced banner per
+  status change seen, at the top of the monitor), `MetricsPanel` (SVG charts
   in the order that separates patient from reference -- pressure drop
   across the vessel and velocity at the narrowest section, patient solid vs
   reference dashed on zero-based axes; the pressure-drop ratio on a
-  labelled log axis with the two thresholds and three status bands;
+  labelled log axis with the two thresholds and three status bands, over
+  the whole session with a labelled line at each status change;
+  narrowing over time, also whole-session (both from `useSessionTrace`,
+  bounded at 400 points by halving);
   absolute pressure with a marked axis break; flow as one line, since it is
   the same input for both -- each with axis titles and units, a legend and
   current readouts; and a patient / healthy reference / difference
@@ -535,6 +540,28 @@ difference / ratio, plus the two thresholds. `GET
 configurations through `_run_scenario` to report each patient's
 `comparison_status` before monitoring starts. No physics runs in
 `backend/`.
+
+**Simulated progression (time-compressed, synthetic)**: a stent row may
+carry `progression_final_effectiveness`, `progression_duration_s` and
+`progression_shape` (nullable columns added through the same
+`PRAGMA table_info`-guarded `ALTER TABLE` pattern as
+`monitoring_sessions.vessel_id`). `clinical_scenario` turns them into a
+`ProgressionSpec` on the `ClinicalScenarioResult`;
+`start_monitoring_session` passes it to `SimulationSessionStore.start()`,
+which precomputes a `ProgressionPlan` (`progression.py`): step 0 is the
+ordinary run, then one step per heartbeat, each `config` with only the
+stent effectiveness changed, run through `_run_scenario` →
+`simulate_after_stent()`, at most 1 percentage point of narrowing apart.
+`simulation_stream` maps stream time to (step, sample) with
+`progression_sample` — steps switch at the beat boundary taken at the
+flow minimum of the simulated waveform; the last step is held — and builds
+each frame from a per-step view (that step's run + the session's constant
+reference + its effectiveness); the step's geometry payload and comparison
+summary are built on first use and cached. The ratio history of the last
+10 s gives `comparison.trend` (`compute_trend`); `_record_monitoring_snapshot`
+writes `trend_warning` events from it. ML windows keep the plain session's
+cadence and score the step active at each window's end, in the worker
+thread. Plain sessions take the unchanged code path.
 
 **ML**: `simulation_stream` reuses
 `datasets.stentguard_datasets.features.extract_features_from_result`

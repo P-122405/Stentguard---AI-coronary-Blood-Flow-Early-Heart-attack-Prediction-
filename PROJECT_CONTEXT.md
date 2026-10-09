@@ -112,6 +112,7 @@ backend ↔ simulation bridge (not a separate package, but a real seam):
                                                frame blocks + throttled SQLite monitoring writes + stop-on-disconnect
   backend/app/services/healthy_reference.py   ScenarioConfig -> same vessel, 0% stenosis, no stent
   backend/app/services/comparison.py          Comparison arithmetic + synthetic status thresholds (named constants)
+  backend/app/services/progression.py         Simulated progression (time-compressed, synthetic): schedule, per-heartbeat step plan, trend
   backend/app/services/patient_overview.py    Patient list rows for GET /monitoring/patient-overview
 
 frontend/src/
@@ -128,7 +129,9 @@ frontend/src/
   components/ComparisonPanel.tsx   Backend comparison block, overall status (text + symbol), elapsed clock
   components/ClinicalContextPanel.tsx  Patient/procedure/vessel/lesion/stent creation forms (in the collapsed "Add patient" section)
   components/VesselCanvas.tsx      Canvas 2D vessel render from the real backend-derived geometry (patient + reference, shared scale)
-  components/MetricsPanel.tsx      Inline-SVG pressure/flow/velocity charts, patient solid vs reference dashed + patient/reference/difference metrics table
+  components/MetricsPanel.tsx      Inline-SVG charts: pressure drop, velocity at the narrowing, deviation (whole session, status-change markers), narrowing over time, absolute pressure, flow + metrics table
+  components/AlertBanner.tsx       Dismissible live status-change alerts (role="alert"), icon + border pattern per level
+  hooks/useSessionTrace.ts         Whole-session ratio/narrowing trace (bounded at 400 points by halving) + status changes
   components/MLPredictionPanel.tsx ML flow-state + confidence display (reads the WS stream's own prediction, never calls POST /ml/predict)
   components/StatusOverview.tsx    Backend health/model/dataset status strip
   components/DisclaimerBanner.tsx  Always-rendered non-clinical disclaimer
@@ -137,7 +140,7 @@ frontend/src/
 config/scenarios/*.yaml      5 preset scenarios (healthy, mild, moderate, severe, stented) — validated at startup
 scripts/generate_dataset.py  Phase-3 dataset-generation CLI (sampling -> simulate -> window -> split -> validate -> write)
 scripts/train_baseline.py    Training-pipeline CLI (load -> select -> refit -> evaluate -> persist -> write experiment record)
-scripts/seed_demo_patients.py  Four synthetic stented patients, Patient A-D (idempotent; renames old "Demo A-D" rows in place; --reset removes only them)
+scripts/seed_demo_patients.py  Five synthetic stented patients, Patient A-E; E has a simulated progression 0.85 -> 0.25 over 180 s, sigmoid (idempotent; renames old "Demo A-D" rows in place; --reset removes only them)
 data/                        Generated datasets (gitignored except .gitkeep; regenerable)
 models/                      Trained model artifacts (gitignored except .gitkeep; regenerable)
 experiments/                 COMMITTED reproducibility manifests (small JSON/SVG, never the model binary or dataset itself)
@@ -166,7 +169,11 @@ WS /simulation/{id}/stream ─▶ simulation_stream.stream_session()
                                first pass it repeats whole post-warm-up cardiac cycles until
                                stop/disconnect; ml_prediction via InferenceService.predict()
                                (frozen RandomForestClassifier, models/random_forest_v1/)
-                               re-scored once per new feature window
+                               re-scored once per new feature window, in a worker thread;
+                               a stent with a simulated progression streams its precomputed
+                               per-heartbeat steps instead (progression.py), switching at the
+                               flow minimum; every frame carries comparison.trend and, for a
+                               progression, comparison.progression
                           ◀─ StreamFrame JSON (t, pressure, flow, geometry, vessel_geometry,
                              ml_prediction, ml_available, velocity, reference, comparison,
                              ml_window_index) pushed to the browser every tick
@@ -302,8 +309,8 @@ npm install
 npm run dev        # Vite dev server at http://localhost:5173
 
 # Tests
-pytest                                 # backend + ml + simulation + datasets + integration (1634 passing as of 2026-10-10)
-cd frontend && npm test                # vitest run (346 passing as of 2026-10-10)
+pytest                                 # backend + ml + simulation + datasets + integration (1689 passing as of 2026-10-10)
+cd frontend && npm test                # vitest run (395 passing as of 2026-10-10)
 cd frontend && npm run typecheck       # tsc -b
 cd frontend && npm run build           # tsc -b && vite build
 ```

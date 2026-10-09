@@ -1,173 +1,195 @@
-# StentGuard — 5-Minute Live Demo Script
+# StentGuard — Live Demo Script
 
 A numbered walkthrough for presenting the StentGuard monitoring dashboard
 live. Each step gives **(a) Do:** what to click or type, **(b) Screen:**
 what appears, and **(c) Say:** one or two sentences to say out loud.
 
-The dashboard is a continuous monitor for stented patients, compared live
-with a healthy reference of the same vessel. Every number below comes from
-the code, the docs it cites, or a live run of the real backend with the
-seeded Patients A-D on 2026-10-09 (each patient streamed for ~10 s; one
-streamed past 120 s).
+The arc: **Patient A** tracks the healthy reference; **Patient D** is a
+clearly failed stent; then the main event, **Patient E**, whose stent
+re-narrows while you watch — a *simulated progression (time-compressed,
+synthetic)* — until the status changes live and the alert fires.
 
-Rough timing: setup 0:00–0:40, well-deployed patient 0:40–1:40, gap and
-status change 1:40–3:00, continuous run past 60 s 3:00–4:20, closing
-4:20–5:00.
+Every number below comes from the code, the docs it cites, or live runs of
+the real backend: Patients A–D on 2026-10-09, and Patient E streamed from
+start to finish for 200 s on 2026-10-10 (timeline in Part 4). Patient E's
+simulated times are exact; the wall clock matches them 1:1 while nothing is
+paused.
+
+Rough timing: setup 0:00–0:40, Patient A 0:40–1:30, Patient D 1:30–2:20,
+Patient E 2:20–6:00 (its progression runs 3 minutes), closing 6:00–6:30.
+Patient E can be started first and left running while you show A and D in
+a second browser tab, if time is short.
 
 ---
 
 ## Part 1 — Start and seed (before the audience arrives, or 0:00–0:40)
 
-**1. Start the backend and seed Patients A-D.**
+**1. Start the backend and seed Patients A–E.**
 - **Do:** At the repository root, with the virtual environment active:
   ```bash
   python scripts/seed_demo_patients.py
   uvicorn backend.app.main:app --reload
   ```
-- **Screen:** The seed script lists four created patients (or says they
-  already exist; running it twice creates no duplicates). Uvicorn serves on
+- **Screen:** The seed script lists the patients it created — five on a
+  fresh database, or only Patient E on one seeded before E existed;
+  running it twice creates no duplicates. Uvicorn serves on
   `http://127.0.0.1:8000`.
-- **Say:** "These are four synthetic patients, all with the same 80% lesion
-  and a deployed stent. The only difference is how well the stent opened
-  the artery."
+- **Say:** "Five synthetic patients, all with the same 80% lesion and a
+  deployed stent. A to D differ in how well the stent opened the artery.
+  Patient E's stent will re-narrow during monitoring."
 
 **2. Start the frontend.**
 - **Do:** In a second terminal: `cd frontend` then `npm run dev`, and open
   `http://localhost:5173`.
-- **Screen:** The dashboard: the disclaimer banner, the status strip
-  (model `random_forest_v1`, dataset `0.1.0`), and the **Patients** list
-  with four rows.
-- **Say:** "Nothing on this page is a real patient or a measurement. It is
-  a simulation and a classifier trained on synthetic data, and it is not a
+- **Screen:** The disclaimer banner, the status strip (model
+  `random_forest_v1`, dataset `0.1.0`), and the **Patients** list with five
+  cards. Each card has a status badge — **✓ within healthy range (1.03x)**,
+  **! deviating (1.10x)**, **! deviating (1.55x)**, **!! significantly
+  deviating (4.85x)**, and for Patient E **! deviating (1.10x)** under a
+  **PROGRESSIVE** tag and the line "Simulated progression (time-compressed,
+  synthetic): effectiveness 0.85 to 0.25 over 180 s (sigmoid)".
+- **Say:** "Nothing here is a real patient or a measurement. It is a
+  simulation and a classifier trained on synthetic data, and it is not a
   medical device."
 
-## Part 2 — A well-deployed stent tracks the healthy reference (0:40–1:40)
+## Part 2 — Patient A tracks the healthy reference (0:40–1:30)
 
-**3. Read the patient list.**
-- **Do:** Point to the four rows.
-- **Screen:** Each row shows a status badge -- **✓ within healthy range
-  (pressure drop 1.03x)**, **! deviating (1.10x)**, **! deviating (1.55x)**,
-  **!! significantly deviating (4.85x)** -- then the vessel (`LAD segment
-  1`), **Lesion before stent** `80%`, effectiveness (0.95, 0.85, 0.60,
-  0.30), **Narrowing after stent** (4%, 12%, 32%, 56%), the stent model and
-  deployment state `deployed`.
-- **Say:** "The patient is the entry point. Clicking one opens their
-  analysis and starts monitoring. A patient with no vessel or no deployed
-  stent can't be monitored, and the analysis view says why."
-
-**4. Monitor the well-deployed patient.**
-- **Do:** Click the **Patient A - well-deployed stent** card.
-- **Screen:** The analysis view opens and starts by itself: the stented
-  patient on the left and the **Healthy reference (simulated)** on the
-  right, each with live readings above its vessel, both vessels at the same
-  scale and each annotated with its **Min. lumen diameter** (3.84 mm, 4%
-  narrowing, against 4.00 mm). The **Comparison** panel leads with a large
-  **✓ Within healthy range** badge and "Pressure drop is 1.03 times the
-  healthy reference", then the table of what differs: lumen area 11.58 vs
-  12.57 mm² (92.2% of healthy), peak velocity at the narrowing 0.242 vs
-  0.223 m/s (1.09x). **Physics comparison** and **ML classifier** sit side
-  by side; after about 3.2 s the classifier says **healthy** (confidence
-  0.89 in the 2026-10-09 run).
+**3. Open Patient A.**
+- **Do:** Click **Patient A - well-deployed stent**.
+- **Screen:** Monitoring starts by itself. The stented vessel on the left,
+  the **Healthy reference (simulated)** on the right, at one scale:
+  **Min. lumen diameter 3.84 mm (4% narrowing)** against **4.00 mm**. The
+  comparison panel: **✓ Within healthy range**, "Pressure drop is 1.03
+  times the healthy reference", lumen area 92.2% of healthy. **Trend:
+  stable**. ML class **healthy** (0.89) after about 3 s.
 - **Do:** Scroll to **Metrics**.
-- **Screen:** The first chart, **Pressure drop across the vessel**, starts
-  at 0: the solid patient line peaks at 0.480 mmHg, just above the dashed
-  reference at 0.468 mmHg. **Velocity at the narrowest section** is next.
-  **Deviation from healthy** shows the ratio as a flat line at 1.03, just
-  under the dotted **1.08** line, inside the band labelled *within healthy
-  range* (log axis 0.8 to 5).
-- **Say:** "The reference is the same vessel simulated with no lesion and no
-  stent, through the same simulator. A well-deployed stent tracks it almost
-  exactly — the pressure drop is only 3% higher."
+- **Screen:** **Pressure drop across the vessel** and **Velocity at the
+  narrowest section** (axes from 0): solid patient and dashed reference
+  almost on top of each other. **Deviation from healthy**: a flat line at
+  1.03, just under the dotted 1.08 line.
+- **Say:** "The reference is the same vessel simulated with no lesion and
+  no stent. A well-deployed stent tracks it almost exactly — 3% more
+  pressure drop."
 
-## Part 3 — The gap and the status change (1:40–3:00)
+## Part 3 — Patient D is a failed stent (1:30–2:20)
 
-**5. Switch to the under-expanded stent.**
-- **Do:** Click **All patients** (this stops Patient A), then the
-  **Patient C - under-expanded stent** card.
-- **Screen:** A clearly narrower patient vessel beside the unchanged
-  reference, annotated **Min. lumen diameter 2.72 mm (32% narrowing)**.
-  **Comparison**: **! Deviating**, "Pressure drop is 1.55 times the healthy
-  reference"; lumen area 5.81 mm² (46.2% of healthy); peak velocity at the
-  narrowing 0.482 vs 0.223 m/s (2.16x); ML class **mild** (0.98). On the
-  **Pressure drop** chart the patient peaks at 0.726 mmHg against 0.468;
-  on **Velocity at the narrowest section** the patient line is more than
-  twice the reference. The **Events** list gains a
-  `comparison_status_changed` (warning) entry.
-- **Say:** "Effectiveness 0.60 leaves 32% of the lesion. The pressure drop
-  across the vessel is now 55% higher than the healthy reference, and the
-  status changes level."
+**4. Open Patient D.**
+- **Do:** Click **All patients**, then **Patient D - failing stent**.
+- **Screen:** A marked narrowing: **Min. lumen diameter 1.76 mm (56%
+  narrowing)**. **!! Significantly deviating**, "Pressure drop is 4.85
+  times the healthy reference"; lumen area 19.4% of healthy; velocity at
+  the narrowing 5.17x. ML **moderate** (1.00). **Trend: stable** — this
+  stent is bad, but it is not changing. Deviation chart: flat at 4.85, in
+  the *significantly deviating* band. **Narrowing over time**: flat at 56%,
+  "No simulated progression recorded for this stent".
+- **Say:** "That is what a failed stent looks like here: a fifth of the
+  healthy lumen, five times the pressure drop. It is a fixed state. Next is
+  a patient whose stent fails while we watch."
 
-**6. Switch to the failing stent.**
-- **Do:** Click **All patients**, then the **Patient D - failing stent**
-  card.
-- **Screen:** A marked narrowing, **Min. lumen diameter 1.76 mm (56%
-  narrowing)**. **Comparison**: **!! Significantly deviating**, "Pressure
-  drop is 4.85 times the healthy reference"; lumen area 2.43 mm² (19.4% of
-  healthy); peak velocity at the narrowing 1.151 vs 0.223 m/s (5.17x); ML
-  class **moderate** (1.00). A `comparison_status_changed` event with
-  severity `critical`.
-- **Do:** Scroll through **Metrics** from the top.
-- **Screen:** **Pressure drop across the vessel** (axis 0 to 3 mmHg): the
-  patient peaks at 2.27 mmHg, the reference at 0.47. **Velocity at the
-  narrowest section** (axis 0 to 1.5 m/s): 1.15 against 0.22 m/s.
-  **Deviation from healthy** (log axis 0.8 to 10): a flat line at 4.85,
-  above the dotted **3.25** line, in the band labelled *significantly
-  deviating*. Below them, **Absolute pressure (inlet)** has a marked axis
-  break (60 to 63 mmHg) and the caption "The absolute pressures differ by
-  less than 2 mmHg (at most 1.80 mmHg), which is why the difference charts
-  are shown first." **Flow** is one grey line labelled as the same for
-  patient and reference.
-- **Say:** "At 0.30 effectiveness, 56% of the lesion remains: the lumen is
-  a fifth of the healthy area, blood moves five times faster through it,
-  and the pressure drop is almost five times the reference. The absolute
-  pressures barely differ, so the charts lead with the differences. Flow is
-  the input of this model, so it is drawn once. The thresholds are
-  synthetic labels, not clinical cut-offs."
+## Part 4 — Patient E: watching a stent re-narrow (2:20–6:00)
 
-**7. (Optional) The boundary case.**
-- **Do:** Open **Patient B - typical stent result** (0.85) from the list.
-- **Screen:** **Physics comparison** says **! deviating** at ratio
-  **1.10x**; **ML classifier** says **healthy** at about 0.68. A neutral
-  note says the two methods disagree near the healthy/mild boundary and
-  links to the known limitation; both results stay on screen. On the
-  **Deviation from healthy** chart the line sits just above the 1.08
-  threshold.
-- **Say:** "12% residual sits just above the 10% healthy/mild line. The
-  classifier calls it healthy with low confidence; the comparison puts it
-  just over the threshold. That is the documented healthy/mild boundary in
-  `docs/limitations.md`."
+Patient E's stent effectiveness declines from 0.85 to 0.25 over 180 s on a
+sigmoid: slowly at first, fastest in the middle, slowly at the end. Times
+below are **simulated seconds on the comparison panel's clock**, from the
+2026-10-10 run.
 
-## Part 4 — Continuous monitoring (3:00–4:20)
+| Clock | Narrowing | Pressure-drop ratio | Status | ML class | Trend / event |
+|---|---|---|---|---|---|
+| 00:00 | 12.0% | 1.10 | deviating | — (warming up) | stable |
+| 00:03 | 12.1% | 1.10 | deviating | healthy (0.68) | stable |
+| 00:20 | 12.6% | 1.11 | deviating | healthy | stable |
+| 00:40 | 14.5% | 1.13 | deviating | healthy | rising, estimate 1398 s to 3.25 |
+| 00:47 | 15.6% | 1.15 | deviating | **mild** (0.50) | rising |
+| 01:00 | 19.3% | 1.20 | deviating | mild (0.93) | rising, 418 s |
+| 01:20 | 29.3% | 1.45 | deviating | mild (0.99) | rising, 110 s |
+| 01:37 | 40.4% | 2.04 | deviating | mild (1.00) | **trend_warning** event: 28 s to 3.25 |
+| 01:40 | 42.5% | 2.22 | deviating | mild | rising, 21 s |
+| 01:54 (113.8 s) | 49.9% | 3.23 | deviating | **moderate** (0.69) | rising |
+| 01:54 (114.2 s) | 50.3% | 3.30 | **significantly deviating** | moderate | **alert banner**, critical event |
+| 02:00 | 52.5% | 3.80 | significantly deviating | moderate (0.99) | rising (top band, no estimate) |
+| 02:20 | 57.5% | 5.43 | significantly deviating | moderate | rising |
+| 03:01 (180.6 s) | 60.0% | 6.71 | significantly deviating | moderate (1.00) | final value reached, holding |
+| 03:20 | 60.0% | 6.71 | significantly deviating | moderate | stable |
 
-**8. Let one session run past 60 seconds.**
-- **Do:** Leave the failing-stent session running while answering a
-  question; point to the clock.
-- **Screen:** The Comparison panel's clock passes **01:00** and keeps
-  going. The charts keep scrolling as a rolling window of the last 600
-  frames (about 25 per second, paced 1:1 with the wall clock); there is no
-  jump where the stored beats repeat. Status and ratio stay steady.
-- **Say:** "The old dashboard stopped after ten seconds. Now monitoring runs
-  until you stop it. Because the waveform is periodic, the backend repeats
-  whole cardiac cycles, so time keeps counting up with no seam — a test run
-  past 120 seconds crossed 15 loop boundaries with no jump larger than an
-  ordinary frame-to-frame change."
+**5. Open Patient E and set the scene (clock 00:00–00:20).**
+- **Do:** Click **All patients**, then **Patient E - progressive
+  restenosis**.
+- **Screen:** **! Deviating**, ratio 1.10, narrowing 12%. Under the live
+  readings: "Simulated progression (time-compressed, synthetic): narrowing
+  12.0% and tightening". The comparison panel shows **Trend: stable** and
+  the progression row "stent effectiveness 0.850, narrowing 12.0%".
+- **Say (by 00:20):** "Patient E starts like Patient B: 12% of the lesion
+  left, just over the healthy threshold. Over the next three minutes its
+  stent effectiveness is scheduled to fall from 0.85 to 0.25 — a
+  time-compressed, synthetic stand-in for in-stent restenosis, not a model
+  of how fast it really happens."
 
-**9. Stop.**
+**6. The ML class moves first (clock 00:40–01:00).**
+- **Screen:** At **00:40** the trend turns **rising**. At **00:47** the ML
+  classifier changes from **healthy** to **mild**, at 15.6% narrowing.
+- **Say (at ~00:47):** "The classifier has just moved to mild. Its training
+  labels put that boundary at 10%; it is a few points late, which is the
+  known healthy/mild weakness of this model."
+
+**7. The climb (clock 01:00–01:37).**
+- **Do:** Scroll so **Deviation from healthy** and **Narrowing over time**
+  are both visible.
+- **Screen:** Both charts show the whole session from 00:00: narrowing
+  bending upward past 20% then 30%, the ratio curving up through the
+  *deviating* band towards the dotted **3.25** line. The patient vessel's
+  narrowing visibly tightens; its annotation counts down from 3.52 mm.
+- **Say (at ~01:20):** "Narrowing is now 29% and the pressure drop is
+  1.45 times the reference. The trend row's linear estimate says about 110
+  seconds to the next threshold."
+
+**8. The trend warning (clock 01:37).**
+- **Screen:** The trend row reads "next threshold 3.25 in about 28 s
+  (linear estimate)"; the **Events** list (newest first) gains a
+  **trend_warning**.
+- **Say (at ~01:37):** "A trend warning: on a straight-line extrapolation,
+  the ratio reaches the next threshold in under 30 seconds. It is only a
+  straight line — the curve is still steepening, so the real crossing comes
+  sooner."
+
+**9. The status changes live (clock 01:54).**
+- **Screen:** At **01:54** (113.8 s) the ML class moves to **moderate** at
+  49.9%; at 114.2 s the ratio passes 3.25 at 50.3% narrowing. A banner
+  appears at the top of the monitor — double border, **!!** — "Now
+  significantly deviating from the healthy reference: status changed from
+  deviating to significantly deviating at simulated time 01:54 (114.2 s)".
+  The badge turns **!! Significantly deviating**; the deviation chart gets
+  a vertical line labelled "-> significantly deviating (114 s)"; the
+  Events list gains a critical **comparison_status_changed**.
+- **Say (at ~01:54):** "There it is: half the lesion is back, the pressure
+  drop is past three and a quarter times the reference, and the status has
+  changed while we watched. The trend warning came 18 seconds before it."
+- **Do:** Click **Dismiss** on the banner.
+
+**10. Holding at the end (clock 02:00–03:20).**
+- **Screen:** The ratio keeps climbing in the top band (no estimate: there
+  is no higher threshold): 3.80 at 02:00, 5.43 at 02:20. At **03:01** the
+  progression row reads "final value reached, holding" at 60% narrowing,
+  ratio 6.71; by 03:20 the trend is **stable**.
+- **Say:** "The schedule has finished: 60% narrowing, a pressure drop
+  nearly seven times the reference. Monitoring carries on at that state
+  until we stop it."
+
+**11. Stop.**
 - **Do:** Click **Stop**.
-- **Screen:** Status `stopped`; **Monitoring Session** shows `stopped` with
-  an end time. Charts keep the last window.
-- **Say:** "Stopping — or simply closing the page — ends both the stream and
-  the recorded monitoring session, so nothing keeps running unwatched."
+- **Screen:** Status `stopped`; the monitoring session shows an end time.
+- **Say:** "Stopping — or closing the page — ends the stream and the
+  recorded session."
 
-## Part 5 — Closing (4:20–5:00)
+## Part 5 — Closing (6:00–6:30)
 
-**10. Summarise what it is and is not.**
+**12. Summarise what it is and is not.**
 - **Do:** Scroll back to the top.
 - **Screen:** The disclaimer banner.
 - **Say:** "StentGuard is an end-to-end research prototype: a 0D,
   physics-inspired blood-flow model, a synthetic dataset and classifier,
-  and a continuous patient-versus-healthy-reference monitor. It is not CFD,
-  it does not simulate stent mechanics, the patients are synthetic, and it
+  and a continuous patient-versus-healthy-reference monitor that can play a
+  prescribed, time-compressed progression. It is not CFD, it does not
+  simulate stent mechanics or biology, the patients are synthetic, and it
   is not a medical device."
 
 ---
@@ -287,3 +309,39 @@ scales with `1/r_eff⁴` over the 6 mm lesion only), not the 60 mmHg baseline
 both curves sit on. That is why the dashboard leads with the pressure drop,
 the velocity at the narrowing (`v = Q / A(r_eff)`) and their ratio to the
 reference, and keeps absolute pressure below them with a marked axis break.
+
+
+**Q14. How is the progression modelled?**
+As a prescribed schedule, not as biology. The stent's recorded
+effectiveness declines from its starting value to a final value over a set
+number of seconds (linear or sigmoid). At session start the backend
+precomputes one step per heartbeat: each step is an ordinary run of the
+same simulator with that beat's effectiveness, through the same
+`simulate_after_stent()` path as every other session, and no step changes
+the residual narrowing by more than 1 percentage point. Patient E's 180 s
+plan is 227 steps and takes about 0.2 s. The time scale is arbitrary and
+compressed; nothing about it says how fast real restenosis happens
+(`docs/limitations.md`).
+
+**Q15. Why do the steps switch at heartbeat boundaries?**
+So the change never shows as a glitch. Each step is a steady periodic
+trajectory, so switching mid-beat would splice two different waveforms at
+an arbitrary point. Switching at a beat boundary keeps the waveform's
+shape; the boundary is taken at the flow minimum, where flow is lowest and
+momentarily flat, and pressure drop and velocity at the narrowing are both
+proportional to flow. The jump a switch adds is therefore small: across the
+whole of Patient E's progression at 25 frames per second, the largest jump
+at a switch is about 16% of the largest frame-to-frame jump inside one
+heartbeat (pressure 0.043 vs 0.281 mmHg; velocity at the narrowing 0.019
+vs 0.124 m/s). A test asserts it never exceeds the in-beat jump.
+
+**Q16. What does the trend estimate mean, and what does it not mean?**
+It is the slope of the pressure-drop ratio over the last 10 simulated
+seconds, and, when the ratio is rising and below the top threshold, the
+time a straight line at that slope would take to reach the next threshold.
+It is arithmetic on the last 10 seconds, nothing more: it knows nothing
+about the schedule, it is not a prediction, and it has no validated
+predictive value. On Patient E it said 28 s at 01:37 and the crossing came
+18 s later, because the sigmoid was still steepening. The trend_warning
+event fires the first time the estimate drops below 30 s, at most once per
+threshold per session.

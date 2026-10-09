@@ -291,24 +291,24 @@ Each item is tagged with its status:
 
 ## Continuous monitoring and healthy-reference limitations
 
-- **Continuous streaming repeats a steady state; nothing evolves over
-  time** (implemented, scope-limited). After the first pass, the stream
-  replays a whole number of cardiac cycles of the same cached 10 s
+- **Without a simulated progression, continuous streaming repeats a
+  steady state** (implemented, scope-limited). After the first pass, the
+  stream replays a whole number of cardiac cycles of the same cached 10 s
   trajectory. That is exact for this model (every quantity is periodic in
   the flow waveform), but it means a long session shows the same beats
-  over and over: no drift, no restenosis, no heart-rate change, no event
-  that develops over minutes.
-- **ML re-scoring on every window returns the same answer** (implemented,
-  scope-limited). The prediction is re-scored once per new feature window
-  for the whole session, but every window of a periodic trajectory has the
-  same features, so the class and confidence do not change within a
-  session.
-- **The overall status is constant within a session** (implemented,
-  scope-limited). It is decided by the patient/reference pressure-drop
-  ratio, which equals the resistance ratio and does not vary over the
-  cardiac cycle. A `comparison_status_changed` event therefore records at
-  most one level per session in practice (at session start, when the
-  patient starts outside the healthy range).
+  over and over: no drift, no heart-rate change. Only a stent with a
+  simulated progression (next section) changes during a session.
+- **Without a progression, ML re-scoring returns the same answer**
+  (implemented, scope-limited). The prediction is re-scored once per new
+  feature window for the whole session, but every window of a periodic
+  trajectory has the same features, so the class and confidence do not
+  change within such a session.
+- **Without a progression, the overall status is constant within a
+  session** (implemented, scope-limited). It is decided by the
+  patient/reference pressure-drop ratio, which equals the resistance ratio
+  and does not vary over the cardiac cycle. A `comparison_status_changed`
+  event therefore records at most one level per such session (at session
+  start, when the patient starts outside the healthy range).
 - **Status thresholds are synthetic and geometry-dependent** (implemented,
   scope-limited). The 1.08 / 3.25 ratio thresholds are the default demo
   vessel's ratios (2.0 mm x 40 mm, 6 mm lesion) at the synthetic 10% and
@@ -338,6 +338,52 @@ Each item is tagged with its status:
   status for the same vessel is "deviating" (ratio 1.10, just above the
   1.08 threshold), so the ML panel and the comparison panel can disagree
   for this case.
+
+## Simulated progression limitations
+
+The "Simulated progression (time-compressed, synthetic)" feature
+(`backend/app/services/progression.py`; seeded as Patient E).
+
+- **A prescribed synthetic schedule, not a biological model**
+  (implemented, by design). The stent's effectiveness follows a linear or
+  sigmoid curve from a recorded starting value to a recorded final value.
+  Nothing about restenosis is modelled: no neointimal growth, no
+  inflammation, no remodelling, no dependence on the patient, the stent
+  or the flow. The curve's shape and end point are inputs, not outputs.
+- **The time scale is arbitrary** (implemented, by design). Real in-stent
+  restenosis develops over weeks to months; here it is compressed into a
+  monitoring session (30 s to 1 hour; 180 s for Patient E) purely so it can
+  be watched. The seconds on screen say nothing about real timing.
+- **Stepwise, one step per heartbeat** (implemented, scope-limited). Each
+  step is a separate steady run of the simulator; the residual narrowing
+  changes by at most 1 percentage point per step, and steps switch at the
+  flow minimum of a beat so the switch adds no visible glitch. A schedule
+  too fast for that is stretched (it finishes later than requested) rather
+  than jumped.
+- **ML is scored on the step at the window's end** (implemented,
+  scope-limited). A feature window spans two beats, which during a
+  progression can belong to two steps up to 1 point apart; the window is
+  scored as the steady-state step active at its end, not on the exact
+  streamed mixture.
+- **The trend estimate is a linear extrapolation with no validated
+  predictive value** (implemented, scope-limited). It is the slope of the
+  pressure-drop ratio over the last 10 simulated seconds, extended in a
+  straight line to the next threshold. It knows nothing about the schedule
+  and is wrong whenever the curve bends: on Patient E it said 28 s at
+  96.6 s and the crossing came 17.6 s later. The `trend_warning` event (the
+  first time the estimate drops below 30 s, once per threshold per session)
+  is a demonstration alert, not a prediction or a clinical alarm.
+- **Patient E's physics status starts at "deviating"** (implemented, an
+  observed result). Its starting effectiveness of 0.85 leaves 12%
+  narrowing (ratio 1.10, just over 1.08), so during its progression the
+  physics status changes once (to significantly deviating at 50.3%
+  narrowing), while the ML class moves healthy -> mild (at 15.6%) ->
+  moderate (at 49.9%). It never reaches severe (its final narrowing is
+  60%; the severe class starts at 70%).
+- **Alerts are per browser view** (implemented, scope-limited). The
+  dashboard's alert banners come from the status changes the open page has
+  seen; a status change while no page is open is still recorded as an
+  event, but no banner is shown for it later.
 
 ## Clinical / generalization limitations
 

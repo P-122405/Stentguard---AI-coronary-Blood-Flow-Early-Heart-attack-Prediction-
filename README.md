@@ -58,7 +58,7 @@ design-rationale context.
 
 ## Current capabilities
 
-Every item below is exercised by an automated test (`tests/`, 1634 passing
+Every item below is exercised by an automated test (`tests/`, 1689 passing
 as of 2026-10-09 — see [Testing](#testing)):
 
 - **Clinical record-keeping** — create/retrieve patients, procedures, and
@@ -98,7 +98,17 @@ as of 2026-10-09 — see [Testing](#testing)):
   changes.
 - **Patient overview + seeded patients** — `GET /monitoring/patient-overview`
   feeds the dashboard's patient list; `scripts/seed_demo_patients.py`
-  creates four synthetic stented patients, Patient A to Patient D.
+  creates five synthetic stented patients, Patient A to Patient E.
+- **Simulated progression (time-compressed, synthetic)** — a stent can
+  carry an optional progression (final effectiveness, duration 30–3600 s,
+  linear or sigmoid). Monitoring such a stent precomputes one simulator run
+  per heartbeat, each at most 1 percentage point narrower, and streams
+  them in turn, switching at the flow minimum of a beat: the narrowing,
+  ratio, status and ML class change live. Every frame carries
+  `comparison.progression` and a `comparison.trend` (slope of the
+  pressure-drop ratio over 10 s and a linear estimate of the time to the
+  next threshold); a `trend_warning` event fires when that estimate first
+  drops below 30 s. A prescribed schedule, not a biological model.
 - **Derived metrics** — `GET /metrics/{session_id}` reports pressure/flow/
   velocity/resistance summary statistics for a session, plus the same
   summary for its healthy reference (`reference`); the dashboard shows the
@@ -208,10 +218,15 @@ python scripts/seed_demo_patients.py           # idempotent: running it twice cr
 python scripts/seed_demo_patients.py --reset   # removes only the seeded patients and their records
 ```
 
-This creates four synthetic patients, each with a procedure, a 2.0 mm x
-40 mm LAD vessel, an 80% / 6 mm lesion and a **deployed** stent, differing
-only in stent effectiveness: 0.95 (well deployed, 4% residual), 0.85
-(12%), 0.60 (under-expanded, 32%) and 0.30 (failing, 56%). They are marked
+This creates five synthetic patients, each with a procedure, a 2.0 mm x
+40 mm LAD vessel, an 80% / 6 mm lesion and a **deployed** stent. Patients
+A to D differ only in stent effectiveness: 0.95 (well deployed, 4%
+residual), 0.85 (12%), 0.60 (under-expanded, 32%) and 0.30 (failing,
+56%). **Patient E - progressive restenosis** starts at 0.85 (12%) and has
+a simulated progression (time-compressed, synthetic): its effectiveness
+falls to 0.25 (60% narrowing) over 180 seconds of monitoring, along a
+sigmoid. On a database seeded before Patient E existed, a re-run adds only
+Patient E. They are marked
 in `patients.notes` so `--reset` never touches any other patient. They
 are named **Patient A** to **Patient D**; a database seeded by an earlier
 version under the names "Demo A" to "Demo D" is renamed in place on the
@@ -220,7 +235,9 @@ next run (same ids, so history stays attached) rather than duplicated.
 **2. In the UI** (after starting both servers as in [Getting
 started](#getting-started)), open `http://localhost:5173`:
 
-1. The page opens on the **Patients** list. Each card shows the vessel,
+1. The page opens on the **Patients** list. Each card shows the physics
+   status the patient starts with as a badge, Patient E's **progressive**
+   tag, the vessel,
    the lesion before the stent, the stent effectiveness, the narrowing left
    after the stent (80% x (1 - effectiveness) for the seeded patients: 4%,
    12%, 32%, 56%), the stent model and its deployment state.
@@ -241,7 +258,16 @@ started](#getting-started)), open `http://localhost:5173`:
    velocity, resistance). Flow rate is the model's imposed input, so it is
    the same for both; the stent result shows as pressure drop, resistance
    and velocity through the narrowing.
-4. Monitoring runs continuously, with no time limit, until you click
+4. For **Patient E**, the narrowing grows while you watch: the patient
+   vessel tightens, the **Deviation from healthy** chart (whole session,
+   with a labelled line at each status change) and **Narrowing over time**
+   climb, the comparison panel's **Trend** row shows the rate and a linear
+   estimate of the time to the next threshold, and when the status changes
+   level a banner appears at the top of the monitor until dismissed. In the
+   2026-10-10 run: ML healthy -> mild at 46.6 s, a trend warning at 96.6 s,
+   and the change to *significantly deviating* at 114.2 s (50.3%
+   narrowing); the final 60% is reached at 180.6 s and then held.
+5. Monitoring runs continuously, with no time limit, until you click
    **Stop**, go back with **All patients**, or close the page (the backend
    stops a session whose viewer disconnects). The linked
    `MonitoringSession` is stopped too. After a Stop, **Start Monitoring**
@@ -299,8 +325,8 @@ npm run typecheck # tsc -b
 npm run build     # tsc -b && vite build
 ```
 
-As of 2026-10-10, `pytest` reports **1634 passed** and `npm test`
-(`frontend/`) reports **346 passed** — a snapshot at the time this document
+As of 2026-10-10, `pytest` reports **1689 passed** and `npm test`
+(`frontend/`) reports **395 passed** — a snapshot at the time this document
 was written, not a guaranteed count going forward.
 
 ## ML / evaluation artifacts
