@@ -13,10 +13,19 @@ rate (``BACKEND_EMIT_HZ`` below, fixed at the range's midpoint). This
 is the only pacing ratio consistent with Section 9's "steps forward in
 real time" framing and the scenario's own physiologically-scaled
 ``heart_rate_bpm`` -- any other fixed ratio would be an arbitrary
-invented number with no textual support. Once the full trajectory has
-been played out, the session is stopped too (reusing
-``store.stop()``) -- there is nothing left to stream, so "the stream
-ended" and "the session ended" are the same event here.
+invented number with no textual support.
+
+CONTINUOUS MONITORING (redesign): the stream no longer ends when the
+cached trajectory does. After the first pass it keeps replaying a whole
+number of post-warm-up cardiac cycles (``compute_loop_segment`` /
+``stream_position`` below), with ``t`` increasing monotonically, until
+the client sends "stop", the session is stopped via REST, or the client
+disconnects -- a disconnect stops the session immediately (and its
+linked MonitoringSession), so no session runs on with no viewer. The ML
+prediction is re-scored for every newly completed feature window over
+the whole session (``ml_window_position``). Only a degenerate trajectory
+shorter than one cardiac cycle keeps the old "ends with the trajectory"
+behaviour.
 
 Backpressure (Section 24: "the backend drops intermediate states
 rather than queuing") falls out of this design for free: each tick
@@ -113,6 +122,7 @@ from __future__ import annotations
 import asyncio
 import bisect
 import json
+import math
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -139,6 +149,12 @@ from backend.app.services.simulation_session import (
 )
 from backend.app.services.vessel_geometry_payload import build_vessel_geometry_payload
 from datasets.stentguard_datasets.features import extract_features_from_result
+from datasets.stentguard_datasets.windowing import (
+    DEFAULT_STEP_CYCLES,
+    DEFAULT_WARMUP_CYCLES,
+    DEFAULT_WINDOW_CYCLES,
+    cardiac_cycle_duration_s,
+)
 from ml.stentguard_ml.features.loader import MODEL_FEATURE_COLUMNS
 from simulation.stentguard_sim.units import m_to_mm
 
@@ -219,6 +235,112 @@ def _trajectory_index_at(elapsed_s: float, time: list[float]) -> int:
     return max(0, idx)
 
 
+# --------------------------------------------------------------------------
+# CONTINUOUS MONITORING (redesign): the cached trajectory is replayed
+# without a time limit by looping a whole number of post-warm-up cardiac
+# cycles. Every simulated quantity in this 0D model is a function of the
+# periodic flow waveform Q(t) only (docs/mathematical_model.md §3), so a
+# segment that starts at the end of warm-up and spans exactly N periods
+# can be repeated end-to-start with no jump in pressure or flow: the
+# sample after the last one in the segment is, by periodicity, the first
+# one in the segment. `t` on the wire keeps increasing monotonically
+# (`time[idx] + loops * loop_length`); only the sample lookup wraps.
+# No simulator call or physics happens here -- this is index arithmetic
+# over the already-cached SimulationResult.
+# --------------------------------------------------------------------------
+
+# Tolerance for "a whole number of cycles fits" against float rounding
+# of the sample grid -- far below one 0.01 s timestep.
+_CYCLE_FIT_EPS = 1e-9
+
+
+@dataclass(frozen=True)
+class LoopSegment:
+    """The repeatable part of a cached trajectory: `[start_s, start_s +
+    length_s)`, where `length_s` is exactly `n_cycles` cardiac periods."""
+
+    start_s: float
+    period_s: float
+    n_cycles: int
+
+    @property
+    def length_s(self) -> float:
+        return self.n_cycles * self.period_s
+
+    @property
+    def end_s(self) -> float:
+        return self.start_s + self.length_s
+
+
+def compute_loop_segment(
+    time: list[float], heart_rate_bpm: float, warmup_cycles: int = DEFAULT_WARMUP_CYCLES
+) -> LoopSegment | None:
+    """Largest whole number of cardiac cycles that fits in the cached
+    trajectory after Phase 3's own warm-up (the same
+    `DEFAULT_WARMUP_CYCLES` the ML windows use). Falls back to starting
+    at t=0 if not even one cycle fits after warm-up, and returns `None`
+    if the trajectory is shorter than one cycle -- such a session keeps
+    the original "stream ends when the trajectory ends" behaviour."""
+    if len(time) < 2:
+        return None
+    period_s = cardiac_cycle_duration_s(heart_rate_bpm)
+    t0, t_last = time[0], time[-1]
+    for start_s in (t0 + warmup_cycles * period_s, t0):
+        n_cycles = math.floor((t_last - start_s) / period_s + _CYCLE_FIT_EPS)
+        if n_cycles >= 1:
+            return LoopSegment(start_s=start_s, period_s=period_s, n_cycles=n_cycles)
+    return None
+
+
+def stream_position(elapsed_s: float, time: list[float], loop: LoopSegment | None) -> tuple[int, float]:
+    """Map monotonic stream time to `(trajectory index, wire t)`.
+
+    Inside the first pass (or with no loop segment) this is exactly the
+    original `_trajectory_index_at` lookup with `t = time[idx]`. Past the
+    end of the loop segment, `elapsed_s` is folded back into
+    `[loop.start_s, loop.end_s)` by whole loop lengths, and the reported
+    `t` is shifted forward by the same amount, so it never goes back."""
+    if loop is None or elapsed_s < loop.end_s:
+        idx = _trajectory_index_at(elapsed_s, time)
+        return idx, time[idx]
+    loops = math.floor((elapsed_s - loop.start_s) / loop.length_s)
+    folded = elapsed_s - loops * loop.length_s
+    idx = _trajectory_index_at(folded, time)
+    return idx, time[idx] + loops * loop.length_s
+
+
+def ml_window_position(
+    elapsed_s: float, windows: list[dict[str, Any]], loop: LoopSegment | None
+) -> tuple[int | None, float]:
+    """Which feature window the ML prediction should score at
+    `elapsed_s`: returns `(window_index, lookup_elapsed_s)`.
+    `window_index` counts completed windows over the whole, unbounded
+    session (one more per cardiac cycle) and `lookup_elapsed_s` is the
+    time to hand `_latest_ml_prediction` so it selects the cached window
+    equivalent to it.
+
+    Within the cached trajectory this is the original behaviour exactly
+    (`lookup_elapsed_s == elapsed_s`). Past the last cached window, the
+    windows Phase 3's policy would produce (a new one every
+    `DEFAULT_STEP_CYCLES`, each spanning `DEFAULT_WINDOW_CYCLES`) are
+    counted in extended time, and window k is scored with cached window
+    `k mod len(windows)`. Every window of this periodic trajectory starts
+    at a whole-cycle offset and spans whole cycles, so all of them carry
+    the same feature content up to sample-grid alignment: the prediction
+    is genuinely re-scored for each new window; it is simply not
+    expected to change for a steady-state vessel."""
+    completed = sum(1 for w in windows if w["window_end_s"] <= elapsed_s)
+    if not windows or loop is None or elapsed_s <= windows[-1]["window_end_s"]:
+        return (completed - 1 if completed else None), elapsed_s
+    period = loop.period_s
+    first_start = windows[0]["window_start_s"]
+    k = math.floor(
+        (elapsed_s - first_start - DEFAULT_WINDOW_CYCLES * period) / (DEFAULT_STEP_CYCLES * period) + _CYCLE_FIT_EPS
+    )
+    k = max(k, len(windows) - 1)
+    return k, windows[k % len(windows)]["window_end_s"]
+
+
 def _compute_windows(session: SimulationSession) -> list[dict[str, Any]]:
     """Phase 3's own feature-window pipeline, run once per session
     (idempotent, pure, deterministic) against the already-cached
@@ -285,16 +407,15 @@ def _safe_latest_ml_prediction(
 def _build_frame(
     session: SimulationSession,
     idx: int,
-    windows: list[dict[str, Any]],
-    elapsed_s: float,
-    inference_service: InferenceService | None,
+    t: float,
+    ml: tuple[MLPredictionFrame | None, bool],
     vessel_geometry: VesselGeometryPayload,
 ) -> StreamFrame:
     result = session.result
     scenario = result.scenario
-    ml_prediction, ml_available = _safe_latest_ml_prediction(windows, elapsed_s, inference_service)
+    ml_prediction, ml_available = ml
     return StreamFrame(
-        t=result.time[idx],
+        t=t,
         pressure=PressureReading(
             proximal=result.pressure[idx], distal=scenario.reference_pressure_mmhg
         ),
@@ -393,6 +514,27 @@ def _record_monitoring_snapshot(
         pass
 
 
+def _stop_after_disconnect(
+    session_id: str,
+    store: SimulationSessionStore,
+    monitoring_session_id: str | None,
+    monitoring: MonitoringRepository | None,
+) -> None:
+    """Stop the simulation session (idempotent `store.stop()`) and, when
+    linked, its still-running MonitoringSession. Never raises: the
+    socket is already gone, so there is nobody to report a failure to."""
+    try:
+        store.stop(session_id)
+    except SessionNotFoundError:
+        pass
+    if monitoring_session_id is not None and monitoring is not None:
+        try:
+            if monitoring.get_session(monitoring_session_id)["status"] == "running":
+                monitoring.stop_session(monitoring_session_id)
+        except Exception:
+            pass
+
+
 async def _schedule_cleanup(session_id: str, store: SimulationSessionStore, state: _ConnectionState) -> None:
     """Section 24's disconnect-timeout: if no client has reconnected
     within `DISCONNECT_TIMEOUT_S`, stop the session (reusing Step 6B's
@@ -464,7 +606,12 @@ async def stream_session(websocket: WebSocket, session_id: str, store: Simulatio
     except Exception:
         inference_service = None
     time_grid = session.result.time
+    loop_segment = compute_loop_segment(time_grid, session.result.scenario.heart_rate_bpm)
     vessel_geometry = build_vessel_geometry_payload(session)
+    # ML is re-scored once per newly completed feature window (keyed by
+    # its session-wide window index), not on every ~40 ms tick.
+    ml_cache_key: object = object()
+    ml_cached: tuple[MLPredictionFrame | None, bool] = (None, True)
 
     # Real-time monitoring layer: `session.monitoring_session_id` is
     # already resolved in-memory (Core monitoring integration) -- a
@@ -538,8 +685,12 @@ async def stream_session(websocket: WebSocket, session_id: str, store: Simulatio
                 continue
 
             elapsed = loop.time() - start - paused_duration
-            idx = _trajectory_index_at(elapsed, time_grid)
-            frame = _build_frame(session, idx, windows, elapsed, inference_service, vessel_geometry)
+            idx, t_wire = stream_position(elapsed, time_grid, loop_segment)
+            window_index, ml_lookup_elapsed = ml_window_position(elapsed, windows, loop_segment)
+            if window_index != ml_cache_key:
+                ml_cached = _safe_latest_ml_prediction(windows, ml_lookup_elapsed, inference_service)
+                ml_cache_key = window_index
+            frame = _build_frame(session, idx, t_wire, ml_cached, vessel_geometry)
             await websocket.send_json(frame.model_dump())
 
             if monitoring_repo is not None:
@@ -550,18 +701,23 @@ async def stream_session(websocket: WebSocket, session_id: str, store: Simulatio
                 model_version = inference_service.model_version if inference_service is not None else "unavailable"
                 _record_monitoring_snapshot(monitoring_repo, record_state, frame, model_version)
 
-            if idx >= len(time_grid) - 1:
-                # Full trajectory played out -- nothing left to stream,
-                # so the session ends too (reuses store.stop(), the
-                # same idempotent method the REST endpoint and the WS
-                # "stop" control message both already use).
+            if loop_segment is None and idx >= len(time_grid) - 1:
+                # Degenerate trajectory shorter than one cardiac cycle:
+                # nothing periodic to repeat, so the original behaviour
+                # applies -- the stream (and the session) ends once it
+                # has been played out. Every normal session has a loop
+                # segment and streams until stopped or disconnected.
                 try:
                     store.stop(session_id)
                 except SessionNotFoundError:
                     pass
                 break
     except WebSocketDisconnect:
-        pass
+        # The viewer went away. A continuous session would otherwise sit
+        # in "running" with nobody watching, so it is stopped now -- and,
+        # for a clinically linked session, so is its MonitoringSession,
+        # since no client is left to reconcile it.
+        _stop_after_disconnect(session_id, store, record_state.monitoring_session_id, monitoring_repo)
     else:
         # Loop ended without a client disconnect (trajectory finished,
         # or the session was stopped via REST or a WS "stop" message)

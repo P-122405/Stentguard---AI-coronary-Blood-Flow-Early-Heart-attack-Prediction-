@@ -218,16 +218,32 @@ def test_pause_is_stream_runtime_only_and_never_widens_the_rest_visible_session_
     assert final_metrics["status"] == "stopped"
 
 
-def test_natural_completion_stops_the_session_without_an_explicit_stop_message(client, fast_scenario):
-    """`backend/app/services/simulation_stream.py`'s own module
-    docstring: "Once the full trajectory has been played out, the
-    session is stopped too ... 'the stream ended' and 'the session
-    ended' are the same event here." Step 1 never let a trajectory
-    complete naturally -- it always sent an explicit "stop". This
-    verifies the auto-stop path, and that REST behaves correctly for a
-    session that ended entirely on its own.
+def _register_sub_cycle_scenario() -> str:
+    """A trajectory shorter than one cardiac cycle (600 bpm -> 0.1 s
+    period, 0.05 s duration): the only kind of session that still ends
+    on its own, because there is no whole cycle to repeat."""
+    config = ScenarioConfig(
+        id="sub-cycle-integration-scenario",
+        label="Sub-cycle integration scenario",
+        vessel=VesselConfig(radius_mm=2.0, length_mm=40.0),
+        stenosis=StenosisConfig(severity_pct=55.0, length_mm=6.0),
+        stent=StentConfig(present=False),
+        heart_rate_bpm=600.0,
+        duration_s=0.05,
+    )
+    get_scenario_registry()[config.id] = config
+    return config.id
+
+
+def test_natural_completion_only_happens_for_a_sub_cycle_trajectory(client):
+    """`backend/app/services/simulation_stream.py`'s module docstring:
+    every normal session streams continuously until stopped, but a
+    degenerate trajectory shorter than one cardiac cycle keeps the
+    original "ends with the trajectory" behaviour. This verifies that
+    auto-stop path, and that REST behaves correctly for a session that
+    ended entirely on its own.
     """
-    session_id = _start(client)
+    session_id = _start(client, _register_sub_cycle_scenario())
 
     received = 0
     with client.websocket_connect(f"/simulation/{session_id}/stream") as ws:
@@ -236,7 +252,7 @@ def test_natural_completion_stops_the_session_without_an_explicit_stop_message(c
                 ws.receive_json()
                 received += 1
 
-    assert received > 0, "the fast scenario's trajectory never delivered a single frame"
+    assert received > 0, "the sub-cycle trajectory never delivered a single frame"
     assert exc_info.value.code == 1000  # normal close, not an error code
 
     metrics = client.get(f"/metrics/{session_id}")
@@ -246,6 +262,17 @@ def test_natural_completion_stops_the_session_without_an_explicit_stop_message(c
     stop_response = client.post(f"/simulation/{session_id}/stop")
     assert stop_response.status_code == 200
     assert stop_response.json()["status"] == "stopped"  # idempotent -- already ended naturally
+
+
+def test_a_normal_session_does_not_end_on_its_own(client, fast_scenario):
+    session_id = _start(client)
+    with client.websocket_connect(f"/simulation/{session_id}/stream") as ws:
+        last_t = 0.0
+        while last_t <= fast_scenario.duration_s + 0.3:
+            last_t = ws.receive_json()["t"]
+        assert client.get(f"/metrics/{session_id}").json()["status"] == "running"
+        ws.send_json({"action": "stop"})
+    assert client.get(f"/metrics/{session_id}").json()["status"] == "stopped"
 
 
 def test_stream_observed_pressure_values_stay_within_the_metrics_reported_bounds(client, fast_scenario):
@@ -266,12 +293,15 @@ def test_stream_observed_pressure_values_stay_within_the_metrics_reported_bounds
     session_id = _start(client)
     observed_pressures: list[float] = []
     with client.websocket_connect(f"/simulation/{session_id}/stream") as ws:
-        try:
-            while True:
-                frame = ws.receive_json()
-                observed_pressures.append(frame["pressure"]["proximal"])
-        except WebSocketDisconnect:
-            pass  # natural completion of the fast scenario's short trajectory
+        # Stream for longer than the cached 1 s trajectory: values on
+        # every pass after the first are replayed from the same cached
+        # result, so the bounds must still hold.
+        while True:
+            frame = ws.receive_json()
+            observed_pressures.append(frame["pressure"]["proximal"])
+            if frame["t"] > fast_scenario.duration_s + 0.5:
+                break
+        ws.send_json({"action": "stop"})
 
     assert len(observed_pressures) > 5, "the stream did not deliver enough real samples to check"
 

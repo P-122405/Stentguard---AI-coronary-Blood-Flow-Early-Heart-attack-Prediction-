@@ -228,7 +228,9 @@ def test_metrics_available_after_naturally_completed_session(client):
         stenosis=StenosisConfig(severity_pct=55.0, length_mm=6.0),
         stent=StentConfig(present=False),
         heart_rate_bpm=600.0,
-        duration_s=0.3,
+        # Shorter than one 0.1 s cardiac cycle: the only kind of session
+        # that still ends on its own now that streaming is continuous.
+        duration_s=0.05,
     )
     get_scenario_registry()[fast.id] = fast
 

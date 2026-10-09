@@ -635,60 +635,151 @@ def test_external_rest_stop_closes_the_ws_within_one_tick(client, fast_scenario)
 
 
 # --------------------------------------------------------------------------
-# Full trajectory completion (fast scenario only -- bounded to ~1s).
+# Continuous streaming (fast scenario: 1 s cached trajectory, 600 bpm).
 # --------------------------------------------------------------------------
 
 
-def test_full_trajectory_completes_and_closes_cleanly(client, fast_scenario):
+def test_stream_continues_past_the_trajectory_duration_until_stopped(client, fast_scenario):
+    """Continuous monitoring: the fast scenario's cached trajectory is
+    1.0 s long, but the stream keeps going (t keeps increasing) until
+    the client sends "stop"."""
     session_id = _start(client)
-    frame_count = 0
+    last_t = -1.0
     with client.websocket_connect(f"/simulation/{session_id}/stream") as ws:
-        try:
-            while True:
-                frame = ws.receive_json()
-                frame_count += 1
-                assert frame_count < 200, "trajectory never completed"
-        except WebSocketDisconnect:
-            pass
-    assert frame_count > 0
-    store = get_session_store()
-    assert store.get(session_id).status.value == "stopped"
+        for _ in range(500):
+            frame = ws.receive_json()
+            assert frame["t"] >= last_t
+            last_t = frame["t"]
+            if last_t > 2 * fast_scenario.duration_s:
+                break
+        store = get_session_store()
+        assert store.get(session_id).status.value == "running"
+        ws.send_json({"action": "stop"})
+    assert last_t > 2 * fast_scenario.duration_s, "stream never went past the cached trajectory"
+    assert get_session_store().get(session_id).status.value == "stopped"
+
+
+def test_ml_prediction_keeps_being_scored_past_the_cached_trajectory(client, fast_scenario):
+    session_id = _start(client)
+    predictions_after_end = 0
+    with client.websocket_connect(f"/simulation/{session_id}/stream") as ws:
+        for _ in range(500):
+            frame = ws.receive_json()
+            if frame["t"] > fast_scenario.duration_s + 0.2:
+                assert frame["ml_prediction"] is not None
+                predictions_after_end += 1
+                if predictions_after_end >= 5:
+                    break
+        ws.send_json({"action": "stop"})
+    assert predictions_after_end >= 5
 
 
 # --------------------------------------------------------------------------
-# Disconnect-timeout cleanup.
+# Continuous streaming: loop segment, stream position, ML window index.
 # --------------------------------------------------------------------------
 
 
-def test_disconnect_without_stop_eventually_auto_stops_the_session(client, fast_scenario, monkeypatch):
-    monkeypatch.setattr(stream_module, "DISCONNECT_TIMEOUT_S", 0.05)
+def _canonical_result(scenario_id: str = "stented"):
+    from backend.app.services.simulation_session import _run_scenario
 
+    return _run_scenario(get_scenario_registry()[scenario_id])
+
+
+def test_loop_segment_is_a_whole_number_of_post_warmup_cycles():
+    result = _canonical_result()
+    loop = stream_module.compute_loop_segment(result.time, result.scenario.heart_rate_bpm)
+    assert loop is not None
+    period = 60.0 / result.scenario.heart_rate_bpm
+    assert loop.start_s == pytest.approx(2 * period)  # Phase 3's DEFAULT_WARMUP_CYCLES
+    assert loop.length_s == pytest.approx(loop.n_cycles * period)
+    assert loop.end_s <= result.time[-1] + 1e-9
+    assert loop.end_s + period > result.time[-1]  # the largest whole number that fits
+
+
+def test_loop_segment_is_none_for_a_trajectory_shorter_than_one_cycle():
+    assert stream_module.compute_loop_segment([0.0, 0.01, 0.02], heart_rate_bpm=75.0) is None
+
+
+def test_streaming_past_the_old_duration_has_no_discontinuity_at_the_loop_boundary():
+    """Step through 120 s of stream time at the trajectory's own sample
+    spacing. t must never decrease, and every change of sample -- across
+    each loop boundary included -- must be no larger than the largest
+    ordinary sample-to-sample step of the original trajectory."""
+    result = _canonical_result()
+    loop = stream_module.compute_loop_segment(result.time, result.scenario.heart_rate_bpm)
+    max_dp = max(abs(b - a) for a, b in zip(result.pressure, result.pressure[1:]))
+    max_dq = max(abs(b - a) for a, b in zip(result.flow, result.flow[1:]))
+
+    dt = result.time[1] - result.time[0]
+    prev_idx, prev_t, boundaries = None, -1.0, 0
+    for n in range(int(120.0 / dt)):
+        idx, t = stream_module.stream_position(n * dt + 1e-9, result.time, loop)
+        assert t >= prev_t
+        if prev_idx is not None:
+            assert abs(result.pressure[idx] - result.pressure[prev_idx]) <= max_dp + 1e-12
+            assert abs(result.flow[idx] - result.flow[prev_idx]) <= max_dq + 1e-12
+            boundaries += idx < prev_idx
+        prev_idx, prev_t = idx, t
+    assert prev_t > 119.0
+    assert boundaries >= 10
+
+
+def test_the_sample_after_a_loop_boundary_is_the_periodic_continuation():
+    """The pressure/flow pair across the wrap equals the pair the
+    trajectory itself has at the same cardiac phase (loop start - one
+    step -> loop start)."""
+    result = _canonical_result()
+    loop = stream_module.compute_loop_segment(result.time, result.scenario.heart_rate_bpm)
+    dt = result.time[1] - result.time[0]
+    before_idx, _ = stream_module.stream_position(loop.end_s - dt + 1e-9, result.time, loop)
+    after_idx, after_t = stream_module.stream_position(loop.end_s + 1e-9, result.time, loop)
+    assert after_t == pytest.approx(loop.end_s)
+    assert result.pressure[after_idx] == pytest.approx(result.pressure[before_idx + 1], abs=1e-9)
+    assert result.flow[after_idx] == pytest.approx(result.flow[before_idx + 1], abs=1e-9)
+
+
+def test_ml_window_index_keeps_increasing_one_per_cycle_past_the_cached_windows():
+    from datasets.stentguard_datasets.features import extract_features_from_result
+
+    result = _canonical_result()
+    loop = stream_module.compute_loop_segment(result.time, result.scenario.heart_rate_bpm)
+    windows = extract_features_from_result(result, run_id="test")
+    period = loop.period_s
+    indices = []
+    for k in range(1, 40):
+        index, lookup = stream_module.ml_window_position(windows[-1]["window_end_s"] + k * period + 1e-6, windows, loop)
+        indices.append(index)
+        assert any(w["window_end_s"] == lookup for w in windows)
+    assert indices == list(range(len(windows), len(windows) + 39))
+
+
+# --------------------------------------------------------------------------
+# Disconnect: a continuous session never runs on with no viewer.
+# --------------------------------------------------------------------------
+
+
+def test_disconnect_stops_the_session_immediately(client, fast_scenario):
     session_id = _start(client)
     with client.websocket_connect(f"/simulation/{session_id}/stream") as ws:
         ws.receive_json()
     # `with` block exited without sending "stop" -- a plain disconnect.
-
     store = get_session_store()
-    assert store.get(session_id).status.value == "running"  # not stopped yet
-
-    time.sleep(0.3)  # well past the shortened timeout
+    for _ in range(50):
+        if store.get(session_id).status.value == "stopped":
+            break
+        time.sleep(0.02)
     assert store.get(session_id).status.value == "stopped"
 
 
-def test_reconnecting_before_timeout_cancels_the_pending_cleanup(client, fast_scenario, monkeypatch):
-    monkeypatch.setattr(stream_module, "DISCONNECT_TIMEOUT_S", 0.3)
-
+def test_reconnecting_after_a_disconnect_is_refused_as_already_stopped(client, fast_scenario):
     session_id = _start(client)
     with client.websocket_connect(f"/simulation/{session_id}/stream") as ws:
         ws.receive_json()
-    # disconnected; cleanup scheduled for 0.3s from now
-
-    with client.websocket_connect(f"/simulation/{session_id}/stream") as ws2:
-        ws2.receive_json()  # reconnect before the timeout fires
-        time.sleep(0.4)  # past the original timeout window
-        store = get_session_store()
-        assert store.get(session_id).status.value == "running"  # cleanup was cancelled
-        ws2.send_json({"action": "stop"})
+    time.sleep(0.1)
+    with pytest.raises(WebSocketDisconnect) as exc_info:
+        with client.websocket_connect(f"/simulation/{session_id}/stream") as ws2:
+            ws2.receive_json()
+    assert exc_info.value.code == 4409
 
 
 # --------------------------------------------------------------------------

@@ -28,6 +28,7 @@ owning its own fixtures rather than importing another test file's.
 """
 from __future__ import annotations
 
+import time
 from pathlib import Path
 
 import pytest
@@ -588,3 +589,52 @@ def test_preset_scenario_path_is_unaffected_by_the_clinical_path(client, fast_sc
     assert session["vessel_id"] is None
     started = client.post(f"/monitoring/sessions/{session['session_id']}/start").json()
     assert started["simulation_session_id"] is not None
+
+
+def test_disconnecting_stops_both_the_simulation_and_the_linked_monitoring_session(client, fast_scenario, clinical_context):
+    """Continuous monitoring: a viewer that goes away without sending
+    "stop" must not leave a session running forever. The simulation
+    session and its linked MonitoringSession are both stopped, with
+    ended_at set."""
+    patient_id = clinical_context["patient"]["patient_id"]
+    monitoring_session_id = client.post(
+        "/monitoring/sessions", json={"patient_id": patient_id, "scenario_id": FAST_SCENARIO_ID}
+    ).json()["session_id"]
+    started = client.post(f"/monitoring/sessions/{monitoring_session_id}/start").json()
+
+    with client.websocket_connect(started["ws_url"]) as ws:
+        ws.receive_json()
+    # exited without "stop" -- a plain disconnect
+
+    body = {}
+    for _ in range(50):
+        body = client.get(f"/monitoring/sessions/{monitoring_session_id}").json()
+        if body["status"] == "stopped":
+            break
+        time.sleep(0.02)
+    assert body["status"] == "stopped"
+    assert body["ended_at"] is not None
+    assert client.get(f"/metrics/{started['simulation_session_id']}").json()["status"] == "stopped"
+
+
+def test_measurement_writes_stay_throttled_over_a_long_continuous_stream(client, fast_scenario, clinical_context):
+    """Streaming for several times the cached trajectory's length keeps
+    persisted measurements at no more than one per simulated second."""
+    patient_id = clinical_context["patient"]["patient_id"]
+    monitoring_session_id = client.post(
+        "/monitoring/sessions", json={"patient_id": patient_id, "scenario_id": FAST_SCENARIO_ID}
+    ).json()["session_id"]
+    started = client.post(f"/monitoring/sessions/{monitoring_session_id}/start").json()
+
+    with client.websocket_connect(started["ws_url"]) as ws:
+        last_t = 0.0
+        while last_t < 3.2:
+            last_t = ws.receive_json()["t"]
+        ws.send_json({"action": "stop"})
+
+    measurements = client.get(f"/monitoring/sessions/{monitoring_session_id}/measurements").json()["measurements"]
+    assert 3 <= len(measurements) <= 5
+    times = [m["sim_time_s"] for m in measurements]
+    assert all(b - a >= 1.0 - 1e-9 for a, b in zip(times, times[1:]))
+    predictions = client.get(f"/monitoring/sessions/{monitoring_session_id}/predictions").json()["predictions"]
+    assert len(predictions) <= 3  # written only when the scored class/confidence changes
