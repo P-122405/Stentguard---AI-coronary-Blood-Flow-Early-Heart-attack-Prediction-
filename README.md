@@ -300,7 +300,7 @@ npm run build     # tsc -b && vite build
 ```
 
 As of 2026-10-09, `pytest` reports **1612 passed** and `npm test`
-(`frontend/`) reports **291 passed** — a snapshot at the time this document
+(`frontend/`) reports **292 passed** — a snapshot at the time this document
 was written, not a guaranteed count going forward.
 
 ## ML / evaluation artifacts

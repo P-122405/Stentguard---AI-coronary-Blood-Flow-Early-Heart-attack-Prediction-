@@ -303,7 +303,7 @@ npm run dev        # Vite dev server at http://localhost:5173
 
 # Tests
 pytest                                 # backend + ml + simulation + datasets + integration (1612 passing as of 2026-10-09)
-cd frontend && npm test                # vitest run (291 passing as of 2026-10-09)
+cd frontend && npm test                # vitest run (292 passing as of 2026-10-09)
 cd frontend && npm run typecheck       # tsc -b
 cd frontend && npm run build           # tsc -b && vite build
 ```
