@@ -23,6 +23,8 @@ from __future__ import annotations
 
 from backend.app.schemas.simulation import VesselGeometryPayload, VesselGeometryPoint
 from backend.app.services.simulation_session import SimulationSession, dense_vessel_state_for_session
+from simulation.stentguard_sim.dense_vessel_state import dense_vessel_state_from_result
+from simulation.stentguard_sim.results import SimulationResult
 from simulation.stentguard_sim.vessel_geometry import build_vessel_geometry_from_state
 
 GEOMETRY_TRAJECTORY_INDEX = 0
@@ -59,6 +61,19 @@ def build_vessel_geometry_payload(session: SimulationSession) -> VesselGeometryP
     state = dense_vessel_state_for_session(
         session, idx=GEOMETRY_TRAJECTORY_INDEX, stent_effectiveness=session.stent_effectiveness
     )
+    return _payload_from_state(state)
+
+
+def build_reference_vessel_geometry_payload(reference_result: SimulationResult) -> VesselGeometryPayload:
+    """Monitoring redesign: the same adapter for a session's healthy
+    reference run (`SimulationSession.reference_result`), which is not a
+    session of its own. Same Core Phase 2D/2B building blocks, called on
+    the reference result directly; no stent (the reference has none)."""
+    state = dense_vessel_state_from_result(reference_result, GEOMETRY_TRAJECTORY_INDEX)
+    return _payload_from_state(state)
+
+
+def _payload_from_state(state) -> VesselGeometryPayload:
     geometry = build_vessel_geometry_from_state(state)
 
     points = [

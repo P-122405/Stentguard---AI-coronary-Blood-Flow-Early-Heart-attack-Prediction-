@@ -287,6 +287,61 @@ export interface StreamFrame {
    * misread as "unavailable" just because a fixture omitted it. */
   ml_available?: boolean;
   vessel_geometry?: VesselGeometryPayload | null;
+  /** Monitoring redesign: the patient run's velocity at this `t`. */
+  velocity?: VelocityReading | null;
+  /** Monitoring redesign: the "Healthy reference (simulated)" values at
+   * the same `t` -- the same vessel with 0% stenosis and no stent. */
+  reference?: ReferenceFrame | null;
+  /** Monitoring redesign: patient-vs-reference differences and overall
+   * status, computed in the backend. `null` exactly when `reference` is. */
+  comparison?: ComparisonFrame | null;
+  /** Monitoring redesign: session-wide index of the feature window the
+   * current `ml_prediction` was scored on; `null` before the first one. */
+  ml_window_index?: number | null;
+}
+
+/** Mirrors `VelocityReading`: mean velocity, m/s, in the unnarrowed
+ * (baseline) segment and in the stenosis segment. */
+export interface VelocityReading {
+  baseline_m_s: number;
+  stenosis_m_s: number;
+}
+
+/** Mirrors `ReferenceFrame`: the healthy reference run at the same `t`.
+ * `label` is always "Healthy reference (simulated)" -- a simulated
+ * comparator, never a real patient. */
+export interface ReferenceFrame {
+  label: string;
+  pressure: PressureReading;
+  flow: FlowReading;
+  velocity: VelocityReading;
+  geometry: GeometrySummary;
+  vessel_geometry?: VesselGeometryPayload | null;
+}
+
+/** The three overall-status levels, from synthetic, non-clinical
+ * thresholds on the pressure-drop ratio (backend/app/services/comparison.py). */
+export type ComparisonStatus = "within healthy range" | "deviating" | "significantly deviating";
+
+export const COMPARISON_STATUSES: readonly ComparisonStatus[] = [
+  "within healthy range",
+  "deviating",
+  "significantly deviating",
+];
+
+/** Mirrors `ComparisonFrame`: patient minus reference; percentages are
+ * relative to the reference value. */
+export interface ComparisonFrame {
+  pressure_difference_mmhg: number;
+  pressure_difference_pct: number;
+  flow_difference_ml_s: number;
+  flow_difference_pct: number;
+  patient_pressure_drop_mmhg: number;
+  reference_pressure_drop_mmhg: number;
+  pressure_drop_ratio: number;
+  ml_flow_state: string | null;
+  ml_confidence: number | null;
+  status: ComparisonStatus;
 }
 
 /** Client->server WebSocket control message (Section 24): exactly the

@@ -30,14 +30,18 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 
 import type {
+  ComparisonFrame,
   GeometrySummary,
   MLPredictionFrame,
   PressureReading,
+  ReferenceFrame,
   StreamControlMessage,
   StreamFrame,
+  VelocityReading,
   VesselGeometryPayload,
   VesselGeometryPoint,
 } from "../api/types";
+import { COMPARISON_STATUSES } from "../api/types";
 import { resolveStreamUrl } from "../api/wsUrl";
 
 // Mirrors backend.app.services.simulation_stream's WS_CLOSE_* constants
@@ -126,7 +130,52 @@ function isVesselGeometryPayload(value: unknown): value is VesselGeometryPayload
   return true;
 }
 
-function isStreamFrame(value: unknown): value is StreamFrame {
+function isVelocityReading(value: unknown): value is VelocityReading {
+  if (!value || typeof value !== "object") return false;
+  const r = value as Record<string, unknown>;
+  return typeof r.baseline_m_s === "number" && typeof r.stenosis_m_s === "number";
+}
+
+/** Absent, `null`, or a value `check` accepts -- the convention every
+ * additive, backward-compatible frame field uses. */
+function isOptional(value: unknown, check: (v: unknown) => boolean): boolean {
+  return value === undefined || value === null || check(value);
+}
+
+function isReferenceFrame(value: unknown): value is ReferenceFrame {
+  if (!value || typeof value !== "object") return false;
+  const r = value as Record<string, unknown>;
+  return (
+    typeof r.label === "string" &&
+    isPressureReading(r.pressure) &&
+    isFlowReading(r.flow) &&
+    isVelocityReading(r.velocity) &&
+    isGeometrySummary(r.geometry) &&
+    isOptional(r.vessel_geometry, isVesselGeometryPayload)
+  );
+}
+
+const COMPARISON_NUMBER_FIELDS = [
+  "pressure_difference_mmhg",
+  "pressure_difference_pct",
+  "flow_difference_ml_s",
+  "flow_difference_pct",
+  "patient_pressure_drop_mmhg",
+  "reference_pressure_drop_mmhg",
+  "pressure_drop_ratio",
+] as const;
+
+function isComparisonFrame(value: unknown): value is ComparisonFrame {
+  if (!value || typeof value !== "object") return false;
+  const r = value as Record<string, unknown>;
+  if (!COMPARISON_NUMBER_FIELDS.every((name) => typeof r[name] === "number")) return false;
+  if (r.ml_flow_state !== null && typeof r.ml_flow_state !== "string") return false;
+  if (r.ml_confidence !== null && typeof r.ml_confidence !== "number") return false;
+  return typeof r.status === "string" && (COMPARISON_STATUSES as readonly string[]).includes(r.status);
+}
+
+/** Exported for the frame-schema parity test against a real backend frame. */
+export function isStreamFrame(value: unknown): value is StreamFrame {
   if (!value || typeof value !== "object") return false;
   const r = value as Record<string, unknown>;
   if (typeof r.t !== "number") return false;
@@ -146,6 +195,11 @@ function isStreamFrame(value: unknown): value is StreamFrame {
   ) {
     return false;
   }
+  // Monitoring redesign: additive, optional/nullable like vessel_geometry.
+  if (!isOptional(r.velocity, isVelocityReading)) return false;
+  if (!isOptional(r.reference, isReferenceFrame)) return false;
+  if (!isOptional(r.comparison, isComparisonFrame)) return false;
+  if (!isOptional(r.ml_window_index, (v) => typeof v === "number")) return false;
   return true;
 }
 

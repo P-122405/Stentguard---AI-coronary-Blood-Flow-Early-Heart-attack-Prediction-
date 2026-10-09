@@ -195,7 +195,10 @@ def test_full_clinical_to_simulation_relationship(client, fast_scenario, clinica
         frame = ws.receive_json()
         ws.send_json({"action": "stop"})
 
-    assert set(frame.keys()) == {"t", "pressure", "flow", "geometry", "ml_prediction", "ml_available", "vessel_geometry"}
+    assert set(frame.keys()) == {
+        "t", "pressure", "flow", "geometry", "ml_prediction", "ml_available", "vessel_geometry",
+        "velocity", "reference", "comparison", "ml_window_index",
+    }
     assert "patient_id" not in frame and "vessel_id" not in frame  # runtime state, not clinical state
     assert frame["vessel_geometry"] is not None
     assert frame["vessel_geometry"]["points"]
@@ -464,7 +467,10 @@ def test_patient_specific_clinical_simulation_end_to_end(client, bare_clinical_c
     ml_prediction = None
     with client.websocket_connect(body["ws_url"]) as ws:
         first_frame = ws.receive_json()
-        assert set(first_frame.keys()) == {"t", "pressure", "flow", "geometry", "ml_prediction", "ml_available", "vessel_geometry"}
+        assert set(first_frame.keys()) == {
+        "t", "pressure", "flow", "geometry", "ml_prediction", "ml_available", "vessel_geometry",
+        "velocity", "reference", "comparison", "ml_window_index",
+    }
         assert first_frame["vessel_geometry"]["points"]
         assert first_frame["ml_available"] is True
 

@@ -130,15 +130,26 @@ from fastapi import WebSocket, WebSocketDisconnect
 from pydantic import ValidationError
 
 from backend.app.schemas.simulation import (
+    ComparisonFrame,
     FlowReading,
     GeometrySummary,
     MLPredictionFrame,
     PressureReading,
+    ReferenceFrame,
     SessionStatus,
     StreamControlMessage,
     StreamFrame,
+    VelocityReading,
     VesselGeometryPayload,
 )
+from backend.app.services.comparison import (
+    STATUS_EVENT_SEVERITY,
+    STATUS_WITHIN_HEALTHY_RANGE,
+    difference,
+    pressure_drop_ratio,
+    status_for_pressure_drop_ratio,
+)
+from backend.app.services.healthy_reference import REFERENCE_LABEL
 from backend.app.schemas.inference import CANONICAL_CLASS_LABELS, InferenceRequest
 from backend.app.services.inference import InferenceService, get_inference_service
 from backend.app.services.monitoring_repository import MonitoringRepository, get_monitoring_repository
@@ -147,7 +158,10 @@ from backend.app.services.simulation_session import (
     SimulationSession,
     SimulationSessionStore,
 )
-from backend.app.services.vessel_geometry_payload import build_vessel_geometry_payload
+from backend.app.services.vessel_geometry_payload import (
+    build_reference_vessel_geometry_payload,
+    build_vessel_geometry_payload,
+)
 from datasets.stentguard_datasets.features import extract_features_from_result
 from datasets.stentguard_datasets.windowing import (
     DEFAULT_STEP_CYCLES,
@@ -156,6 +170,7 @@ from datasets.stentguard_datasets.windowing import (
     cardiac_cycle_duration_s,
 )
 from ml.stentguard_ml.features.loader import MODEL_FEATURE_COLUMNS
+from simulation.stentguard_sim.results import SimulationResult
 from simulation.stentguard_sim.units import m_to_mm
 
 # Section 23/37's own explicit range ("~20-30 Hz", "Backend emit rate |
@@ -404,31 +419,106 @@ def _safe_latest_ml_prediction(
         return None, False
 
 
+def _readings(
+    result: SimulationResult, idx: int
+) -> tuple[PressureReading, FlowReading, VelocityReading, GeometrySummary]:
+    """Straight field copies from one sample of a cached result."""
+    scenario = result.scenario
+    return (
+        PressureReading(proximal=result.pressure[idx], distal=scenario.reference_pressure_mmhg),
+        FlowReading(proximal=result.flow[idx], distal=result.flow[idx]),
+        VelocityReading(baseline_m_s=result.velocity.baseline[idx], stenosis_m_s=result.velocity.stenosis[idx]),
+        GeometrySummary(
+            baseline_radius_mm=scenario.baseline_radius_mm,
+            effective_radius_mm=m_to_mm(result.parameters.effective_radius_m),
+            vessel_length_mm=scenario.vessel_length_mm,
+            stenosis_length_mm=scenario.stenosis_length_mm,
+        ),
+    )
+
+
+def _reference_index(session: SimulationSession, idx: int) -> int | None:
+    """The reference run shares the patient run's time grid (same
+    duration and timestep), so the same index is the same `t`. `None`
+    if there is no reference or, defensively, the grids differ."""
+    reference = session.reference_result
+    if reference is None or len(reference.time) != len(session.result.time):
+        return None
+    return idx
+
+
+def _build_comparison(
+    result: SimulationResult,
+    reference: SimulationResult,
+    idx: int,
+    pressure: PressureReading,
+    flow: FlowReading,
+    reference_pressure: PressureReading,
+    reference_flow: FlowReading,
+    ml_prediction: MLPredictionFrame | None,
+) -> ComparisonFrame:
+    pressure_diff, pressure_pct = difference(pressure.proximal, reference_pressure.proximal)
+    flow_diff, flow_pct = difference(flow.proximal, reference_flow.proximal)
+    patient_drop = result.pressure_drop.total[idx]
+    reference_drop = reference.pressure_drop.total[idx]
+    ratio = pressure_drop_ratio(patient_drop, reference_drop)
+    return ComparisonFrame(
+        pressure_difference_mmhg=pressure_diff,
+        pressure_difference_pct=pressure_pct,
+        flow_difference_ml_s=flow_diff,
+        flow_difference_pct=flow_pct,
+        patient_pressure_drop_mmhg=patient_drop,
+        reference_pressure_drop_mmhg=reference_drop,
+        pressure_drop_ratio=ratio,
+        ml_flow_state=ml_prediction.flow_state if ml_prediction else None,
+        ml_confidence=ml_prediction.confidence if ml_prediction else None,
+        status=status_for_pressure_drop_ratio(ratio),
+    )
+
+
 def _build_frame(
     session: SimulationSession,
     idx: int,
     t: float,
     ml: tuple[MLPredictionFrame | None, bool],
     vessel_geometry: VesselGeometryPayload,
+    reference_geometry: VesselGeometryPayload | None = None,
+    ml_window_index: int | None = None,
 ) -> StreamFrame:
     result = session.result
-    scenario = result.scenario
     ml_prediction, ml_available = ml
+    pressure, flow, velocity, geometry = _readings(result, idx)
+
+    reference_frame: ReferenceFrame | None = None
+    comparison: ComparisonFrame | None = None
+    ref_idx = _reference_index(session, idx)
+    if ref_idx is not None:
+        reference = session.reference_result
+        ref_pressure, ref_flow, ref_velocity, ref_geometry = _readings(reference, ref_idx)
+        reference_frame = ReferenceFrame(
+            label=REFERENCE_LABEL,
+            pressure=ref_pressure,
+            flow=ref_flow,
+            velocity=ref_velocity,
+            geometry=ref_geometry,
+            vessel_geometry=reference_geometry,
+        )
+        comparison = _build_comparison(
+            result, reference, idx, pressure, flow, ref_pressure, ref_flow, ml_prediction
+        )
+
     return StreamFrame(
         t=t,
-        pressure=PressureReading(
-            proximal=result.pressure[idx], distal=scenario.reference_pressure_mmhg
-        ),
-        flow=FlowReading(proximal=result.flow[idx], distal=result.flow[idx]),
-        geometry=GeometrySummary(
-            baseline_radius_mm=scenario.baseline_radius_mm,
-            effective_radius_mm=m_to_mm(result.parameters.effective_radius_m),
-            vessel_length_mm=scenario.vessel_length_mm,
-            stenosis_length_mm=scenario.stenosis_length_mm,
-        ),
+        pressure=pressure,
+        flow=flow,
+        geometry=geometry,
         ml_prediction=ml_prediction,
         ml_available=ml_available,
         vessel_geometry=vessel_geometry,
+        velocity=velocity,
+        reference=reference_frame,
+        comparison=comparison,
+        ml_window_index=ml_window_index if ml_prediction is not None else None,
     )
 
 
@@ -447,6 +537,7 @@ class _MonitoringRecordState:
     monitoring_session_id: str | None
     last_measurement_t: float | None = None
     last_prediction: tuple[str, float] | None = None
+    last_status: str | None = None
 
 
 def _record_monitoring_snapshot(
@@ -508,6 +599,28 @@ def _record_monitoring_snapshot(
                         ),
                     )
                 record_state.last_prediction = prediction_key
+
+        if frame.comparison is not None:
+            status = frame.comparison.status
+            # An event on every change of level. The first status of a
+            # session counts as a change from the healthy baseline the
+            # reference represents, so a session that starts deviating is
+            # recorded and one that starts within range is not. In this 0D
+            # model the status is constant within a session (see
+            # backend.app.services.comparison), so in practice this records
+            # at most one event per session.
+            if status != (record_state.last_status or STATUS_WITHIN_HEALTHY_RANGE):
+                monitoring.record_event(
+                    session_id=monitoring_session_id,
+                    event_type="comparison_status_changed",
+                    severity=STATUS_EVENT_SEVERITY[status],
+                    message=(
+                        f"Comparison with the healthy reference (simulated) changed to {status!r} "
+                        f"(pressure-drop ratio {frame.comparison.pressure_drop_ratio:.2f}) at t={frame.t:.2f}s -- "
+                        "a synthetic, non-clinical threshold, not a diagnosis or a real-patient alert."
+                    ),
+                )
+            record_state.last_status = status
     except Exception:
         # Persistence is additive to the live stream, never load-bearing
         # for it -- see this function's own docstring.
@@ -608,6 +721,11 @@ async def stream_session(websocket: WebSocket, session_id: str, store: Simulatio
     time_grid = session.result.time
     loop_segment = compute_loop_segment(time_grid, session.result.scenario.heart_rate_bpm)
     vessel_geometry = build_vessel_geometry_payload(session)
+    reference_geometry = (
+        build_reference_vessel_geometry_payload(session.reference_result)
+        if session.reference_result is not None
+        else None
+    )
     # ML is re-scored once per newly completed feature window (keyed by
     # its session-wide window index), not on every ~40 ms tick.
     ml_cache_key: object = object()
@@ -690,7 +808,9 @@ async def stream_session(websocket: WebSocket, session_id: str, store: Simulatio
             if window_index != ml_cache_key:
                 ml_cached = _safe_latest_ml_prediction(windows, ml_lookup_elapsed, inference_service)
                 ml_cache_key = window_index
-            frame = _build_frame(session, idx, t_wire, ml_cached, vessel_geometry)
+            frame = _build_frame(
+                session, idx, t_wire, ml_cached, vessel_geometry, reference_geometry, window_index
+            )
             await websocket.send_json(frame.model_dump())
 
             if monitoring_repo is not None:

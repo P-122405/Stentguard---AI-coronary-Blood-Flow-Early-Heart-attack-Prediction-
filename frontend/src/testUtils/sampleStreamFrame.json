@@ -1,0 +1,371 @@
+{
+  "t": 5.0,
+  "pressure": {
+    "proximal": 60.726053776070565,
+    "distal": 60.0
+  },
+  "flow": {
+    "proximal": 2.8,
+    "distal": 2.8
+  },
+  "geometry": {
+    "baseline_radius_mm": 2.0,
+    "effective_radius_mm": 1.3599999999999999,
+    "vessel_length_mm": 40.0,
+    "stenosis_length_mm": 6.0
+  },
+  "ml_prediction": {
+    "flow_state": "mild",
+    "confidence": 0.9,
+    "disclaimer": "Not a medical device. This is a synthetic, physics-simulator-trained classification signal, never a diagnosis. Confidence is a model confidence signal, never a diagnostic probability or a claim of medical certainty."
+  },
+  "ml_available": true,
+  "vessel_geometry": {
+    "points": [
+      {
+        "s_frac": 0.0,
+        "upper_x_mm": -0.6609834311046997,
+        "upper_y_mm": 1.8876177854123588,
+        "lower_x_mm": 0.6609834311046997,
+        "lower_y_mm": -1.8876177854123588
+      },
+      {
+        "s_frac": 0.05,
+        "upper_x_mm": 1.355358149040471,
+        "upper_y_mm": 2.5935970043822896,
+        "lower_x_mm": 2.644641850959529,
+        "lower_y_mm": -1.1929248212468573
+      },
+      {
+        "s_frac": 0.1,
+        "upper_x_mm": 3.404316258209008,
+        "upper_y_mm": 3.2712019409846107,
+        "lower_x_mm": 4.595683741790992,
+        "lower_y_mm": -0.5472589425473302
+      },
+      {
+        "s_frac": 0.15,
+        "upper_x_mm": 5.485390693044883,
+        "upper_y_mm": 3.8810048139118116,
+        "lower_x_mm": 6.514609306955117,
+        "lower_y_mm": 0.015683476069290547
+      },
+      {
+        "s_frac": 0.2,
+        "upper_x_mm": 7.596804547770235,
+        "upper_y_mm": 4.385987793565964,
+        "lower_x_mm": 8.403195452229765,
+        "lower_y_mm": 0.4681141726837206
+      },
+      {
+        "s_frac": 0.25,
+        "upper_x_mm": 9.73436734393445,
+        "upper_y_mm": 4.75391993277151,
+        "lower_x_mm": 10.26563265606555,
+        "lower_y_mm": 0.78935726229621
+      },
+      {
+        "s_frac": 0.3,
+        "upper_x_mm": 11.890607300801182,
+        "upper_y_mm": 4.9600710902193565,
+        "lower_x_mm": 12.109392699198818,
+        "lower_y_mm": 0.9660589533514696
+      },
+      {
+        "s_frac": 0.35,
+        "upper_x_mm": 14.054927010537533,
+        "upper_y_mm": 4.989997614803028,
+        "lower_x_mm": 13.945072989462467,
+        "lower_y_mm": 0.99150638759574
+      },
+      {
+        "s_frac": 0.4,
+        "upper_x_mm": 16.21515977298557,
+        "upper_y_mm": 4.841562435638177,
+        "lower_x_mm": 15.784840227014431,
+        "lower_y_mm": 0.8647766621327448
+      },
+      {
+        "s_frac": 0.45,
+        "upper_x_mm": 18.331153543655493,
+        "upper_y_mm": 4.367875556185228,
+        "lower_x_mm": 17.668846456344507,
+        "lower_y_mm": 0.7479654299393255
+      },
+      {
+        "s_frac": 0.5,
+        "upper_x_mm": 20.3268733652308,
+        "upper_y_mm": 3.441454353083938,
+        "lower_x_mm": 19.6731266347692,
+        "lower_y_mm": 0.8011863340353478
+      },
+      {
+        "s_frac": 0.55,
+        "upper_x_mm": 22.526402299975437,
+        "upper_y_mm": 3.330589741151742,
+        "lower_x_mm": 21.473597700024563,
+        "lower_y_mm": -0.19559835285604832
+      },
+      {
+        "s_frac": 0.6,
+        "upper_x_mm": 24.63193679999465,
+        "upper_y_mm": 2.8245904111243023,
+        "lower_x_mm": 23.36806320000535,
+        "lower_y_mm": -0.9704884448746174
+      },
+      {
+        "s_frac": 0.65,
+        "upper_x_mm": 26.65916747896581,
+        "upper_y_mm": 2.1236299807269234,
+        "lower_x_mm": 25.34083252103419,
+        "lower_y_mm": -1.6528754063598532
+      },
+      {
+        "s_frac": 0.7,
+        "upper_x_mm": 28.653719883453764,
+        "upper_y_mm": 1.4208421849807968,
+        "lower_x_mm": 27.346280116546236,
+        "lower_y_mm": -2.359448975222181
+      },
+      {
+        "s_frac": 0.75,
+        "upper_x_mm": 30.61561245577406,
+        "upper_y_mm": 0.7548478358314079,
+        "lower_x_mm": 29.38438754422594,
+        "lower_y_mm": -3.050948430021946
+      },
+      {
+        "s_frac": 0.8,
+        "upper_x_mm": 32.54513134012041,
+        "upper_y_mm": 0.16091860558197935,
+        "lower_x_mm": 31.45486865987959,
+        "lower_y_mm": -3.6876301193368177
+      },
+      {
+        "s_frac": 0.85,
+        "upper_x_mm": 34.44350780531758,
+        "upper_y_mm": -0.33101256745079977,
+        "lower_x_mm": 33.55649219468242,
+        "lower_y_mm": -4.231423226149384
+      },
+      {
+        "s_frac": 0.9,
+        "upper_x_mm": 36.31400288544084,
+        "upper_y_mm": -0.6978228259257153,
+        "lower_x_mm": 35.68599711455916,
+        "lower_y_mm": -4.648216319204492
+      },
+      {
+        "s_frac": 0.95,
+        "upper_x_mm": 38.16294669390047,
+        "upper_y_mm": -0.9237587196183383,
+        "lower_x_mm": 37.83705330609953,
+        "lower_y_mm": -4.91046080276772
+      },
+      {
+        "s_frac": 1.0,
+        "upper_x_mm": 40.08281914019283,
+        "upper_y_mm": -1.0017154882205288,
+        "lower_x_mm": 39.91718085980717,
+        "lower_y_mm": -4.998284511779471
+      }
+    ],
+    "stenosis_s_start_frac": 0.425,
+    "stenosis_s_end_frac": 0.575,
+    "stent_present": true,
+    "stent_effectiveness": 0.6
+  },
+  "velocity": {
+    "baseline_m_s": 0.2228169203286535,
+    "stenosis_m_s": 0.48187050244085966
+  },
+  "reference": {
+    "label": "Healthy reference (simulated)",
+    "pressure": {
+      "proximal": 60.467955308891426,
+      "distal": 60.0
+    },
+    "flow": {
+      "proximal": 2.8,
+      "distal": 2.8
+    },
+    "velocity": {
+      "baseline_m_s": 0.2228169203286535,
+      "stenosis_m_s": 0.2228169203286535
+    },
+    "geometry": {
+      "baseline_radius_mm": 2.0,
+      "effective_radius_mm": 2.0,
+      "vessel_length_mm": 40.0,
+      "stenosis_length_mm": 6.0
+    },
+    "vessel_geometry": {
+      "points": [
+        {
+          "s_frac": 0.0,
+          "upper_x_mm": -0.6609834311046997,
+          "upper_y_mm": 1.8876177854123588,
+          "lower_x_mm": 0.6609834311046997,
+          "lower_y_mm": -1.8876177854123588
+        },
+        {
+          "s_frac": 0.05,
+          "upper_x_mm": 1.355358149040471,
+          "upper_y_mm": 2.5935970043822896,
+          "lower_x_mm": 2.644641850959529,
+          "lower_y_mm": -1.1929248212468573
+        },
+        {
+          "s_frac": 0.1,
+          "upper_x_mm": 3.404316258209008,
+          "upper_y_mm": 3.2712019409846107,
+          "lower_x_mm": 4.595683741790992,
+          "lower_y_mm": -0.5472589425473302
+        },
+        {
+          "s_frac": 0.15,
+          "upper_x_mm": 5.485390693044883,
+          "upper_y_mm": 3.8810048139118116,
+          "lower_x_mm": 6.514609306955117,
+          "lower_y_mm": 0.015683476069290547
+        },
+        {
+          "s_frac": 0.2,
+          "upper_x_mm": 7.596804547770235,
+          "upper_y_mm": 4.385987793565964,
+          "lower_x_mm": 8.403195452229765,
+          "lower_y_mm": 0.4681141726837206
+        },
+        {
+          "s_frac": 0.25,
+          "upper_x_mm": 9.73436734393445,
+          "upper_y_mm": 4.75391993277151,
+          "lower_x_mm": 10.26563265606555,
+          "lower_y_mm": 0.78935726229621
+        },
+        {
+          "s_frac": 0.3,
+          "upper_x_mm": 11.890607300801182,
+          "upper_y_mm": 4.9600710902193565,
+          "lower_x_mm": 12.109392699198818,
+          "lower_y_mm": 0.9660589533514696
+        },
+        {
+          "s_frac": 0.35,
+          "upper_x_mm": 14.054927010537533,
+          "upper_y_mm": 4.989997614803028,
+          "lower_x_mm": 13.945072989462467,
+          "lower_y_mm": 0.99150638759574
+        },
+        {
+          "s_frac": 0.4,
+          "upper_x_mm": 16.21515977298557,
+          "upper_y_mm": 4.841562435638177,
+          "lower_x_mm": 15.784840227014431,
+          "lower_y_mm": 0.8647766621327448
+        },
+        {
+          "s_frac": 0.45,
+          "upper_x_mm": 18.35994950397336,
+          "upper_y_mm": 4.5252629529785295,
+          "lower_x_mm": 17.64005049602664,
+          "lower_y_mm": 0.5905780331460249
+        },
+        {
+          "s_frac": 0.5,
+          "upper_x_mm": 20.480696125339414,
+          "upper_y_mm": 4.0626938869777245,
+          "lower_x_mm": 19.519303874660586,
+          "lower_y_mm": 0.1799468001415616
+        },
+        {
+          "s_frac": 0.55,
+          "upper_x_mm": 22.572176413016777,
+          "upper_y_mm": 3.4839022669781667,
+          "lower_x_mm": 21.427823586983223,
+          "lower_y_mm": -0.34891087868247306
+        },
+        {
+          "s_frac": 0.6,
+          "upper_x_mm": 24.63193679999465,
+          "upper_y_mm": 2.8245904111243023,
+          "lower_x_mm": 23.36806320000535,
+          "lower_y_mm": -0.9704884448746174
+        },
+        {
+          "s_frac": 0.65,
+          "upper_x_mm": 26.65916747896581,
+          "upper_y_mm": 2.1236299807269234,
+          "lower_x_mm": 25.34083252103419,
+          "lower_y_mm": -1.6528754063598532
+        },
+        {
+          "s_frac": 0.7,
+          "upper_x_mm": 28.653719883453764,
+          "upper_y_mm": 1.4208421849807968,
+          "lower_x_mm": 27.346280116546236,
+          "lower_y_mm": -2.359448975222181
+        },
+        {
+          "s_frac": 0.75,
+          "upper_x_mm": 30.61561245577406,
+          "upper_y_mm": 0.7548478358314079,
+          "lower_x_mm": 29.38438754422594,
+          "lower_y_mm": -3.050948430021946
+        },
+        {
+          "s_frac": 0.8,
+          "upper_x_mm": 32.54513134012041,
+          "upper_y_mm": 0.16091860558197935,
+          "lower_x_mm": 31.45486865987959,
+          "lower_y_mm": -3.6876301193368177
+        },
+        {
+          "s_frac": 0.85,
+          "upper_x_mm": 34.44350780531758,
+          "upper_y_mm": -0.33101256745079977,
+          "lower_x_mm": 33.55649219468242,
+          "lower_y_mm": -4.231423226149384
+        },
+        {
+          "s_frac": 0.9,
+          "upper_x_mm": 36.31400288544084,
+          "upper_y_mm": -0.6978228259257153,
+          "lower_x_mm": 35.68599711455916,
+          "lower_y_mm": -4.648216319204492
+        },
+        {
+          "s_frac": 0.95,
+          "upper_x_mm": 38.16294669390047,
+          "upper_y_mm": -0.9237587196183383,
+          "lower_x_mm": 37.83705330609953,
+          "lower_y_mm": -4.91046080276772
+        },
+        {
+          "s_frac": 1.0,
+          "upper_x_mm": 40.08281914019283,
+          "upper_y_mm": -1.0017154882205288,
+          "lower_x_mm": 39.91718085980717,
+          "lower_y_mm": -4.998284511779471
+        }
+      ],
+      "stenosis_s_start_frac": null,
+      "stenosis_s_end_frac": null,
+      "stent_present": false,
+      "stent_effectiveness": null
+    }
+  },
+  "comparison": {
+    "pressure_difference_mmhg": 0.2580984671791384,
+    "pressure_difference_pct": 0.42683511598942175,
+    "flow_difference_ml_s": 0.0,
+    "flow_difference_pct": 0.0,
+    "patient_pressure_drop_mmhg": 0.7260537760705682,
+    "reference_pressure_drop_mmhg": 0.467955308891428,
+    "pressure_drop_ratio": 1.5515451203888844,
+    "ml_flow_state": "mild",
+    "ml_confidence": 0.9,
+    "status": "deviating"
+  },
+  "ml_window_index": 2
+}

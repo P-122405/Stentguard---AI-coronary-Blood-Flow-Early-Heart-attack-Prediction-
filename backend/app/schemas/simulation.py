@@ -182,6 +182,67 @@ class StreamFrame(BaseModel):
     concept on either side. `None` only if this session's shape could
     not be derived (never expected in practice, but never fabricated
     either)."""
+    velocity: VelocityReading | None = None
+    """Monitoring redesign: the patient run's velocity at this `t`
+    (baseline segment and stenosis segment), straight from the cached
+    `SimulationResult.velocity`. Additive; populated on every frame."""
+    reference: ReferenceFrame | None = None
+    """Monitoring redesign: the "Healthy reference (simulated)" values
+    at the same `t` -- the same vessel simulated with 0% stenosis and no
+    stent (see `backend.app.services.healthy_reference`). Additive;
+    `None` only if a session has no reference run."""
+    comparison: ComparisonFrame | None = None
+    """Monitoring redesign: patient-vs-reference differences and the
+    overall status, computed in the backend
+    (`backend.app.services.comparison`). Additive; `None` exactly when
+    `reference` is `None`."""
+    ml_window_index: int | None = None
+    """Monitoring redesign: index of the feature window the current
+    `ml_prediction` was scored on, counted over the whole continuous
+    session (increases by one per cardiac cycle once windows start).
+    `None` before the first window completes."""
+
+
+class VelocityReading(BaseModel):
+    """Mean cross-section velocity at one instant, m/s: in the
+    unnarrowed (baseline) segment and in the stenosis segment."""
+
+    baseline_m_s: float
+    stenosis_m_s: float
+
+
+class ReferenceFrame(BaseModel):
+    """The healthy reference run at the same `t` as the patient frame
+    it is attached to. `label` is always "Healthy reference
+    (simulated)" -- a simulated comparator, never a real patient."""
+
+    label: str
+    pressure: PressureReading
+    flow: FlowReading
+    velocity: VelocityReading
+    geometry: GeometrySummary
+    vessel_geometry: VesselGeometryPayload | None = None
+
+
+ComparisonStatus = Literal["within healthy range", "deviating", "significantly deviating"]
+
+
+class ComparisonFrame(BaseModel):
+    """Patient vs. healthy reference at one `t`. Differences are patient
+    minus reference; percentages are relative to the reference value.
+    `status` comes from `pressure_drop_ratio` against the synthetic,
+    non-clinical thresholds in `backend.app.services.comparison`."""
+
+    pressure_difference_mmhg: float
+    pressure_difference_pct: float
+    flow_difference_ml_s: float
+    flow_difference_pct: float
+    patient_pressure_drop_mmhg: float
+    reference_pressure_drop_mmhg: float
+    pressure_drop_ratio: float
+    ml_flow_state: str | None = None
+    ml_confidence: float | None = None
+    status: ComparisonStatus
 
 
 class VesselGeometryPoint(BaseModel):

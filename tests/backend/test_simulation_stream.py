@@ -150,7 +150,10 @@ def test_connect_and_receive_a_frame(client, fast_scenario):
     session_id = _start(client)
     with client.websocket_connect(f"/simulation/{session_id}/stream") as ws:
         frame = ws.receive_json()
-        assert set(frame.keys()) == {"t", "pressure", "flow", "geometry", "ml_prediction", "ml_available", "vessel_geometry"}
+        assert set(frame.keys()) == {
+        "t", "pressure", "flow", "geometry", "ml_prediction", "ml_available", "vessel_geometry",
+        "velocity", "reference", "comparison", "ml_window_index",
+    }
         assert frame["t"] > 0.0
         ws.send_json({"action": "stop"})
 

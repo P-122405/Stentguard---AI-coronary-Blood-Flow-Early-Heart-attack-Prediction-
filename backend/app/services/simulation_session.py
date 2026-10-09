@@ -32,6 +32,7 @@ from datetime import datetime, timezone
 
 from backend.app.schemas.scenario import ScenarioConfig
 from backend.app.schemas.simulation import SessionStatus
+from backend.app.services.healthy_reference import healthy_reference_config
 from simulation.stentguard_sim.dense_vessel_state import DEFAULT_DENSE_NODE_COUNT, dense_vessel_state_from_result
 from simulation.stentguard_sim.results import SimulationResult
 from simulation.stentguard_sim.scenarios.presets import simulate, simulate_after_stent
@@ -82,6 +83,12 @@ class SimulationSession:
     here, only the id `simulation_stream.py` needs to know, in-memory
     and without a SQLite round-trip, whether this session is clinically
     linked at all before it ever touches `monitoring_repository`."""
+    reference_result: SimulationResult | None = None
+    """Monitoring redesign: the healthy reference run for this session
+    -- the same vessel, heart rate and duration with 0% stenosis and no
+    stent (`healthy_reference.healthy_reference_config`), simulated
+    through the same `_run_scenario` path at `start()` time. It shares
+    the patient run's time grid, so index `i` of both is the same `t`."""
 
 
 def dense_vessel_state_for_session(
@@ -201,6 +208,7 @@ class SimulationSessionStore:
         `backend.app.api.monitoring.start_monitoring_session`.
         """
         result = _run_scenario(scenario_config)
+        reference_result = _run_scenario(healthy_reference_config(scenario_config))
         session = SimulationSession(
             session_id=str(uuid.uuid4()),
             scenario_id=scenario_config.id,
@@ -209,6 +217,7 @@ class SimulationSessionStore:
             result=result,
             stent_effectiveness=scenario_config.stent.effectiveness if scenario_config.stent.present else None,
             monitoring_session_id=monitoring_session_id,
+            reference_result=reference_result,
         )
         self._sessions[session.session_id] = session
         return session
