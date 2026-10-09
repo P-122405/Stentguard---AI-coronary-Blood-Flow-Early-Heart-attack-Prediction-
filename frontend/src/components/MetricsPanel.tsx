@@ -38,6 +38,17 @@
  * dropping the fact that `distal` exists. Pressure's proximal/distal
  * values are NOT equal (distal is a fixed reference, proximal varies)
  * so both are plotted, distinguished by both color and dash pattern.
+ *
+ * MONITORING REDESIGN: each chart now compares the patient with the
+ * "Healthy reference (simulated)" carried on every frame
+ * (`frame.reference`): patient as a solid line, reference as a dashed
+ * line in a different colour and a lighter weight, with a legend whose
+ * swatch reproduces the line style -- so the two are distinguishable
+ * without relying on colour. The distal (outlet) pressure is a fixed
+ * boundary condition, identical for patient and reference, so it moves
+ * from a chart line to the chart caption; it would otherwise be a third
+ * line competing with the reference. Frames from an older backend
+ * without `reference` simply show the patient line alone.
  */
 import type { SessionMetrics, StreamFrame } from "../api/types";
 
@@ -51,7 +62,12 @@ interface ChartSeries {
   values: number[];
   color: string;
   dash?: string;
+  width?: number;
 }
+
+export const PATIENT_COLOR = "#c2410c";
+export const REFERENCE_COLOR = "#2563eb";
+const REFERENCE_DASH = "7 5";
 
 /** Scales `values` into an SVG `points` string within `[padding, width-padding] x [padding, height-padding]`,
  * using the caller-supplied `min`/`max` (shared across a chart's series so they render on one comparable scale). */
@@ -76,7 +92,19 @@ export function scaleToPoints(
     .join(" ");
 }
 
-function LineChart({ testId, title, unit, series }: { testId: string; title: string; unit: string; series: ChartSeries[] }) {
+function LineChart({
+  testId,
+  title,
+  unit,
+  series,
+  note,
+}: {
+  testId: string;
+  title: string;
+  unit: string;
+  series: ChartSeries[];
+  note?: string;
+}) {
   const allValues = series.flatMap((s) => s.values);
   const min = Math.min(...allValues);
   const max = Math.max(...allValues);
@@ -128,7 +156,7 @@ function LineChart({ testId, title, unit, series }: { testId: string; title: str
             data-testid={`${testId}-line-${s.id}`}
             fill="none"
             stroke={s.color}
-            strokeWidth={2}
+            strokeWidth={s.width ?? 2}
             strokeLinejoin="round"
             strokeLinecap="round"
             strokeDasharray={s.dash}
@@ -138,13 +166,16 @@ function LineChart({ testId, title, unit, series }: { testId: string; title: str
       </svg>
       <ul className="chart-legend">
         {series.map((s) => (
-          <li key={s.id}>
-            <span className="legend-swatch" style={{ background: s.color }} />
+          <li key={s.id} data-testid={`${testId}-legend-${s.id}`}>
+            <svg className="legend-line" width="26" height="8" viewBox="0 0 26 8" aria-hidden="true">
+              <line x1="1" y1="4" x2="25" y2="4" stroke={s.color} strokeWidth={s.width ?? 2} strokeDasharray={s.dash} />
+            </svg>
             {s.label} ({s.dash ? "dashed line" : "solid line"}): latest {s.values[s.values.length - 1].toFixed(2)}{" "}
             {unit}
           </li>
         ))}
       </ul>
+      {note && <p className="chart-note">{note}</p>}
     </figure>
   );
 }
@@ -211,9 +242,29 @@ export function MetricsPanel({ history, sessionMetrics, metricsError }: MetricsP
     );
   }
 
-  const pressureProximal = history.map((f) => f.pressure.proximal);
-  const pressureDistal = history.map((f) => f.pressure.distal);
-  const flowProximal = history.map((f) => f.flow.proximal);
+  const pressurePatient = history.map((f) => f.pressure.proximal);
+  const flowPatient = history.map((f) => f.flow.proximal);
+  // The reference series is only drawn when every frame in the window
+  // carries one (always true for a current backend), so the two lines
+  // always share the same x positions.
+  const hasReference = history.every((f) => f.reference);
+  const pressureReference = hasReference ? history.map((f) => f.reference!.pressure.proximal) : [];
+  const flowReference = hasReference ? history.map((f) => f.reference!.flow.proximal) : [];
+  const distal = history[history.length - 1].pressure.distal;
+
+  const referenceSeries = (values: number[]): ChartSeries[] =>
+    hasReference
+      ? [
+          {
+            id: "reference",
+            label: "Healthy reference (simulated)",
+            values,
+            color: REFERENCE_COLOR,
+            dash: REFERENCE_DASH,
+            width: 1.75,
+          },
+        ]
+      : [];
 
   return (
     <section aria-label="Simulation metrics" data-testid="metrics-panel" className="card">
@@ -224,15 +275,10 @@ export function MetricsPanel({ history, sessionMetrics, metricsError }: MetricsP
         title="Pressure"
         unit="mmHg"
         series={[
-          { id: "proximal", label: "Proximal pressure", values: pressureProximal, color: "#c2410c" },
-          {
-            id: "distal",
-            label: "Distal pressure (fixed reference)",
-            values: pressureDistal,
-            color: "#2563eb",
-            dash: "6 4",
-          },
+          { id: "patient", label: "Patient", values: pressurePatient, color: PATIENT_COLOR, width: 2.25 },
+          ...referenceSeries(pressureReference),
         ]}
+        note={`Distal (outlet) pressure is a fixed ${distal.toFixed(1)} mmHg boundary condition for both patient and reference.`}
       />
 
       <LineChart
@@ -240,13 +286,10 @@ export function MetricsPanel({ history, sessionMetrics, metricsError }: MetricsP
         title="Flow"
         unit="mL/s"
         series={[
-          {
-            id: "flow",
-            label: "Flow (proximal = distal for this single-segment model)",
-            values: flowProximal,
-            color: "#16a34a",
-          },
+          { id: "patient", label: "Patient", values: flowPatient, color: PATIENT_COLOR, width: 2.25 },
+          ...referenceSeries(flowReference),
         ]}
+        note="Flow proximal = distal for this single-segment model. Flow is the imposed input, so patient and reference flow coincide."
       />
 
       <div data-testid="derived-metrics">

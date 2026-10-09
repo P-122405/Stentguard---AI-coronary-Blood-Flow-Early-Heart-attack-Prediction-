@@ -182,3 +182,31 @@ class EventResponse(BaseModel):
 
 class EventListResponse(BaseModel):
     events: list[EventResponse]
+
+
+class PatientOverviewEntry(BaseModel):
+    """Monitoring redesign: one row of the patient-first dashboard's
+    patient list (`GET /monitoring/patient-overview`). Vessel/lesion/
+    stent fields describe the patient's most recently created vessel,
+    its latest lesion, and its latest deployed stent (or, if none is
+    deployed, its latest stent) -- the same selection the simulation
+    uses. `monitorable` is false, with a reason, when there is no vessel
+    or no deployed stent."""
+
+    patient_id: str
+    label: str
+    procedure_id: str | None = None
+    vessel_id: str | None = None
+    vessel_name: str | None = None
+    baseline_radius_mm: float | None = None
+    baseline_length_mm: float | None = None
+    lesion_severity_pct: float | None = None
+    stent_model: str | None = None
+    stent_effectiveness: float | None = None
+    stent_deployment_state: str | None = None
+    monitorable: bool
+    not_monitorable_reason: str | None = None
+
+
+class PatientOverviewResponse(BaseModel):
+    patients: list[PatientOverviewEntry]

@@ -24,6 +24,8 @@ import type {
   Patient,
   PatientCreateRequest,
   PatientListResponse,
+  PatientOverviewEntry,
+  PatientOverviewResponse,
   Prediction,
   PredictionListResponse,
   Procedure,
@@ -140,6 +142,11 @@ export function getSimulationClinicalContext(
   );
 }
 
+/** Monitoring redesign: the patient list the dashboard starts from. */
+export function getPatientOverview(): Promise<ApiResult<PatientOverviewResponse>> {
+  return request<PatientOverviewResponse>("/monitoring/patient-overview");
+}
+
 // -- session sub-resources (read-only in Phase 1) --------------------------------
 
 export function getSessionMeasurements(sessionId: string): Promise<ApiResult<MeasurementListResponse>> {
@@ -168,6 +175,7 @@ export type {
   Measurement,
   MonitoringSession,
   Patient,
+  PatientOverviewEntry,
   Prediction,
   Procedure,
   SimulationClinicalContext,

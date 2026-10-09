@@ -42,6 +42,9 @@ describe("App", () => {
         if (url.includes("/datasets")) {
           return Promise.resolve(jsonResponse({ datasets: [] }));
         }
+        if (url.includes("/monitoring/patient-overview")) {
+          return Promise.resolve(jsonResponse({ patients: [] }));
+        }
         if (url.includes("/scenarios")) {
           return Promise.resolve(jsonResponse({ scenarios: [] }));
         }
@@ -75,5 +78,15 @@ describe("App", () => {
     expect(screen.getByTestId("vessel-canvas")).toBeTruthy();
     expect(screen.getByTestId("metrics-panel")).toBeTruthy();
     expect(screen.getByTestId("ml-prediction-panel")).toBeTruthy();
+  });
+
+  it("monitoring redesign: the patient list is the entry point, with no scenario dropdown, and a labelled healthy reference", async () => {
+    render(<App />);
+
+    expect(screen.getByTestId("patient-list")).toBeTruthy();
+    expect(screen.queryByLabelText("Scenario")).toBeNull();
+    expect(screen.getByTestId("reference-vessel-canvas-title").textContent).toBe("Healthy reference (simulated)");
+    expect(screen.getByTestId("comparison-panel")).toBeTruthy();
+    expect(await screen.findByTestId("patient-list-empty")).toBeTruthy();
   });
 });

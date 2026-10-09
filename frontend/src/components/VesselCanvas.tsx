@@ -116,6 +116,15 @@
  * server-side (real geometry at real sample points, nothing invented
  * between them) applies to how those points are *drawn*, too.
  *
+ * MONITORING REDESIGN: the dashboard draws two of these, one above the
+ * other -- the patient vessel and the "Healthy reference (simulated)"
+ * vessel. `viewPoints` lets both use one shared mm->px transform (fit to
+ * the union of both shapes), so they are drawn at the same scale and
+ * the narrowing difference is directly comparable. `title` labels each
+ * view, `testId` keeps the two instances distinguishable, and
+ * `showFlowStateIndicator={false}` omits the ML dot for the reference
+ * (the ML model scores the patient only).
+ *
  * Render loop: there is none. A redraw happens synchronously whenever
  * `frame`/`stentPresent`/container size change -- driven entirely by
  * the already-paced WS stream (Step 3), never a second clock.
@@ -167,6 +176,15 @@ export interface VesselCanvasProps {
   frame: StreamFrame | null;
   /** Whether the active scenario is a post-stent configuration. `null` while unknown (e.g. still loading). */
   stentPresent: boolean | null;
+  /** Visible heading for this view (e.g. "Patient vessel"). */
+  title?: string;
+  /** `data-testid` of the wrapper; defaults to "vessel-canvas". */
+  testId?: string;
+  /** Points the view transform is fitted to (defaults to this frame's own
+   * geometry); pass the union of several shapes to draw them at one scale. */
+  viewPoints?: readonly VesselGeometryPoint[];
+  /** Draw the small ML flow-state dot (default true). */
+  showFlowStateIndicator?: boolean;
 }
 
 type PixelPoint = [number, number];
@@ -449,7 +467,9 @@ export function drawVessel(
   ctx: CanvasRenderingContext2D,
   width: number,
   height: number,
-  frame: StreamFrame | null
+  frame: StreamFrame | null,
+  viewPoints?: readonly VesselGeometryPoint[],
+  showFlowStateIndicator = true
 ): void {
   ctx.clearRect(0, 0, width, height);
   if (width <= 0 || height <= 0) return;
@@ -471,7 +491,7 @@ export function drawVessel(
   }
 
   const points = vesselGeometry.points;
-  const toPx = computeVesselViewTransform(points, width, height);
+  const toPx = computeVesselViewTransform(viewPoints && viewPoints.length > 0 ? viewPoints : points, width, height);
   const upperPx: PixelPoint[] = points.map((p) => toPx(p.upper_x_mm, p.upper_y_mm));
   const lowerPx: PixelPoint[] = points.map((p) => toPx(p.lower_x_mm, p.lower_y_mm));
 
@@ -492,10 +512,19 @@ export function drawVessel(
   }
 
   drawMonitoringLabels(ctx, width, height, marginX, upperPx, frame);
-  drawFlowStateIndicator(ctx, width, frame.ml_prediction?.flow_state);
+  if (showFlowStateIndicator) {
+    drawFlowStateIndicator(ctx, width, frame.ml_prediction?.flow_state);
+  }
 }
 
-export function VesselCanvas({ frame, stentPresent }: VesselCanvasProps) {
+export function VesselCanvas({
+  frame,
+  stentPresent,
+  title,
+  testId = "vessel-canvas",
+  viewPoints,
+  showFlowStateIndicator = true,
+}: VesselCanvasProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const [size, setSize] = useState({ width: 0, height: 0 });
@@ -528,33 +557,40 @@ export function VesselCanvas({ frame, stentPresent }: VesselCanvasProps) {
     canvas.style.height = `${size.height}px`;
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 
-    drawVessel(ctx, size.width, size.height, frame);
-  }, [size, frame]);
+    drawVessel(ctx, size.width, size.height, frame, viewPoints, showFlowStateIndicator);
+  }, [size, frame, viewPoints, showFlowStateIndicator]);
 
   return (
-    <div aria-label="Vessel visualization" data-testid="vessel-canvas">
+    <div aria-label={title ? `Vessel visualization: ${title}` : "Vessel visualization"} data-testid={testId}>
+      {title && (
+        <h3 className="vessel-title" data-testid={`${testId}-title`}>
+          {title}
+        </h3>
+      )}
       <div className="vessel-frame" ref={containerRef}>
         <canvas ref={canvasRef} aria-hidden="true" style={{ display: "block", width: "100%", height: "100%" }} />
       </div>
       <div className="vessel-status-row">
         <span
           className="status-badge"
-          data-testid="stent-status"
+          data-testid={testId === "vessel-canvas" ? "stent-status" : `${testId}-stent-status`}
           data-status={stentPresent === null ? "unknown" : stentPresent ? "present" : "absent"}
         >
           <span className="chip-dot" />
           {`Stent: ${formatStentStatus(stentPresent)}`}
         </span>
       </div>
-      <p className="vessel-summary" data-testid="vessel-summary">
+      <p className="vessel-summary" data-testid={testId === "vessel-canvas" ? "vessel-summary" : `${testId}-summary`}>
         {describeFrame(frame, stentPresent)}
       </p>
-      <p className="vessel-caption">
-        Schematic educational visualization -- not an anatomically accurate rendering, and not a diagnostic tool.
-        The shaded region marks the simulated lesion's real extent. Stent status is a non-spatial indicator only --
-        this system has no real stent location data, so none is drawn. The small status dot reflects the current ML
-        flow-state classification only -- it does not determine the lesion's location, shape, or severity.
-      </p>
+      {showFlowStateIndicator && (
+        <p className="vessel-caption">
+          Schematic educational visualization -- not an anatomically accurate rendering, and not a diagnostic tool.
+          The shaded region marks the simulated lesion's real extent. Stent status is a non-spatial indicator only --
+          this system has no real stent location data, so none is drawn. The small status dot reflects the current ML
+          flow-state classification only -- it does not determine the lesion's location, shape, or severity.
+        </p>
+      )}
     </div>
   );
 }

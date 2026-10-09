@@ -1,0 +1,108 @@
+/**
+ * Monitoring redesign: the dashboard's entry point. Lists every patient
+ * from `GET /monitoring/patient-overview` with the facts a clinician-
+ * style operator needs to pick one -- label, vessel, lesion severity,
+ * stent model, stent effectiveness and deployment state -- and lets
+ * exactly one be selected. Purely presentational: the parent owns the
+ * fetch and the selection.
+ *
+ * A patient without a vessel or without a deployed stent can still be
+ * selected (to see why), but is marked "Cannot be monitored" with the
+ * backend's own reason; the parent disables Start Monitoring for it.
+ */
+import type { PatientOverviewEntry } from "../api/coreTypes";
+
+export interface PatientListProps {
+  patients: PatientOverviewEntry[];
+  loading: boolean;
+  error: string | null;
+  selectedPatientId: string | null;
+  onSelect: (entry: PatientOverviewEntry) => void;
+  /** Selection is locked while a monitoring session is active. */
+  disabled: boolean;
+}
+
+function formatPct(value: number | null): string {
+  return value === null ? "--" : `${value.toFixed(0)}%`;
+}
+
+function formatEffectiveness(value: number | null): string {
+  return value === null ? "--" : value.toFixed(2);
+}
+
+export function PatientList({ patients, loading, error, selectedPatientId, onSelect, disabled }: PatientListProps) {
+  return (
+    <section aria-label="Patients" className="card" data-testid="patient-list">
+      <div className="card-header">
+        <h2>Patients</h2>
+      </div>
+      <p className="card-note">
+        Pick a stented patient to monitor. Every record here is synthetic demo data, not a real patient.
+      </p>
+
+      {error && (
+        <p role="alert" className="alert">
+          Could not load patients: {error}
+        </p>
+      )}
+      {loading && !error && <p className="ml-placeholder">Loading patients...</p>}
+      {!loading && !error && patients.length === 0 && (
+        <p className="ml-placeholder" data-testid="patient-list-empty">
+          No patients yet. Run <code>python scripts/seed_demo_patients.py</code> to add the four demo patients, or
+          add one under Add patient below.
+        </p>
+      )}
+
+      {patients.length > 0 && (
+        <ul className="patient-list" role="listbox" aria-label="Select a patient to monitor">
+          {patients.map((patient) => {
+            const selected = patient.patient_id === selectedPatientId;
+            return (
+              <li key={patient.patient_id}>
+                <button
+                  type="button"
+                  role="option"
+                  aria-selected={selected}
+                  className="patient-row"
+                  data-selected={selected}
+                  data-testid={`patient-row-${patient.patient_id}`}
+                  onClick={() => onSelect(patient)}
+                  disabled={disabled && !selected}
+                >
+                  <span className="patient-row-label">{patient.label}</span>
+                  <dl className="patient-row-facts">
+                    <div>
+                      <dt>Vessel</dt>
+                      <dd>{patient.vessel_name ?? "--"}</dd>
+                    </div>
+                    <div>
+                      <dt>Lesion</dt>
+                      <dd>{formatPct(patient.lesion_severity_pct)}</dd>
+                    </div>
+                    <div>
+                      <dt>Stent</dt>
+                      <dd>{patient.stent_model ?? "--"}</dd>
+                    </div>
+                    <div>
+                      <dt>Effectiveness</dt>
+                      <dd>{formatEffectiveness(patient.stent_effectiveness)}</dd>
+                    </div>
+                    <div>
+                      <dt>Deployment</dt>
+                      <dd>{patient.stent_deployment_state ?? "--"}</dd>
+                    </div>
+                  </dl>
+                  {!patient.monitorable && (
+                    <span className="patient-row-warning" data-testid="patient-not-monitorable">
+                      Cannot be monitored: {patient.not_monitorable_reason}
+                    </span>
+                  )}
+                </button>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+    </section>
+  );
+}

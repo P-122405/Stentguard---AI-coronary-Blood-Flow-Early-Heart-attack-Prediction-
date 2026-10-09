@@ -242,3 +242,28 @@ export interface MonitoringEvent {
 export interface EventListResponse {
   events: MonitoringEvent[];
 }
+
+/** Monitoring redesign: one row of `GET /monitoring/patient-overview` --
+ * mirrors `backend/app/schemas/monitoring.py::PatientOverviewEntry`. The
+ * vessel/lesion/stent fields describe the patient's most recent vessel,
+ * its latest lesion and its latest deployed stent (or latest stent if
+ * none is deployed) -- the values Start Monitoring simulates. */
+export interface PatientOverviewEntry {
+  patient_id: string;
+  label: string;
+  procedure_id: string | null;
+  vessel_id: string | null;
+  vessel_name: string | null;
+  baseline_radius_mm: number | null;
+  baseline_length_mm: number | null;
+  lesion_severity_pct: number | null;
+  stent_model: string | null;
+  stent_effectiveness: number | null;
+  stent_deployment_state: string | null;
+  monitorable: boolean;
+  not_monitorable_reason: string | null;
+}
+
+export interface PatientOverviewResponse {
+  patients: PatientOverviewEntry[];
+}

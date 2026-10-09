@@ -21,6 +21,20 @@ function makeFrame(t: number, overrides: Partial<StreamFrame> = {}): StreamFrame
   };
 }
 
+/** A frame carrying the healthy reference, as a current backend sends. */
+function makeFrameWithReference(t: number): StreamFrame {
+  return makeFrame(t, {
+    reference: {
+      label: "Healthy reference (simulated)",
+      pressure: { proximal: 95 + t, distal: 90 },
+      flow: { proximal: 4 + t * 0.1, distal: 4 + t * 0.1 },
+      velocity: { baseline_m_s: 0.2, stenosis_m_s: 0.2 },
+      geometry: { baseline_radius_mm: 2, effective_radius_mm: 2, vessel_length_mm: 40, stenosis_length_mm: 6 },
+      vessel_geometry: null,
+    },
+  });
+}
+
 const SESSION_METRICS: SessionMetrics = {
   session_id: "s1",
   scenario_id: "severe",
@@ -104,25 +118,53 @@ describe("MetricsPanel", () => {
     expect(screen.getByText("Flow (mL/s)")).toBeTruthy();
   });
 
-  it("plots proximal and distal pressure as distinct series, distinguished by more than color alone", () => {
+  it("plots patient and healthy reference pressure as distinct series, distinguished by more than color alone", () => {
+    const history = [makeFrameWithReference(0), makeFrameWithReference(1)];
+    render(<MetricsPanel history={history} sessionMetrics={null} metricsError={null} />);
+
+    const patientLine = screen.getByTestId("pressure-chart-line-patient");
+    const referenceLine = screen.getByTestId("pressure-chart-line-reference");
+    expect(patientLine.getAttribute("stroke")).not.toBe(referenceLine.getAttribute("stroke"));
+    expect(referenceLine.getAttribute("stroke-dasharray")).toBeTruthy();
+    expect(patientLine.getAttribute("stroke-dasharray")).toBeNull();
+    expect(patientLine.getAttribute("stroke-width")).not.toBe(referenceLine.getAttribute("stroke-width"));
+    // The distinction must also be readable as text, not color-only.
+    expect(screen.getByTestId("pressure-chart-legend-patient").textContent).toMatch(/Patient \(solid line\)/);
+    expect(screen.getByTestId("pressure-chart-legend-reference").textContent).toMatch(
+      /Healthy reference \(simulated\) \(dashed line\)/
+    );
+  });
+
+  it("states the fixed distal pressure in the caption instead of plotting it as a third line", () => {
+    const history = [makeFrameWithReference(0), makeFrameWithReference(1)];
+    render(<MetricsPanel history={history} sessionMetrics={null} metricsError={null} />);
+
+    expect(screen.queryByTestId("pressure-chart-line-distal")).toBeNull();
+    expect(screen.getByText(/fixed 90\.0 mmHg boundary condition for both patient and reference/)).toBeTruthy();
+  });
+
+  it("shows the patient line alone for frames from an older backend without a reference", () => {
     const history = [makeFrame(0), makeFrame(1)];
     render(<MetricsPanel history={history} sessionMetrics={null} metricsError={null} />);
 
-    const proximalLine = screen.getByTestId("pressure-chart-line-proximal");
-    const distalLine = screen.getByTestId("pressure-chart-line-distal");
-    expect(proximalLine.getAttribute("stroke")).not.toBe(distalLine.getAttribute("stroke"));
-    expect(distalLine.getAttribute("stroke-dasharray")).toBeTruthy();
-    expect(proximalLine.getAttribute("stroke-dasharray")).toBeNull();
-    // The distinction must also be readable as text, not color-only.
-    expect(screen.getByText(/Proximal pressure/)).toBeTruthy();
-    expect(screen.getByText(/Distal pressure \(fixed reference\)/)).toBeTruthy();
+    expect(screen.getByTestId("pressure-chart-line-patient")).toBeTruthy();
+    expect(screen.queryByTestId("pressure-chart-line-reference")).toBeNull();
   });
 
-  it("maps proximal pressure values onto the chart in the correct order", () => {
-    const history = [makeFrame(0), makeFrame(1), makeFrame(2)];
+  it("maps patient and reference pressure values onto the chart in the correct order", () => {
+    const history = [makeFrameWithReference(0), makeFrameWithReference(1), makeFrameWithReference(2)];
     render(<MetricsPanel history={history} sessionMetrics={null} metricsError={null} />);
 
-    const line = screen.getByTestId("pressure-chart-line-proximal");
+    const referenceYs = (screen.getByTestId("pressure-chart-line-reference").getAttribute("points") ?? "")
+      .split(" ")
+      .map((p) => Number(p.split(",")[1]));
+    const patientYsForComparison = (screen.getByTestId("pressure-chart-line-patient").getAttribute("points") ?? "")
+      .split(" ")
+      .map((p) => Number(p.split(",")[1]));
+    // Reference pressure (95..97) sits below patient pressure (100..102) on a shared scale.
+    referenceYs.forEach((y, i) => expect(y).toBeGreaterThan(patientYsForComparison[i]));
+
+    const line = screen.getByTestId("pressure-chart-line-patient");
     const points = line.getAttribute("points") ?? "";
     // 3 real points -- 100, 101, 102 mmHg, strictly increasing -- so
     // the plotted y-coordinates must strictly decrease (SVG y grows downward).
@@ -131,13 +173,15 @@ describe("MetricsPanel", () => {
     expect(ys[1]).toBeGreaterThan(ys[2]);
   });
 
-  it("shows a single flow series (proximal == distal for this model), not two overlapping fabricated lines", () => {
-    const history = [makeFrame(0), makeFrame(1)];
+  it("shows one patient flow series (proximal == distal) plus the dashed reference, never a fabricated distal line", () => {
+    const history = [makeFrameWithReference(0), makeFrameWithReference(1)];
     render(<MetricsPanel history={history} sessionMetrics={null} metricsError={null} />);
 
-    expect(screen.getByTestId("flow-chart-line-flow")).toBeTruthy();
+    expect(screen.getByTestId("flow-chart-line-patient")).toBeTruthy();
+    expect(screen.getByTestId("flow-chart-line-reference").getAttribute("stroke-dasharray")).toBeTruthy();
     expect(screen.queryByTestId("flow-chart-line-distal")).toBeNull();
     expect(screen.getByText(/proximal = distal for this single-segment model/)).toBeTruthy();
+    expect(screen.getByText(/patient and reference flow coincide/)).toBeTruthy();
   });
 
   it("shows a loading state for derived metrics before GET /metrics/{session_id} resolves", () => {

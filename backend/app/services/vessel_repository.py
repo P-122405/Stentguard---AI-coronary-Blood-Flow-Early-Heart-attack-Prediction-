@@ -73,6 +73,14 @@ class VesselRepository:
             "SELECT * FROM vessels WHERE procedure_id = ? ORDER BY created_at", (procedure_id,)
         ).fetchall()
 
+    def list_for_patient(self, patient_id: str) -> list[sqlite3.Row]:
+        """Monitoring redesign: every vessel recorded for a patient,
+        oldest first (`rowid` breaks `created_at` ties, as in
+        `list_lesions`). `[]` when none exist."""
+        return self._conn.execute(
+            "SELECT * FROM vessels WHERE patient_id = ? ORDER BY created_at, rowid", (patient_id,)
+        ).fetchall()
+
     # -- lesions ----------------------------------------------------------
 
     def add_lesion(

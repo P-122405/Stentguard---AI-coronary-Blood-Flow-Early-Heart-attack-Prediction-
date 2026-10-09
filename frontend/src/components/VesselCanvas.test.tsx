@@ -489,3 +489,62 @@ describe("VesselCanvas component", () => {
     expect(WebSocket).not.toHaveBeenCalled();
   });
 });
+
+describe("monitoring redesign: patient and reference views at one scale", () => {
+  afterEach(() => {
+    cleanup();
+    vi.restoreAllMocks();
+    vi.unstubAllGlobals();
+  });
+
+  it("drawVessel fits to viewPoints when given, so two shapes share one transform", () => {
+    const shared = [...SEVERE_POINTS, ...HEALTHY_POINTS];
+    const severeFrame: StreamFrame = { ...VALID_FRAME, vessel_geometry: { ...VALID_FRAME.vessel_geometry!, points: SEVERE_POINTS } };
+    const healthyFrame: StreamFrame = { ...HEALTHY_FRAME, vessel_geometry: { ...HEALTHY_FRAME.vessel_geometry!, points: HEALTHY_POINTS } };
+
+    const first = createMockCanvasContext().ctx;
+    const second = createMockCanvasContext().ctx;
+    drawVessel(first as unknown as CanvasRenderingContext2D, 300, 200, severeFrame, shared);
+    drawVessel(second as unknown as CanvasRenderingContext2D, 300, 200, healthyFrame, shared);
+
+    // Both vessel ends share the baseline radius, so with one shared
+    // transform the first boundary point lands on the same pixel.
+    expect(first.moveTo.mock.calls[0]).toEqual(second.moveTo.mock.calls[0]);
+    const toPx = computeVesselViewTransform(shared, 300, 200);
+    const [x, y] = toPx(SEVERE_POINTS[0].upper_x_mm, SEVERE_POINTS[0].upper_y_mm);
+    expect(first.moveTo.mock.calls[0]).toEqual([x, y]);
+  });
+
+  it("omits the ML flow-state dot when showFlowStateIndicator is false (the reference has no ML class)", () => {
+    const { ctx } = createMockCanvasContext();
+    drawVessel(ctx as unknown as CanvasRenderingContext2D, 300, 200, VALID_FRAME, undefined, false);
+    expect(ctx.arc).not.toHaveBeenCalled();
+  });
+
+  it("renders a title and per-instance test ids so two canvases can coexist", () => {
+    vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(
+      createMockCanvasContext().ctx as unknown as CanvasRenderingContext2D
+    );
+    MockResizeObserver.reset();
+    vi.stubGlobal("ResizeObserver", MockResizeObserver);
+    render(
+      <>
+        <VesselCanvas frame={VALID_FRAME} stentPresent={true} title="Patient vessel" />
+        <VesselCanvas
+          frame={HEALTHY_FRAME}
+          stentPresent={false}
+          title="Healthy reference (simulated)"
+          testId="reference-vessel-canvas"
+          showFlowStateIndicator={false}
+        />
+      </>
+    );
+    expect(screen.getByTestId("vessel-canvas-title").textContent).toBe("Patient vessel");
+    expect(screen.getByTestId("reference-vessel-canvas-title").textContent).toBe("Healthy reference (simulated)");
+    expect(screen.getByTestId("stent-status").textContent).toBe("Stent: present");
+    expect(screen.getByTestId("reference-vessel-canvas-stent-status").textContent).toBe("Stent: not present");
+    expect(screen.getByTestId("reference-vessel-canvas").getAttribute("aria-label")).toBe(
+      "Vessel visualization: Healthy reference (simulated)"
+    );
+  });
+});

@@ -24,6 +24,7 @@ import sqlite3
 from fastapi import APIRouter, Depends, HTTPException
 
 from backend.app.schemas.monitoring import (
+    PatientOverviewResponse,
     EventListResponse,
     EventResponse,
     MeasurementListResponse,
@@ -50,12 +51,30 @@ from backend.app.services.monitoring_repository import (
     get_monitoring_repository,
 )
 from backend.app.services.patient_repository import PatientRepository, get_patient_repository
+from backend.app.services.patient_overview import build_patient_overview
 from backend.app.services.procedure_repository import ProcedureNotFoundError, ProcedureRepository, get_procedure_repository
 from backend.app.services.scenario_registry import get_scenario_registry
 from backend.app.services.simulation_session import SessionNotFoundError, SimulationSessionStore, get_session_store
 from backend.app.services.vessel_repository import VesselNotFoundError, VesselRepository, get_vessel_repository
 
 router = APIRouter(tags=["monitoring"])
+
+
+@router.get(
+    "/monitoring/patient-overview",
+    response_model=PatientOverviewResponse,
+    summary="Patient list for the monitoring dashboard",
+    description=(
+        "One row per patient: their most recent vessel, its latest lesion and latest deployed stent "
+        "(the values Start Monitoring simulates), and whether the patient can be monitored "
+        "(requires a vessel and a deployed stent). Read-only."
+    ),
+)
+def get_patient_overview(
+    patients: PatientRepository = Depends(get_patient_repository),
+    vessels: VesselRepository = Depends(get_vessel_repository),
+) -> PatientOverviewResponse:
+    return PatientOverviewResponse(patients=build_patient_overview(patients, vessels))
 
 
 def _ws_url(simulation_session_id: str) -> str:

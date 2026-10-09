@@ -54,6 +54,33 @@ class PatientRepository:
     def list_all(self) -> list[sqlite3.Row]:
         return self._conn.execute("SELECT * FROM patients ORDER BY created_at").fetchall()
 
+    def list_by_notes(self, notes: str) -> list[sqlite3.Row]:
+        """Patients whose `notes` field equals `notes` exactly -- used by
+        scripts/seed_demo_patients.py to find its own demo patients."""
+        return self._conn.execute(
+            "SELECT * FROM patients WHERE notes = ? ORDER BY created_at, rowid", (notes,)
+        ).fetchall()
+
+    def delete_with_records(self, patient_id: str) -> None:
+        """Delete a patient and every row that belongs to them --
+        monitoring sessions (with their measurements, predictions and
+        events), stents, lesions, vessels and procedures -- in one
+        transaction, children first. Used only by
+        `scripts/seed_demo_patients.py --reset` for its own demo patients;
+        no API route exposes it."""
+        self.get(patient_id)  # raises PatientNotFoundError for an unknown id
+        sessions = "SELECT session_id FROM monitoring_sessions WHERE patient_id = ?"
+        vessels = "SELECT vessel_id FROM vessels WHERE patient_id = ?"
+        with self._conn:
+            for table in ("measurements", "predictions", "events"):
+                self._conn.execute(f"DELETE FROM {table} WHERE session_id IN ({sessions})", (patient_id,))
+            self._conn.execute("DELETE FROM monitoring_sessions WHERE patient_id = ?", (patient_id,))
+            for table in ("stents", "lesions"):
+                self._conn.execute(f"DELETE FROM {table} WHERE vessel_id IN ({vessels})", (patient_id,))
+            self._conn.execute("DELETE FROM vessels WHERE patient_id = ?", (patient_id,))
+            self._conn.execute("DELETE FROM procedures WHERE patient_id = ?", (patient_id,))
+            self._conn.execute("DELETE FROM patients WHERE patient_id = ?", (patient_id,))
+
 
 _repository_singleton: PatientRepository | None = None
 
