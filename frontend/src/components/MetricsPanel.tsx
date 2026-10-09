@@ -17,17 +17,12 @@
  * `viewBox` with no `ResizeObserver`/canvas sizing code at all --
  * genuinely the smallest implementation, not merely the cheapest.
  *
- * Velocity gap (see this file's own `buildMetricRows`): `StreamFrame`
- * carries no per-frame velocity at all (only `pressure`/`flow`) --
- * confirmed by direct inspection of `backend/app/schemas/simulation
- * .py`. Velocity exists only as session-summary scalars
- * (`SessionMetrics.mean_velocity_baseline` etc.), which is exactly
- * what `GET /metrics/{session_id}` is for. Computing a per-frame
- * velocity in the frontend (e.g. from flow/geometry) would be a new
- * physics calculation this project's own rules forbid doing outside
- * `simulation/`, so velocity is shown here as the real backend-
- * computed summary values, not a fabricated time series. Documented
- * as a load-bearing decision, not silently substituted.
+ * Velocity: since the monitoring redesign every frame carries the
+ * backend-computed `velocity` (and `reference.velocity`), so the
+ * stenosis-segment velocity is charted per frame for both; the session
+ * summaries (`SessionMetrics.mean_velocity_*`) stay in the table. Nothing
+ * is computed from flow/geometry here -- that would be physics outside
+ * `simulation/`.
  *
  * Flow proximal/distal: `FlowReading.distal` is documented as always
  * exactly equal to `proximal` for this single, non-branching lumped
@@ -49,6 +44,12 @@
  * from a chart line to the chart caption; it would otherwise be a third
  * line competing with the reference. Frames from an older backend
  * without `reference` simply show the patient line alone.
+ *
+ * The session-metrics table compares the patient (`SessionMetrics`) with
+ * the healthy reference (`SessionMetrics.reference`) row by row, grouped
+ * into pressure, flow, velocity and resistance, with a Difference column
+ * (patient minus reference). Without a `reference` it shows the patient
+ * column alone.
  */
 import type { SessionMetrics, StreamFrame } from "../api/types";
 
@@ -182,36 +183,79 @@ function LineChart({
 
 type UnitCategory = "flow" | "pressure" | "velocity" | "pressure_drop" | "percentage" | "resistance";
 
+type MetricKey = Exclude<keyof SessionMetrics, "session_id" | "scenario_id" | "status" | "units" | "reference">;
+
 interface MetricRow {
   label: string;
-  value: number;
+  key: MetricKey;
   unitCategory: UnitCategory;
 }
 
-/** Every row here is a real, already-computed field straight from `SessionMetrics` -- nothing is derived or recomputed. */
-function buildMetricRows(metrics: SessionMetrics): MetricRow[] {
-  return [
-    { label: "Mean flow", value: metrics.mean_flow, unitCategory: "flow" },
-    { label: "Peak flow", value: metrics.peak_flow, unitCategory: "flow" },
-    { label: "Min flow", value: metrics.min_flow, unitCategory: "flow" },
-    { label: "Mean pressure", value: metrics.mean_pressure, unitCategory: "pressure" },
-    { label: "Min pressure", value: metrics.min_pressure, unitCategory: "pressure" },
-    { label: "Max pressure", value: metrics.max_pressure, unitCategory: "pressure" },
-    { label: "Mean velocity (baseline segment)", value: metrics.mean_velocity_baseline, unitCategory: "velocity" },
-    { label: "Peak velocity (baseline segment)", value: metrics.peak_velocity_baseline, unitCategory: "velocity" },
-    { label: "Mean velocity (stenosis segment)", value: metrics.mean_velocity_stenosis, unitCategory: "velocity" },
-    { label: "Peak velocity (stenosis segment)", value: metrics.peak_velocity_stenosis, unitCategory: "velocity" },
-    { label: "Mean pressure drop", value: metrics.mean_pressure_drop, unitCategory: "pressure_drop" },
-    { label: "Max pressure drop", value: metrics.max_pressure_drop, unitCategory: "pressure_drop" },
-    { label: "Mean pressure drop (baseline)", value: metrics.mean_pressure_drop_baseline, unitCategory: "pressure_drop" },
-    {
-      label: "Mean additional pressure drop (stenosis)",
-      value: metrics.mean_pressure_drop_stenosis_extra,
-      unitCategory: "pressure_drop",
-    },
-    { label: "Stenosis percentage", value: metrics.stenosis_percentage, unitCategory: "percentage" },
-    { label: "Total resistance", value: metrics.resistance_total_pa_s_m3, unitCategory: "resistance" },
-  ];
+interface MetricGroup {
+  title: string;
+  rows: MetricRow[];
+}
+
+/** Every value shown is a real, already-computed field straight from `SessionMetrics` (patient) or its
+ * `reference` (healthy reference) -- nothing is derived or recomputed. Only the Difference column is
+ * arithmetic on the two (patient minus reference), the same convention as the stream's `comparison`. */
+const METRIC_GROUPS: MetricGroup[] = [
+  {
+    title: "Pressure",
+    rows: [
+      { label: "Mean pressure", key: "mean_pressure", unitCategory: "pressure" },
+      { label: "Min pressure", key: "min_pressure", unitCategory: "pressure" },
+      { label: "Max pressure", key: "max_pressure", unitCategory: "pressure" },
+      { label: "Mean pressure drop", key: "mean_pressure_drop", unitCategory: "pressure_drop" },
+      { label: "Max pressure drop", key: "max_pressure_drop", unitCategory: "pressure_drop" },
+      { label: "Mean pressure drop (baseline)", key: "mean_pressure_drop_baseline", unitCategory: "pressure_drop" },
+      {
+        label: "Mean additional pressure drop (stenosis)",
+        key: "mean_pressure_drop_stenosis_extra",
+        unitCategory: "pressure_drop",
+      },
+    ],
+  },
+  {
+    title: "Flow",
+    rows: [
+      { label: "Mean flow", key: "mean_flow", unitCategory: "flow" },
+      { label: "Peak flow", key: "peak_flow", unitCategory: "flow" },
+      { label: "Min flow", key: "min_flow", unitCategory: "flow" },
+    ],
+  },
+  {
+    title: "Velocity",
+    rows: [
+      { label: "Mean velocity (baseline segment)", key: "mean_velocity_baseline", unitCategory: "velocity" },
+      { label: "Peak velocity (baseline segment)", key: "peak_velocity_baseline", unitCategory: "velocity" },
+      { label: "Mean velocity (stenosis segment)", key: "mean_velocity_stenosis", unitCategory: "velocity" },
+      { label: "Peak velocity (stenosis segment)", key: "peak_velocity_stenosis", unitCategory: "velocity" },
+    ],
+  },
+  {
+    title: "Resistance and narrowing",
+    rows: [
+      { label: "Total resistance", key: "resistance_total_pa_s_m3", unitCategory: "resistance" },
+      { label: "Stenosis percentage", key: "stenosis_percentage", unitCategory: "percentage" },
+    ],
+  },
+];
+
+/** Three decimals, switching to scientific notation for very large magnitudes (resistance, ~1e8 Pa·s/m³). */
+function formatValue(value: number): string {
+  return Math.abs(value) >= 1e5 ? value.toExponential(3) : value.toFixed(3);
+}
+
+/** Values closer than this count as "same" -- display rounding is 3 decimals. */
+const SAME_EPSILON = 5e-4;
+
+function formatDifference(patient: number, reference: number, unit: string): { text: string; differs: boolean } {
+  const diff = patient - reference;
+  if (Math.abs(diff) < SAME_EPSILON) return { text: "same", differs: false };
+  const sign = diff > 0 ? "+" : "";
+  const pct = reference !== 0 ? ` (${sign}${((diff / Math.abs(reference)) * 100).toFixed(1)}%)` : "";
+  return { text: `${sign}${formatValue(diff)} ${unit}${pct}`, differs: true };
 }
 
 /** `percentage`/`resistance` aren't in the backend's `units` dict (see
@@ -251,6 +295,12 @@ export function MetricsPanel({ history, sessionMetrics, metricsError }: MetricsP
   const pressureReference = hasReference ? history.map((f) => f.reference!.pressure.proximal) : [];
   const flowReference = hasReference ? history.map((f) => f.reference!.flow.proximal) : [];
   const distal = history[history.length - 1].pressure.distal;
+  // Velocity through the narrowing: backend-computed per frame (patient
+  // `velocity`, reference `reference.velocity`), never derived here.
+  const hasVelocity = history.every((f) => f.velocity);
+  const velocityPatient = hasVelocity ? history.map((f) => f.velocity!.stenosis_m_s) : [];
+  const velocityReference = hasVelocity && hasReference ? history.map((f) => f.reference!.velocity.stenosis_m_s) : [];
+  const metricsReference = sessionMetrics?.reference ?? null;
 
   const referenceSeries = (values: number[]): ChartSeries[] =>
     hasReference
@@ -292,8 +342,21 @@ export function MetricsPanel({ history, sessionMetrics, metricsError }: MetricsP
         note="Flow proximal = distal for this single-segment model. Flow is the imposed input, so patient and reference flow coincide."
       />
 
-      <div data-testid="derived-metrics">
-        <h3>Session-level derived metrics</h3>
+      {hasVelocity && (
+        <LineChart
+          testId="velocity-chart"
+          title="Velocity through the narrowing"
+          unit="m/s"
+          series={[
+            { id: "patient", label: "Patient", values: velocityPatient, color: PATIENT_COLOR, width: 2.25 },
+            ...referenceSeries(velocityReference),
+          ]}
+          note="Mean velocity in the stenosis segment. The same flow through a narrower lumen moves faster, so this is where a residual narrowing shows on the flow side."
+        />
+      )}
+
+      <div className="derived-metrics" data-testid="derived-metrics">
+        <h3>Session metrics{metricsReference ? ": patient vs healthy reference" : ""}</h3>
         {metricsError && (
           <p role="alert" className="alert">
             {metricsError}
@@ -301,16 +364,74 @@ export function MetricsPanel({ history, sessionMetrics, metricsError }: MetricsP
         )}
         {!metricsError && !sessionMetrics && <p className="ml-placeholder">Loading session metrics...</p>}
         {sessionMetrics && (
-          <dl className="derived-metrics-grid">
-            {buildMetricRows(sessionMetrics).map((row) => (
-              <div className="derived-metric" key={row.label}>
-                <dt>{row.label}</dt>
-                <dd>
-                  {row.value.toFixed(3)} {unitLabel(sessionMetrics, row.unitCategory)}
-                </dd>
-              </div>
-            ))}
-          </dl>
+          <div className="metrics-table-wrap">
+            <table className="metrics-table" data-testid="metrics-comparison-table">
+              <thead>
+                <tr>
+                  <th scope="col">Metric</th>
+                  <th scope="col" className="num">
+                    <span className="legend-dot" style={{ background: PATIENT_COLOR }} aria-hidden="true" />
+                    Patient
+                  </th>
+                  {metricsReference && (
+                    <>
+                      <th scope="col" className="num">
+                        <span className="legend-dot" style={{ background: REFERENCE_COLOR }} aria-hidden="true" />
+                        Healthy reference (simulated)
+                      </th>
+                      <th scope="col" className="num">
+                        Difference
+                      </th>
+                    </>
+                  )}
+                </tr>
+              </thead>
+              {METRIC_GROUPS.map((group) => (
+                <tbody key={group.title}>
+                  <tr className="metrics-group-row">
+                    <th scope="rowgroup" colSpan={metricsReference ? 4 : 2}>
+                      {group.title}
+                    </th>
+                  </tr>
+                  {group.rows.map((row) => {
+                    const unit = unitLabel(sessionMetrics, row.unitCategory);
+                    const patientValue = sessionMetrics[row.key];
+                    const diff = metricsReference
+                      ? formatDifference(patientValue, metricsReference[row.key], unit)
+                      : null;
+                    return (
+                      <tr key={row.key} data-testid={`metric-row-${row.key}`}>
+                        <th scope="row">{row.label}</th>
+                        <td className="num">
+                          {formatValue(patientValue)} {unit}
+                        </td>
+                        {metricsReference && diff && (
+                          <>
+                            <td className="num" data-testid={`metric-reference-${row.key}`}>
+                              {formatValue(metricsReference[row.key])} {unit}
+                            </td>
+                            <td
+                              className={`num metric-diff${diff.differs ? " differs" : ""}`}
+                              data-testid={`metric-diff-${row.key}`}
+                            >
+                              {diff.text}
+                            </td>
+                          </>
+                        )}
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              ))}
+            </table>
+          </div>
+        )}
+        {metricsReference && (
+          <p className="chart-note" data-testid="metrics-comparison-note">
+            Difference is patient minus healthy reference (percent of the reference value). Flow rate is the imposed
+            input of this 0D model, so it is the same for both; the stent result shows up as a larger pressure drop,
+            higher resistance and faster flow through the narrowing.
+          </p>
         )}
       </div>
     </section>

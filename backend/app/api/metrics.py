@@ -16,6 +16,7 @@ from __future__ import annotations
 from fastapi import APIRouter, Depends, HTTPException
 
 from backend.app.schemas.metrics import SessionMetrics
+from backend.app.services.healthy_reference import REFERENCE_TAG
 from backend.app.services.simulation_session import (
     SessionNotFoundError,
     SimulationSessionStore,
@@ -35,7 +36,9 @@ router = APIRouter(prefix="/metrics", tags=["metrics"])
         "statistics (Section 42's MVP scope). Never reruns the simulation, "
         "never trains or loads an ML model, never accesses a dataset. "
         "Identical for a running or a stopped session -- the underlying "
-        "trajectory never changes after the session was started."
+        "trajectory never changes after the session was started. `reference` "
+        "carries the same summary for the session's healthy reference (same "
+        "vessel, 0% stenosis, no stent)."
     ),
     responses={404: {"description": "No session with this id exists."}},
 )
@@ -53,4 +56,6 @@ def get_session_metrics(
         scenario_id=session.scenario_id,
         status=session.status,
         result=session.result,
+        reference_result=session.reference_result,
+        reference_scenario_id=f"{session.scenario_id}--{REFERENCE_TAG}",
     )

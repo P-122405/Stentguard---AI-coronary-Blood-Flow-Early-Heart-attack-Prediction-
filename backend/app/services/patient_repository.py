@@ -61,6 +61,18 @@ class PatientRepository:
             "SELECT * FROM patients WHERE notes = ? ORDER BY created_at, rowid", (notes,)
         ).fetchall()
 
+    def update_label(self, patient_id: str, label: str) -> sqlite3.Row:
+        """Rename a patient in place (same `patient_id`, so every linked
+        record stays attached). Used only by
+        `scripts/seed_demo_patients.py` to migrate its own earlier labels;
+        no API route exposes it."""
+        self.get(patient_id)  # raises PatientNotFoundError for an unknown id
+        self._conn.execute(
+            "UPDATE patients SET label = ?, updated_at = ? WHERE patient_id = ?", (label, _now(), patient_id)
+        )
+        self._conn.commit()
+        return self.get(patient_id)
+
     def delete_with_records(self, patient_id: str) -> None:
         """Delete a patient and every row that belongs to them --
         monitoring sessions (with their measurements, predictions and

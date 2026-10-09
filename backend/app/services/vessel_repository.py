@@ -128,6 +128,19 @@ class VesselRepository:
         self._conn.commit()
         return self._conn.execute("SELECT * FROM stents WHERE stent_id = ?", (stent_id,)).fetchone()
 
+    def update_stent_model_name(self, stent_id: str, model_name: str | None) -> sqlite3.Row:
+        """Rename a stent's model in place. Used only by
+        `scripts/seed_demo_patients.py` to migrate its own earlier stent
+        names; no API route exposes it."""
+        self._conn.execute(
+            "UPDATE stents SET model_name = ?, updated_at = ? WHERE stent_id = ?", (model_name, _now(), stent_id)
+        )
+        self._conn.commit()
+        row = self._conn.execute("SELECT * FROM stents WHERE stent_id = ?", (stent_id,)).fetchone()
+        if row is None:
+            raise KeyError(stent_id)
+        return row
+
     def list_stents(self, vessel_id: str) -> list[sqlite3.Row]:
         # Same `rowid` tiebreak as `list_lesions` above, for the same
         # reason: `backend.app.services.clinical_scenario`'s "select the

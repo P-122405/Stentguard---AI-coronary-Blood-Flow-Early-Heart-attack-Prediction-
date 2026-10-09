@@ -772,6 +772,18 @@ svg {
   margin-bottom: 0;
 }
 
+.chart-figure:first-of-type {
+  margin-top: 0.75rem;
+}
+
+.derived-metrics {
+  margin-top: 1.5rem;
+}
+
+.derived-metrics h3 {
+  margin: 0 0 0.6rem;
+}
+
 .chart-figure figcaption {
   font-size: 0.72rem;
   font-weight: 700;
@@ -781,7 +793,7 @@ svg {
   margin-bottom: 0.35rem;
 }
 
-.chart-figure svg {
+.chart-figure > svg {
   width: 100%;
   height: auto;
   background: var(--surface-sunken);
@@ -813,26 +825,76 @@ svg {
   flex-shrink: 0;
 }
 
-.derived-metrics-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
-  gap: 0.6rem;
-  margin: 0;
+.metrics-table-wrap {
+  overflow-x: auto;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
 }
 
-.derived-metric dt {
-  font-size: 0.64rem;
+.metrics-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.84rem;
+}
+
+.metrics-table th,
+.metrics-table td {
+  padding: 0.4rem 0.7rem;
+  text-align: left;
+  border-bottom: 1px solid var(--border);
+}
+
+.metrics-table thead th {
+  font-size: 0.66rem;
   font-weight: 700;
   letter-spacing: 0.04em;
   text-transform: uppercase;
+  color: var(--text-muted);
+  background: var(--surface-sunken);
+  white-space: nowrap;
+}
+
+.metrics-table tbody th[scope="row"] {
+  font-weight: 500;
+  color: var(--text);
+}
+
+.metrics-table .metrics-group-row th {
+  font-size: 0.66rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--accent-strong);
+  background: var(--accent-soft);
+}
+
+.metrics-table .num {
+  text-align: right;
+  font-family: var(--font-mono);
+  white-space: nowrap;
+}
+
+.metrics-table tbody tr:last-child td,
+.metrics-table tbody tr:last-child th {
+  border-bottom: 1px solid var(--border);
+}
+
+.metric-diff {
   color: var(--text-faint);
 }
 
-.derived-metric dd {
-  margin: 0.15rem 0 0;
-  font-family: var(--font-mono);
-  font-size: 0.86rem;
-  color: var(--text);
+.metric-diff.differs {
+  color: var(--warn);
+  font-weight: 600;
+}
+
+.legend-dot {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  margin-right: 0.35rem;
+  vertical-align: middle;
 }
 
 .metrics-empty-state,
@@ -893,6 +955,7 @@ svg {
 
 .patient-row {
   width: 100%;
+  height: 100%;
   text-align: left;
   display: flex;
   flex-direction: column;

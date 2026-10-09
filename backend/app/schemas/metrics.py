@@ -90,15 +90,43 @@ class SessionMetrics(BaseModel):
     units: dict[str, str] = Field(
         ..., description="Display units for the mmHg/mL-s/m-s fields above (see simulation.stentguard_sim.results.UNITS)."
     )
+    reference: "SessionMetrics | None" = Field(
+        default=None,
+        description=(
+            "Monitoring redesign: the same summary for this session's healthy reference -- "
+            "the same vessel simulated with 0% stenosis and no stent, already cached at "
+            "session start (`SimulationSession.reference_result`). Read directly from that "
+            "result's own summary_metrics, never recomputed. `null` when the session has no "
+            "reference; the nested object's own `reference` is always `null`."
+        ),
+    )
 
     @classmethod
     def from_result(
-        cls, *, session_id: str, scenario_id: str, status: SessionStatus, result: SimulationResult
+        cls,
+        *,
+        session_id: str,
+        scenario_id: str,
+        status: SessionStatus,
+        result: SimulationResult,
+        reference_result: SimulationResult | None = None,
+        reference_scenario_id: str | None = None,
     ) -> "SessionMetrics":
         """Pure, read-only transform -- never recomputes anything;
-        every value is read directly from the already-cached `result`.
+        every value is read directly from the already-cached `result`
+        (and, when given, `reference_result`).
         """
         metrics = result.summary_metrics
+        reference = (
+            cls.from_result(
+                session_id=session_id,
+                scenario_id=reference_scenario_id or scenario_id,
+                status=status,
+                result=reference_result,
+            )
+            if reference_result is not None
+            else None
+        )
         return cls(
             session_id=session_id,
             scenario_id=scenario_id,
@@ -120,4 +148,5 @@ class SessionMetrics(BaseModel):
             stenosis_percentage=metrics["stenosis_percentage"],
             resistance_total_pa_s_m3=result.parameters.resistance_total_pa_s_m3,
             units=dict(UNITS),
+            reference=reference,
         )

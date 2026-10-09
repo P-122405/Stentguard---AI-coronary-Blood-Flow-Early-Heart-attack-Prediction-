@@ -222,3 +222,91 @@ describe("MetricsPanel", () => {
     expect(WebSocket).not.toHaveBeenCalled();
   });
 });
+
+describe("MetricsPanel: patient vs healthy reference comparison", () => {
+  afterEach(() => cleanup());
+
+  const REFERENCE_METRICS: SessionMetrics = {
+    ...SESSION_METRICS,
+    scenario_id: "severe--healthy-reference",
+    mean_pressure: 100.25,
+    mean_pressure_drop: 3.5,
+    mean_velocity_stenosis: 0.42,
+    stenosis_percentage: 0,
+    resistance_total_pa_s_m3: 200,
+    reference: null,
+  };
+  const WITH_REFERENCE: SessionMetrics = { ...SESSION_METRICS, reference: REFERENCE_METRICS };
+
+  function withVelocity(frame: StreamFrame): StreamFrame {
+    return {
+      ...frame,
+      velocity: { baseline_m_s: 0.2, stenosis_m_s: 0.9 + frame.t * 0.01 },
+    };
+  }
+
+  it("shows patient, healthy reference and difference side by side for pressure and flow metrics", () => {
+    const history = [makeFrameWithReference(0), makeFrameWithReference(1)];
+    render(<MetricsPanel history={history} sessionMetrics={WITH_REFERENCE} metricsError={null} />);
+
+    const table = screen.getByTestId("metrics-comparison-table");
+    expect(table.textContent).toContain("Healthy reference (simulated)");
+    expect(table.textContent).toContain("Difference");
+    for (const group of ["Pressure", "Flow", "Velocity", "Resistance and narrowing"]) {
+      expect(table.textContent).toContain(group);
+    }
+
+    expect(screen.getByTestId("metric-row-mean_pressure").textContent).toContain("112.500 mmHg");
+    expect(screen.getByTestId("metric-reference-mean_pressure").textContent).toBe("100.250 mmHg");
+    expect(screen.getByTestId("metric-diff-mean_pressure").textContent).toBe("+12.250 mmHg (+12.2%)");
+    expect(screen.getByTestId("metric-diff-mean_pressure_drop").textContent).toBe("+14.000 mmHg (+400.0%)");
+    expect(screen.getByTestId("metric-diff-mean_velocity_stenosis").textContent).toBe("+1.230 m/s (+292.9%)");
+    // Reference value 0 -> no percentage.
+    expect(screen.getByTestId("metric-diff-stenosis_percentage").textContent).toBe("+80.000 %");
+    // Flow is the imposed input: identical, shown as "same", not highlighted.
+    const flowDiff = screen.getByTestId("metric-diff-mean_flow");
+    expect(flowDiff.textContent).toBe("same");
+    expect(flowDiff.className).not.toContain("differs");
+    expect(screen.getByTestId("metric-diff-mean_pressure").className).toContain("differs");
+    expect(screen.getByTestId("metrics-comparison-note").textContent).toContain("imposed input");
+  });
+
+  it("shows the patient column alone when the backend sends no reference summary", () => {
+    render(<MetricsPanel history={[makeFrame(0)]} sessionMetrics={SESSION_METRICS} metricsError={null} />);
+    expect(screen.getByTestId("metrics-comparison-table").textContent).not.toContain("Difference");
+    expect(screen.queryByTestId("metric-reference-mean_pressure")).toBeNull();
+    expect(screen.queryByTestId("metrics-comparison-note")).toBeNull();
+  });
+
+  it("charts velocity through the narrowing for patient (solid) and reference (dashed)", () => {
+    const history = [0, 1, 2].map((t) => withVelocity(makeFrameWithReference(t)));
+    render(<MetricsPanel history={history} sessionMetrics={WITH_REFERENCE} metricsError={null} />);
+
+    const chart = screen.getByTestId("velocity-chart");
+    expect(chart.textContent).toContain("Velocity through the narrowing (m/s)");
+    expect(chart.querySelector('[data-testid="velocity-chart-line-patient"]')).not.toBeNull();
+    const reference = chart.querySelector('[data-testid="velocity-chart-line-reference"]');
+    expect(reference?.getAttribute("stroke-dasharray")).toBeTruthy();
+  });
+
+  it("omits the velocity chart for frames without per-frame velocity", () => {
+    render(<MetricsPanel history={[makeFrameWithReference(0)]} sessionMetrics={null} metricsError={null} />);
+    expect(screen.queryByTestId("velocity-chart")).toBeNull();
+  });
+});
+
+describe("MetricsPanel: large values", () => {
+  afterEach(() => cleanup());
+
+  it("shows very large resistances in scientific notation for both columns and the difference", () => {
+    const patient: SessionMetrics = {
+      ...SESSION_METRICS,
+      resistance_total_pa_s_m3: 108111481.978,
+      reference: { ...SESSION_METRICS, resistance_total_pa_s_m3: 22281692.033, reference: null },
+    };
+    render(<MetricsPanel history={[makeFrame(0)]} sessionMetrics={patient} metricsError={null} />);
+    expect(screen.getByTestId("metric-row-resistance_total_pa_s_m3").textContent).toContain("1.081e+8 Pa·s/m³");
+    expect(screen.getByTestId("metric-reference-resistance_total_pa_s_m3").textContent).toBe("2.228e+7 Pa·s/m³");
+    expect(screen.getByTestId("metric-diff-resistance_total_pa_s_m3").textContent).toBe("+8.583e+7 Pa·s/m³ (+385.2%)");
+  });
+});

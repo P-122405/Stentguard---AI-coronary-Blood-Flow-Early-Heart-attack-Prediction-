@@ -23,6 +23,8 @@ import { createMockCanvasContext, MockResizeObserver } from "../testUtils/mockCa
 import {
   computeVesselViewTransform,
   drawVessel,
+  LABEL_BAND_BOTTOM_PX,
+  LABEL_BAND_TOP_PX,
   flowStateColor,
   stenosisPointIndices,
   VesselCanvas,
@@ -101,6 +103,20 @@ const HEALTHY_FRAME: StreamFrame = {
 };
 
 describe("computeVesselViewTransform (pure physical-mm -> screen-px transform)", () => {
+  it("keeps the vessel out of the reserved top and bottom label bands", () => {
+    const points: VesselGeometryPoint[] = [
+      { s_frac: 0, upper_x_mm: 0, upper_y_mm: 10, lower_x_mm: 0, lower_y_mm: -10 },
+      { s_frac: 1, upper_x_mm: 20, upper_y_mm: 10, lower_x_mm: 20, lower_y_mm: -10 },
+    ];
+    // Tall shape: the vertical extent limits the scale, so it would
+    // otherwise touch the 6% margins.
+    const toPx = computeVesselViewTransform(points, 300, 200, 30, 16);
+    const [, top] = toPx(0, 10);
+    const [, bottom] = toPx(0, -10);
+    expect(top).toBeCloseTo(200 * 0.06 + 30);
+    expect(bottom).toBeCloseTo(200 - 200 * 0.06 - 16);
+  });
+
   it("maps a known bounding box to deterministic pixel coordinates", () => {
     const points: VesselGeometryPoint[] = [
       { s_frac: 0, upper_x_mm: 0, upper_y_mm: 2, lower_x_mm: 0, lower_y_mm: -2 },
@@ -244,6 +260,34 @@ describe("drawVessel (against a mocked 2D context)", () => {
     expect(labelCalls.some((text: string) => text.includes("118.2 mmHg"))).toBe(true);
     expect(labelCalls.some((text: string) => text.includes("96.4 mmHg"))).toBe(true);
     expect(labelCalls.some((text: string) => text.includes("4.10 mL/s"))).toBe(true);
+  });
+
+  it("fills the lumen as ONE closed outline (upper wall, then lower wall reversed), never two separately-closed lobes", () => {
+    const { ctx } = createMockCanvasContext();
+    const order: string[] = [];
+    for (const name of ["beginPath", "moveTo", "lineTo", "fill"] as const) {
+      ctx[name].mockImplementation(() => {
+        order.push(name);
+      });
+    }
+
+    drawVessel(ctx as unknown as CanvasRenderingContext2D, 300, 200, VALID_FRAME);
+
+    // Every path that is filled (lumen body, stenosis highlight) must
+    // contain exactly one moveTo: a second one would start a new
+    // sub-path, and fill() would close each wall on its own.
+    let movesInPath = 0;
+    let filledPaths = 0;
+    for (const op of order) {
+      if (op === "beginPath") movesInPath = 0;
+      if (op === "moveTo") movesInPath += 1;
+      // Paths with no moveTo at all are arc()-only (the ML status dot).
+      if (op === "fill" && movesInPath > 0) {
+        filledPaths += 1;
+        expect(movesInPath).toBe(1);
+      }
+    }
+    expect(filledPaths).toBeGreaterThanOrEqual(2); // lumen + stenosis highlight
   });
 
   it("traces the lumen/wall boundary as a smooth curve (quadraticCurveTo through every real point), never a straight polyline", () => {
@@ -510,7 +554,7 @@ describe("monitoring redesign: patient and reference views at one scale", () => 
     // Both vessel ends share the baseline radius, so with one shared
     // transform the first boundary point lands on the same pixel.
     expect(first.moveTo.mock.calls[0]).toEqual(second.moveTo.mock.calls[0]);
-    const toPx = computeVesselViewTransform(shared, 300, 200);
+    const toPx = computeVesselViewTransform(shared, 300, 200, LABEL_BAND_TOP_PX, LABEL_BAND_BOTTOM_PX);
     const [x, y] = toPx(SEVERE_POINTS[0].upper_x_mm, SEVERE_POINTS[0].upper_y_mm);
     expect(first.moveTo.mock.calls[0]).toEqual([x, y]);
   });

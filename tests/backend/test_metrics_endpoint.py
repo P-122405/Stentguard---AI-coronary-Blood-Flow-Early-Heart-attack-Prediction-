@@ -92,6 +92,7 @@ def test_metrics_response_has_exactly_the_expected_fields(client):
         "status",
         "resistance_total_pa_s_m3",
         "units",
+        "reference",
         *METRIC_FIELDS,
     }
 
@@ -479,3 +480,27 @@ def test_other_endpoints_still_work(client):
     assert client.get("/datasets").status_code == 200
     assert client.get("/health").status_code == 200
     assert client.get("/scenarios").status_code == 200
+
+
+# --------------------------------------------------------------------------
+# Monitoring redesign: the healthy reference's summary rides along.
+# --------------------------------------------------------------------------
+
+
+def test_metrics_carry_the_healthy_reference_summary_from_the_cached_reference_run(client):
+    session_id = _start(client, "severe")
+    body = client.get(f"/metrics/{session_id}").json()
+
+    session = get_session_store().get(session_id)
+    reference = body["reference"]
+    assert reference is not None
+    assert reference["scenario_id"] == "severe--healthy-reference"
+    assert reference["reference"] is None
+    expected = session.reference_result.summary_metrics
+    for field in METRIC_FIELDS:
+        assert reference[field] == pytest.approx(expected[field]), field
+    assert reference["stenosis_percentage"] == pytest.approx(0.0)
+    assert reference["resistance_total_pa_s_m3"] < body["resistance_total_pa_s_m3"]
+    # Flow is the model's imposed input, so it is identical; pressure drop is not.
+    assert reference["mean_flow"] == pytest.approx(body["mean_flow"])
+    assert reference["mean_pressure_drop"] < body["mean_pressure_drop"]

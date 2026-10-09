@@ -15,11 +15,16 @@ different results against the healthy reference:
     0.60  under-expanded      -> 32% residual narrowing
     0.30  failing             -> 56% residual narrowing
 
-All rows are created through the existing repositories. Demo patients
-are marked with `DEMO_MARKER` in `patients.notes`; that marker is how a
-second run recognises them (no duplicates are created) and how
+All rows are created through the existing repositories. Seeded
+patients are marked with `DEMO_MARKER` in `patients.notes`; that marker
+is how a second run recognises them (no duplicates are created) and how
 `--reset` finds them (no other patient is ever touched). Synthetic
 records only -- not real patients, not clinical data.
+
+Earlier versions of this script named the patients "Demo A - ..." to
+"Demo D - ..." and the stents "Demo DES ...". A run without `--reset`
+renames those records in place (same ids, so sessions and history stay
+attached) instead of adding four new patients next to them.
 """
 from __future__ import annotations
 
@@ -59,17 +64,57 @@ class DemoPatient:
 
 
 DEMO_PATIENTS: tuple[DemoPatient, ...] = (
-    DemoPatient("Demo A - well-deployed stent", "Demo DES 3.0x18mm (well deployed)", 0.95),
-    DemoPatient("Demo B - typical stent result", "Demo DES 3.0x18mm", 0.85),
-    DemoPatient("Demo C - under-expanded stent", "Demo DES 3.0x18mm (under-expanded)", 0.60),
-    DemoPatient("Demo D - failing stent", "Demo DES 3.0x18mm (failing)", 0.30),
+    DemoPatient("Patient A - well-deployed stent", "DES 3.0x18mm (well deployed)", 0.95),
+    DemoPatient("Patient B - typical stent result", "DES 3.0x18mm", 0.85),
+    DemoPatient("Patient C - under-expanded stent", "DES 3.0x18mm (under-expanded)", 0.60),
+    DemoPatient("Patient D - failing stent", "DES 3.0x18mm (failing)", 0.30),
 )
+
+# The names earlier versions of this script used, for the in-place rename.
+LEGACY_LABEL_PREFIX = "Demo "
+LEGACY_STENT_PREFIX = "Demo "
+
+
+def _legacy_label(label: str) -> str:
+    """'Patient A - ...' -> 'Demo A - ...'."""
+    return LEGACY_LABEL_PREFIX + label.removeprefix("Patient ")
+
+
+def rename_legacy_patients(connection: sqlite3.Connection) -> list[str]:
+    """Rename seeded patients that still carry an earlier "Demo X" label
+    (and their "Demo DES" stent names) to the current names, in place.
+    Only rows marked with `DEMO_MARKER` are considered, and a legacy
+    patient is skipped if the current label already exists (so this never
+    creates a second "Patient X"). Returns the new labels applied."""
+    patients = PatientRepository(connection)
+    vessels = VesselRepository(connection)
+    rows = patients.list_by_notes(DEMO_MARKER)
+    labels = {row["label"] for row in rows}
+
+    renamed: list[str] = []
+    for demo in DEMO_PATIENTS:
+        if demo.label in labels:
+            continue
+        legacy = next((row for row in rows if row["label"] == _legacy_label(demo.label)), None)
+        if legacy is None:
+            continue
+        patients.update_label(legacy["patient_id"], demo.label)
+        for vessel in vessels.list_for_patient(legacy["patient_id"]):
+            for stent in vessels.list_stents(vessel["vessel_id"]):
+                name = stent["model_name"]
+                if name and name.startswith(LEGACY_STENT_PREFIX):
+                    vessels.update_stent_model_name(stent["stent_id"], name.removeprefix(LEGACY_STENT_PREFIX))
+        renamed.append(demo.label)
+    return renamed
 
 
 def seed_demo_patients(connection: sqlite3.Connection) -> list[str]:
     """Create any demo patient that does not exist yet (matched by label
-    and `DEMO_MARKER`). Returns the labels created on this call -- empty
-    on a second run."""
+    and `DEMO_MARKER`). Patients seeded under the earlier "Demo X" names
+    are renamed in place first (`rename_legacy_patients`), so they count
+    as existing. Returns the labels created on this call -- empty on a
+    second run."""
+    rename_legacy_patients(connection)
     patients = PatientRepository(connection)
     procedures = ProcedureRepository(connection)
     vessels = VesselRepository(connection)
@@ -123,7 +168,7 @@ def reset_demo_patients(connection: sqlite3.Connection) -> int:
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
-    parser.add_argument("--reset", action="store_true", help="remove only the demo patients, then exit")
+    parser.add_argument("--reset", action="store_true", help="remove only the seeded patients, then exit")
     parser.add_argument("--db", type=Path, default=DB_PATH, help=f"SQLite database (default: {DB_PATH})")
     args = parser.parse_args(argv)
 
@@ -131,15 +176,18 @@ def main(argv: list[str] | None = None) -> int:
     try:
         if args.reset:
             removed = reset_demo_patients(connection)
-            print(f"Removed {removed} demo patient(s) from {args.db}")
+            print(f"Removed {removed} patient(s) from {args.db}")
             return 0
+        renamed = rename_legacy_patients(connection)
+        for label in renamed:
+            print(f"Renamed earlier seeded patient to: {label}")
         created = seed_demo_patients(connection)
         if created:
-            print(f"Created {len(created)} demo patient(s) in {args.db}:")
+            print(f"Created {len(created)} patient(s) in {args.db}:")
             for label in created:
                 print(f"  - {label}")
         else:
-            print(f"All {len(DEMO_PATIENTS)} demo patients already exist in {args.db}; nothing created.")
+            print(f"All {len(DEMO_PATIENTS)} patients already exist in {args.db}; nothing created.")
         return 0
     finally:
         connection.close()

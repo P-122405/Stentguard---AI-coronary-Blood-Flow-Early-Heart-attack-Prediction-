@@ -149,6 +149,10 @@ export interface SessionMetrics {
   stenosis_percentage: number;
   resistance_total_pa_s_m3: number;
   units: Record<string, string>;
+  /** Monitoring redesign: the same summary for the session's healthy
+   * reference (same vessel, 0% stenosis, no stent). Its own `reference`
+   * is always null; absent from an older backend. */
+  reference?: SessionMetrics | null;
 }
 
 /**

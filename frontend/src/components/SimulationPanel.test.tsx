@@ -35,14 +35,14 @@ const TEST_DISCLAIMER =
 
 const PATIENT_ROW = {
   patient_id: "p1",
-  label: "Demo C - under-expanded stent",
+  label: "Patient C - under-expanded stent",
   procedure_id: "proc-1",
   vessel_id: "v1",
   vessel_name: "LAD segment 1",
   baseline_radius_mm: 2.0,
   baseline_length_mm: 40.0,
   lesion_severity_pct: 80,
-  stent_model: "Demo DES 3.0x18mm (under-expanded)",
+  stent_model: "DES 3.0x18mm (under-expanded)",
   stent_effectiveness: 0.6,
   stent_deployment_state: "deployed",
   monitorable: true,
@@ -323,10 +323,10 @@ describe("SimulationPanel (patient-first monitoring dashboard)", () => {
     installFetch();
     render(<SimulationPanel />);
     const row = await screen.findByTestId("patient-row-p1");
-    expect(row.textContent).toContain("Demo C - under-expanded stent");
+    expect(row.textContent).toContain("Patient C - under-expanded stent");
     expect(row.textContent).toContain("LAD segment 1");
     expect(row.textContent).toContain("80%");
-    expect(row.textContent).toContain("Demo DES 3.0x18mm (under-expanded)");
+    expect(row.textContent).toContain("DES 3.0x18mm (under-expanded)");
     expect(row.textContent).toContain("0.60");
     expect(row.textContent).toContain("deployed");
   });
@@ -347,7 +347,7 @@ describe("SimulationPanel (patient-first monitoring dashboard)", () => {
     expect(within(screen.getByTestId("patient-row-p2")).getByTestId("patient-not-monitorable")).toBeTruthy();
   });
 
-  it("shows how to seed demo patients when the list is empty", async () => {
+  it("shows how to seed patients when the list is empty", async () => {
     installFetch({ patients: [] });
     render(<SimulationPanel />);
     expect((await screen.findByTestId("patient-list-empty")).textContent).toContain("seed_demo_patients.py");
@@ -356,7 +356,7 @@ describe("SimulationPanel (patient-first monitoring dashboard)", () => {
   it("selecting a patient loads their record into the header and CLINICAL STATUS section", async () => {
     installFetch();
     await renderAndSelect();
-    expect(screen.getByTestId("monitor-header-patient-name").textContent).toBe("Demo C - under-expanded stent");
+    expect(screen.getByTestId("monitor-header-patient-name").textContent).toBe("Patient C - under-expanded stent");
     const clinicalStatus = screen.getByTestId("clinical-status-section");
     await waitFor(() => expect(within(clinicalStatus).getByTestId("patient-label").textContent).toBe(PATIENT_ROW.label));
     await waitFor(() => expect(within(clinicalStatus).getByTestId("vessel-name").textContent).toBe("LAD segment 1"));

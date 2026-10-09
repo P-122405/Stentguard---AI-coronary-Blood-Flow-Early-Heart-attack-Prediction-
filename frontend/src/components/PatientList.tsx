@@ -37,7 +37,7 @@ export function PatientList({ patients, loading, error, selectedPatientId, onSel
         <h2>Patients</h2>
       </div>
       <p className="card-note">
-        Pick a stented patient to monitor. Every record here is synthetic demo data, not a real patient.
+        Pick a stented patient to monitor. Every record here is synthetic (simulated) data, not a real patient.
       </p>
 
       {error && (
@@ -48,7 +48,7 @@ export function PatientList({ patients, loading, error, selectedPatientId, onSel
       {loading && !error && <p className="ml-placeholder">Loading patients...</p>}
       {!loading && !error && patients.length === 0 && (
         <p className="ml-placeholder" data-testid="patient-list-empty">
-          No patients yet. Run <code>python scripts/seed_demo_patients.py</code> to add the four demo patients, or
+          No patients yet. Run <code>python scripts/seed_demo_patients.py</code> to add Patients A-D, or
           add one under Add patient below.
         </p>
       )}

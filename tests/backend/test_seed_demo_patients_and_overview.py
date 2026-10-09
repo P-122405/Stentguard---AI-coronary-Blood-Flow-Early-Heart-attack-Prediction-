@@ -152,3 +152,70 @@ def test_overview_endpoint_returns_the_seeded_patients(monkeypatch):
             reset_monitoring_repository,
         ):
             reset()
+
+
+def _make_legacy(conn) -> None:
+    """Turn freshly seeded rows back into what the earlier version of the
+    script wrote: "Demo X - ..." labels and "Demo DES ..." stent names."""
+    conn.execute(
+        "UPDATE patients SET label = 'Demo ' || substr(label, length('Patient ') + 1) WHERE notes = ?",
+        (seed.DEMO_MARKER,),
+    )
+    conn.execute("UPDATE stents SET model_name = 'Demo ' || model_name")
+    conn.commit()
+
+
+def test_seed_renames_patients_seeded_under_the_old_demo_names_in_place(connection):
+    seed.seed_demo_patients(connection)
+    _make_legacy(connection)
+    patients = PatientRepository(connection)
+    legacy = {row["label"]: row["patient_id"] for row in patients.list_by_notes(seed.DEMO_MARKER)}
+    assert sorted(legacy) == [
+        "Demo A - well-deployed stent",
+        "Demo B - typical stent result",
+        "Demo C - under-expanded stent",
+        "Demo D - failing stent",
+    ]
+    before = _counts(connection)
+
+    assert seed.seed_demo_patients(connection) == []  # nothing new created
+
+    assert _counts(connection) == before  # no duplicates of anything
+    rows = {row["label"]: row["patient_id"] for row in patients.list_by_notes(seed.DEMO_MARKER)}
+    assert sorted(rows) == sorted(p.label for p in seed.DEMO_PATIENTS)
+    # Same patient ids: renamed in place, so linked records stay attached.
+    assert sorted(rows.values()) == sorted(legacy.values())
+    assert rows["Patient C - under-expanded stent"] == legacy["Demo C - under-expanded stent"]
+    stent_names = sorted(r[0] for r in connection.execute("SELECT model_name FROM stents"))
+    assert stent_names == sorted(p.stent_model for p in seed.DEMO_PATIENTS)
+    # A further run is a no-op.
+    assert seed.rename_legacy_patients(connection) == []
+    assert seed.seed_demo_patients(connection) == []
+
+
+def test_rename_never_touches_unmarked_patients_or_creates_a_second_patient_x(connection):
+    seed.seed_demo_patients(connection)
+    patients = PatientRepository(connection)
+    # An unmarked patient that happens to use an old name is left alone.
+    other = patients.create(label="Demo A - well-deployed stent", age_years=None, sex=None, notes=None)
+    # A marked legacy row whose current-name twin already exists is not renamed.
+    twin = patients.create(label="Demo B - typical stent result", age_years=None, sex=None, notes=seed.DEMO_MARKER)
+
+    assert seed.rename_legacy_patients(connection) == []
+    assert patients.get(other["patient_id"])["label"] == "Demo A - well-deployed stent"
+    assert patients.get(twin["patient_id"])["label"] == "Demo B - typical stent result"
+    labels = [row["label"] for row in patients.list_by_notes(seed.DEMO_MARKER)]
+    assert labels.count("Patient B - typical stent result") == 1
+
+
+def test_seed_cli_reports_the_rename(tmp_path, capsys):
+    db_file = tmp_path / "legacy.sqlite3"
+    conn = init_db(db_file)
+    seed.seed_demo_patients(conn)
+    _make_legacy(conn)
+    conn.close()
+
+    assert seed.main(["--db", str(db_file)]) == 0
+    out = capsys.readouterr().out
+    assert out.count("Renamed earlier seeded patient to:") == 4
+    assert "nothing created" in out

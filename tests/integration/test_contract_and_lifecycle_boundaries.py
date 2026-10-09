@@ -179,6 +179,7 @@ def test_session_metrics_keys_match_the_documented_frontend_contract(client, fas
         "stenosis_percentage",
         "resistance_total_pa_s_m3",
         "units",
+        "reference",
     }
 
     client.post(f"/simulation/{session_id}/stop")

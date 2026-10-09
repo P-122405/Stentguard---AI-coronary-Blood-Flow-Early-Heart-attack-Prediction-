@@ -134,6 +134,11 @@ import { useEffect, useRef, useState } from "react";
 import type { StreamFrame, VesselGeometryPoint } from "../api/types";
 
 const MARGIN_FRAC = 0.06;
+/** Pixel bands `drawVessel` keeps free of vessel geometry for the
+ * corner labels (end name + pressure, two 11px lines) and the bottom
+ * flow label, so text never sits on the lumen or the wall. */
+export const LABEL_BAND_TOP_PX = 30;
+export const LABEL_BAND_BOTTOM_PX = 16;
 
 // Clinical rendering palette. Canvas 2D cannot read CSS custom
 // properties, so these mirror (never derive from) `index.css`'s
@@ -199,12 +204,14 @@ type PixelPoint = [number, number];
 export function computeVesselViewTransform(
   points: readonly VesselGeometryPoint[],
   width: number,
-  height: number
+  height: number,
+  insetTopPx = 0,
+  insetBottomPx = 0
 ): (xMm: number, yMm: number) => PixelPoint {
   const marginX = width * MARGIN_FRAC;
   const drawWidth = Math.max(1e-6, width - marginX * 2);
   const marginY = height * MARGIN_FRAC;
-  const drawHeight = Math.max(1e-6, height - marginY * 2);
+  const drawHeight = Math.max(1e-6, height - marginY * 2 - insetTopPx - insetBottomPx);
 
   const xs: number[] = [];
   const ys: number[] = [];
@@ -224,7 +231,7 @@ export function computeVesselViewTransform(
   const centerXMm = (minX + maxX) / 2;
   const centerYMm = (minY + maxY) / 2;
   const centerXPx = marginX + drawWidth / 2;
-  const centerYPx = marginY + drawHeight / 2;
+  const centerYPx = marginY + insetTopPx + drawHeight / 2;
 
   return (xMm: number, yMm: number): PixelPoint => [
     centerXPx + (xMm - centerXMm) * scale,
@@ -322,8 +329,18 @@ function drawIdlePlaceholder(ctx: CanvasRenderingContext2D, marginX: number, dra
  * invented point between two real ones. Degrades gracefully to a
  * straight line for exactly 2 points (e.g. a 2-point stenosis-highlight
  * slice), the same shape `lineTo` would have drawn there anyway. */
-function traceSmoothPath(ctx: CanvasRenderingContext2D, points: readonly PixelPoint[]): void {
-  ctx.moveTo(points[0][0], points[0][1]);
+function traceSmoothPath(
+  ctx: CanvasRenderingContext2D,
+  points: readonly PixelPoint[],
+  continueSubpath = false
+): void {
+  // `continueSubpath` joins this trace onto the current sub-path with a
+  // line (the vessel end) instead of starting a new one, so an upper
+  // trace followed by the reversed lower trace forms ONE closed outline.
+  // Starting a second sub-path there made fill() close each wall
+  // separately with a straight chord -- two lobes instead of a lumen.
+  if (continueSubpath) ctx.lineTo(points[0][0], points[0][1]);
+  else ctx.moveTo(points[0][0], points[0][1]);
   for (let i = 1; i < points.length - 1; i++) {
     const [x0, y0] = points[i];
     const [x1, y1] = points[i + 1];
@@ -342,7 +359,7 @@ function traceSmoothPath(ctx: CanvasRenderingContext2D, points: readonly PixelPo
 function drawLumenAndWall(ctx: CanvasRenderingContext2D, upperPx: PixelPoint[], lowerPx: PixelPoint[]): void {
   ctx.beginPath();
   traceSmoothPath(ctx, upperPx);
-  traceSmoothPath(ctx, [...lowerPx].reverse());
+  traceSmoothPath(ctx, [...lowerPx].reverse(), true);
   ctx.closePath();
   ctx.fillStyle = LUMEN_FILL;
   ctx.fill();
@@ -382,7 +399,7 @@ function drawStenosisHighlight(
   ctx.save();
   ctx.beginPath();
   traceSmoothPath(ctx, upperSlice);
-  traceSmoothPath(ctx, [...lowerSlice].reverse());
+  traceSmoothPath(ctx, [...lowerSlice].reverse(), true);
   ctx.closePath();
   ctx.globalAlpha = 0.4;
   ctx.fillStyle = STENOSIS_HIGHLIGHT_COLOR;
@@ -412,7 +429,6 @@ function drawMonitoringLabels(
   width: number,
   height: number,
   marginX: number,
-  upperPx: PixelPoint[],
   frame: StreamFrame
 ): void {
   ctx.save();
@@ -422,11 +438,11 @@ function drawMonitoringLabels(
   ctx.textAlign = "left";
   ctx.textBaseline = "top";
   ctx.fillText("Proximal", marginX, 4);
-  ctx.fillText(`${frame.pressure.proximal.toFixed(1)} mmHg`, marginX, upperPx[0][1] + 6);
+  ctx.fillText(`${frame.pressure.proximal.toFixed(1)} mmHg`, marginX, 17);
 
   ctx.textAlign = "right";
   ctx.fillText("Distal", width - marginX, 4);
-  ctx.fillText(`${frame.pressure.distal.toFixed(1)} mmHg`, width - marginX, upperPx[upperPx.length - 1][1] + 6);
+  ctx.fillText(`${frame.pressure.distal.toFixed(1)} mmHg`, width - marginX, 17);
 
   ctx.textAlign = "center";
   ctx.textBaseline = "bottom";
@@ -491,7 +507,13 @@ export function drawVessel(
   }
 
   const points = vesselGeometry.points;
-  const toPx = computeVesselViewTransform(viewPoints && viewPoints.length > 0 ? viewPoints : points, width, height);
+  const toPx = computeVesselViewTransform(
+    viewPoints && viewPoints.length > 0 ? viewPoints : points,
+    width,
+    height,
+    LABEL_BAND_TOP_PX,
+    LABEL_BAND_BOTTOM_PX
+  );
   const upperPx: PixelPoint[] = points.map((p) => toPx(p.upper_x_mm, p.upper_y_mm));
   const lowerPx: PixelPoint[] = points.map((p) => toPx(p.lower_x_mm, p.lower_y_mm));
 
@@ -511,7 +533,7 @@ export function drawVessel(
     drawStenosisHighlight(ctx, upperPx, lowerPx, stenosisIndices);
   }
 
-  drawMonitoringLabels(ctx, width, height, marginX, upperPx, frame);
+  drawMonitoringLabels(ctx, width, height, marginX, frame);
   if (showFlowStateIndicator) {
     drawFlowStateIndicator(ctx, width, frame.ml_prediction?.flow_state);
   }

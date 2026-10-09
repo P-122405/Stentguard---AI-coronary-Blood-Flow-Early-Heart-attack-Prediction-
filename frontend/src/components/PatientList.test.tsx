@@ -6,14 +6,14 @@ import { PatientList } from "./PatientList";
 
 const ROW: PatientOverviewEntry = {
   patient_id: "p1",
-  label: "Demo A - well-deployed stent",
+  label: "Patient A - well-deployed stent",
   procedure_id: "proc-1",
   vessel_id: "v1",
   vessel_name: "LAD segment 1",
   baseline_radius_mm: 2,
   baseline_length_mm: 40,
   lesion_severity_pct: 80,
-  stent_model: "Demo DES 3.0x18mm (well deployed)",
+  stent_model: "DES 3.0x18mm (well deployed)",
   stent_effectiveness: 0.95,
   stent_deployment_state: "deployed",
   monitorable: true,
@@ -57,7 +57,7 @@ describe("PatientList", () => {
   it("shows every required fact per patient", () => {
     renderList();
     const row = screen.getByTestId("patient-row-p1");
-    for (const text of ["Demo A - well-deployed stent", "LAD segment 1", "80%", "Demo DES 3.0x18mm (well deployed)", "0.95", "deployed"]) {
+    for (const text of ["Patient A - well-deployed stent", "LAD segment 1", "80%", "DES 3.0x18mm (well deployed)", "0.95", "deployed"]) {
       expect(row.textContent).toContain(text);
     }
   });
