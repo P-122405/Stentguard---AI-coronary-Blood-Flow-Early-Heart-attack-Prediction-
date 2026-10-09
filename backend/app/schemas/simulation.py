@@ -227,6 +227,52 @@ class ReferenceFrame(BaseModel):
 ComparisonStatus = Literal["within healthy range", "deviating", "significantly deviating"]
 
 
+class ComparisonSummary(BaseModel):
+    """Patient vs. healthy reference values that are constant over a
+    session (comparison view). Every value is read from, or is plain
+    arithmetic (difference, ratio, x2 for diameter, unit conversion) on,
+    what the simulator already produced for the two cached runs:
+    `scenario.stenosis_percentage`, `parameters.effective_radius_m` /
+    `effective_area_m2` / `resistance_total_pa_s_m3`, and the maxima of
+    `pressure_drop.total` and `velocity.stenosis` over the run. Peaks are
+    over the whole cached run, which is periodic, so they are the
+    per-beat peaks. Differences are patient minus reference; ratios are
+    patient / reference."""
+
+    patient_stenosis_pct: float
+    reference_stenosis_pct: float
+    stenosis_difference_pct_points: float
+
+    patient_min_lumen_diameter_mm: float
+    reference_min_lumen_diameter_mm: float
+    min_lumen_diameter_difference_mm: float
+
+    patient_lumen_area_mm2: float
+    reference_lumen_area_mm2: float
+    lumen_area_difference_mm2: float
+    lumen_area_pct_of_reference: float
+
+    patient_peak_pressure_drop_mmhg: float
+    reference_peak_pressure_drop_mmhg: float
+    peak_pressure_drop_difference_mmhg: float
+    peak_pressure_drop_ratio: float
+
+    patient_peak_stenosis_velocity_m_s: float
+    reference_peak_stenosis_velocity_m_s: float
+    peak_stenosis_velocity_difference_m_s: float
+    peak_stenosis_velocity_ratio: float
+
+    patient_resistance_pa_s_m3: float
+    reference_resistance_pa_s_m3: float
+    resistance_ratio: float
+
+    within_healthy_range_max_ratio: float
+    """The status thresholds on the pressure-drop ratio
+    (`backend.app.services.comparison`), sent so the deviation chart
+    draws the backend's values rather than a copy."""
+    deviating_max_ratio: float
+
+
 class ComparisonFrame(BaseModel):
     """Patient vs. healthy reference at one `t`. Differences are patient
     minus reference; percentages are relative to the reference value.
@@ -243,6 +289,24 @@ class ComparisonFrame(BaseModel):
     ml_flow_state: str | None = None
     ml_confidence: float | None = None
     status: ComparisonStatus
+    pressure_drop_difference_mmhg: float
+    """Comparison view: patient minus reference total pressure drop at
+    this `t`, mmHg."""
+    stenosis_velocity_difference_m_s: float
+    """Comparison view: patient minus reference velocity at the narrowest
+    section at this `t`, m/s (the reference's narrowest section is its
+    unnarrowed lumen)."""
+    stenosis_velocity_ratio: float
+    """Comparison view: patient / reference velocity at the narrowest
+    section at this `t`."""
+    ml_agrees_with_status: bool | None = None
+    """Comparison view: whether `ml_flow_state` falls in the same band as
+    `status` (healthy <-> within healthy range, mild <-> deviating,
+    moderate/severe <-> significantly deviating -- the thresholds sit at
+    those class boundaries). `None` before the first prediction."""
+    summary: ComparisonSummary
+    """Comparison view: per-session patient vs. reference values that do
+    not change from frame to frame (computed once per connection)."""
 
 
 class VesselGeometryPoint(BaseModel):

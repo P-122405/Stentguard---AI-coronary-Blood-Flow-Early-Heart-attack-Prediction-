@@ -270,3 +270,39 @@ def test_overview_narrowing_uses_the_same_fallback_as_monitoring_and_is_null_whe
     assert by_label["Stent without effectiveness"].residual_stenosis_pct == pytest.approx(12.0)
     assert by_label["Planned stent only"].residual_stenosis_pct is None
     assert by_label["No vessel"].residual_stenosis_pct is None
+
+
+def test_overview_reports_the_physics_status_for_each_seeded_patient(connection):
+    seed.seed_demo_patients(connection)
+    overview = build_patient_overview(PatientRepository(connection), VesselRepository(connection))
+    by_effectiveness = {e.stent_effectiveness: (e.comparison_status, e.pressure_drop_ratio) for e in overview}
+    assert by_effectiveness[0.95] == ("within healthy range", pytest.approx(1.0266, abs=1e-4))
+    assert by_effectiveness[0.85] == ("deviating", pytest.approx(1.1001, abs=1e-4))
+    assert by_effectiveness[0.60] == ("deviating", pytest.approx(1.5515, abs=1e-4))
+    assert by_effectiveness[0.30] == ("significantly deviating", pytest.approx(4.8520, abs=1e-4))
+
+
+def test_overview_status_equals_the_status_monitoring_streams(connection):
+    import backend.app.services.simulation_stream as stream_module
+    from backend.app.services.clinical_scenario import build_clinical_scenario_config
+    from backend.app.services.simulation_session import SimulationSessionStore
+
+    seed.seed_demo_patients(connection)
+    vessels = VesselRepository(connection)
+    for entry in build_patient_overview(PatientRepository(connection), vessels):
+        config = build_clinical_scenario_config(
+            vessel_id=entry.vessel_id, patient_id=entry.patient_id, procedure_id=entry.procedure_id, vessels=vessels
+        ).scenario_config
+        session = SimulationSessionStore().start(config)
+        frame = stream_module._build_frame(session, 250, session.result.time[250], (None, True), None)
+        assert entry.comparison_status == frame.comparison.status, entry.label
+        assert entry.pressure_drop_ratio == pytest.approx(frame.comparison.pressure_drop_ratio), entry.label
+
+
+def test_overview_status_is_null_when_not_monitorable(connection):
+    patients = PatientRepository(connection)
+    no_vessel = patients.create(label="No vessel", age_years=None, sex=None, notes=None)
+    overview = build_patient_overview(patients, VesselRepository(connection))
+    entry = next(e for e in overview if e.patient_id == no_vessel["patient_id"])
+    assert entry.comparison_status is None
+    assert entry.pressure_drop_ratio is None

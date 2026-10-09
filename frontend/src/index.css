@@ -388,7 +388,8 @@ svg {
 
 .analysis-row {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  /* The comparison panel leads with a four-column table; it gets two thirds. */
+  grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
   gap: 1.25rem;
   align-items: start;
 }
@@ -669,7 +670,9 @@ svg {
 
 .vessel-status-row {
   display: flex;
-  gap: 0.5rem;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 0.75rem;
   margin-top: 0.75rem;
 }
 
@@ -1073,42 +1076,167 @@ svg {
   color: var(--text);
 }
 
-.comparison-status {
+.comparison-badge {
   display: flex;
   align-items: center;
-  gap: 0.6rem;
-  padding: 0.6rem 0.75rem;
+  gap: 0.85rem;
+  padding: 0.8rem 1rem;
   border-radius: var(--radius-sm);
-  border: 1px solid var(--border);
+  border: 2px solid var(--border);
   background: var(--neutral-soft);
-  margin-bottom: 0.75rem;
 }
 
-.comparison-status[data-tone="ok"] {
+.comparison-badge[data-tone="ok"] {
   background: var(--ok-soft);
   border-color: var(--ok);
 }
 
-.comparison-status[data-tone="warn"] {
+.comparison-badge[data-tone="warn"] {
   background: var(--warn-soft);
   border-color: var(--warn);
 }
 
-.comparison-status[data-tone="danger"] {
+.comparison-badge[data-tone="danger"] {
   background: var(--danger-soft);
   border-color: var(--danger);
 }
 
-.comparison-status-symbol {
+.comparison-badge-icon {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  min-width: 1.8rem;
-  height: 1.8rem;
+  min-width: 2.6rem;
+  height: 2.6rem;
   border-radius: 999px;
-  font-weight: 700;
+  font-size: 1.3rem;
+  font-weight: 800;
   background: var(--surface);
-  border: 1px solid currentColor;
+  border: 2px solid currentColor;
+}
+
+.comparison-badge-text {
+  display: flex;
+  flex-direction: column;
+}
+
+.comparison-badge-kicker {
+  font-size: 0.7rem;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--text-muted);
+}
+
+.comparison-badge-label {
+  font-size: 1.35rem;
+  line-height: 1.2;
+  text-transform: capitalize;
+}
+
+.comparison-sentence {
+  margin: 0.5rem 0 0.9rem;
+  font-size: 0.95rem;
+}
+
+.comparison-table .metric-diff {
+  white-space: normal;
+}
+
+.method-results {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.75rem;
+  margin: 0.9rem 0 0.6rem;
+}
+
+.method-result {
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  padding: 0.6rem 0.75rem;
+  background: var(--surface-sunken);
+}
+
+.method-result h3 {
+  margin: 0 0 0.25rem;
+  font-size: 0.72rem;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--text-muted);
+}
+
+.method-result-value {
+  margin: 0;
+  font-weight: 700;
+  font-size: 1rem;
+}
+
+.method-result-detail {
+  margin: 0.2rem 0 0;
+  font-size: 0.76rem;
+  color: var(--text-muted);
+}
+
+.method-disagreement {
+  border: 1px dashed var(--border-strong);
+  border-radius: var(--radius-sm);
+  background: var(--neutral-soft);
+  padding: 0.55rem 0.75rem;
+  font-size: 0.82rem;
+  margin: 0 0 0.6rem;
+}
+
+.limitation-note {
+  font-size: 0.8rem;
+  color: var(--text-muted);
+  margin-bottom: 0.75rem;
+}
+
+.limitation-note summary {
+  cursor: pointer;
+}
+
+.comparison-subhead {
+  font-size: 0.72rem;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--text-muted);
+  margin: 0.5rem 0 0.4rem;
+}
+
+.chart-readout {
+  font-family: var(--font-mono);
+  font-weight: 600;
+  color: var(--text);
+}
+
+.patient-row-status {
+  align-self: flex-start;
+}
+
+.status-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  padding: 0.15rem 0.55rem;
+  border-radius: 999px;
+  border: 1.5px solid var(--border);
+  background: var(--neutral-soft);
+  font-size: 0.74rem;
+  font-weight: 600;
+}
+
+.status-chip[data-tone="ok"] {
+  background: var(--ok-soft);
+  border-color: var(--ok);
+}
+
+.status-chip[data-tone="warn"] {
+  background: var(--warn-soft);
+  border-color: var(--warn);
+}
+
+.status-chip[data-tone="danger"] {
+  background: var(--danger-soft);
+  border-color: var(--danger);
 }
 
 .comparison-grid {
@@ -1158,4 +1286,10 @@ svg {
 
 .add-patient[open] summary {
   margin-bottom: 0.5rem;
+}
+
+.vessel-annotation {
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: var(--text);
 }

@@ -8,11 +8,17 @@
  * exactly one be selected. Purely presentational: the parent owns the
  * fetch and the selection.
  *
+ * Each monitorable patient also shows their physics comparison status
+ * (backend `comparison_status`: the status Start Monitoring will show,
+ * constant over a session) as a badge with symbol and text, so the
+ * patients are distinguishable before monitoring starts.
+ *
  * A patient without a vessel or without a deployed stent can still be
  * selected (to see why), but is marked "Cannot be monitored" with the
  * backend's own reason; the parent disables Start Monitoring for it.
  */
 import type { PatientOverviewEntry } from "../api/coreTypes";
+import { STATUS_SYMBOL, STATUS_TONE } from "./ComparisonPanel";
 
 export interface PatientListProps {
   patients: PatientOverviewEntry[];
@@ -73,6 +79,17 @@ export function PatientList({ patients, loading, error, selectedPatientId, onSel
                   disabled={disabled && !selected}
                 >
                   <span className="patient-row-label">{patient.label}</span>
+                  {patient.comparison_status !== null && (
+                    <span
+                      className="status-chip patient-row-status"
+                      data-tone={STATUS_TONE[patient.comparison_status]}
+                      data-testid="patient-status"
+                    >
+                      <span aria-hidden="true">{STATUS_SYMBOL[patient.comparison_status]}</span>
+                      {` ${patient.comparison_status}`}
+                      {patient.pressure_drop_ratio !== null && ` (pressure drop ${patient.pressure_drop_ratio.toFixed(2)}x)`}
+                    </span>
+                  )}
                   <dl className="patient-row-facts">
                     <div>
                       <dt>Vessel</dt>

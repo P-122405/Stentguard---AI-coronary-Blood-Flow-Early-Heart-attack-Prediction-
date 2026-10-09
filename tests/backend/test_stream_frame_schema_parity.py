@@ -46,6 +46,7 @@ PARITY_MODELS = [
     "VelocityReading",
     "ReferenceFrame",
     "ComparisonFrame",
+    "ComparisonSummary",
 ]
 
 

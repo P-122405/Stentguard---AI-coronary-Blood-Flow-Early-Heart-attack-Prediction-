@@ -37,6 +37,8 @@ const NOT_MONITORABLE = {
   stent_effectiveness: 0.9,
   stent_deployment_state: "planned",
   residual_stenosis_pct: null,
+  comparison_status: null,
+  pressure_drop_ratio: null,
   monitorable: false,
   not_monitorable_reason: "No deployed stent recorded for this vessel -- monitoring compares a stented vessel.",
 };

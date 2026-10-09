@@ -308,3 +308,113 @@ def test_every_streamed_frame_carries_reference_and_comparison(client):
             assert set(frame["velocity"]) == {"baseline_m_s", "stenosis_m_s"}
         ws.send_json({"action": "stop"})
     assert get_session_store().get(session_id).status.value == "stopped"
+
+
+# --------------------------------------------------------------------------
+# Comparison view: per-frame differences, the session summary, and
+# physics-vs-ML agreement. Every expected value below is read straight
+# from the two cached simulator runs.
+# --------------------------------------------------------------------------
+
+from backend.app.schemas.simulation import MLPredictionFrame  # noqa: E402
+from backend.app.services.comparison import (  # noqa: E402
+    build_comparison_summary,
+    ml_agrees_with_status,
+)
+
+
+def test_frame_carries_pressure_drop_and_narrowing_velocity_differences():
+    session = SimulationSessionStore().start(_stented_config(0.6))
+    patient, reference = session.result, session.reference_result
+    for idx in (0, 137, 512, 999):
+        c = _frame(session, idx).comparison
+        assert c.pressure_drop_difference_mmhg == pytest.approx(
+            patient.pressure_drop.total[idx] - reference.pressure_drop.total[idx]
+        )
+        assert c.stenosis_velocity_difference_m_s == pytest.approx(
+            patient.velocity.stenosis[idx] - reference.velocity.stenosis[idx]
+        )
+        assert c.stenosis_velocity_ratio == pytest.approx(
+            patient.velocity.stenosis[idx] / reference.velocity.stenosis[idx]
+        )
+
+
+def test_summary_is_read_from_the_two_simulator_runs():
+    session = SimulationSessionStore().start(_stented_config(0.6))
+    patient, reference = session.result, session.reference_result
+    s = _frame(session, 400).comparison.summary
+    assert s.patient_stenosis_pct == pytest.approx(32.0)
+    assert s.reference_stenosis_pct == 0.0
+    assert s.patient_min_lumen_diameter_mm == pytest.approx(2 * patient.parameters.effective_radius_m * 1e3)
+    assert s.reference_min_lumen_diameter_mm == pytest.approx(4.0)
+    assert s.patient_lumen_area_mm2 == pytest.approx(patient.parameters.effective_area_m2 * 1e6)
+    assert s.reference_lumen_area_mm2 == pytest.approx(reference.parameters.effective_area_m2 * 1e6)
+    assert s.lumen_area_pct_of_reference == pytest.approx(46.24)  # (1 - 0.32)^2
+    assert s.patient_peak_pressure_drop_mmhg == pytest.approx(max(patient.pressure_drop.total))
+    assert s.reference_peak_pressure_drop_mmhg == pytest.approx(max(reference.pressure_drop.total))
+    assert s.patient_peak_stenosis_velocity_m_s == pytest.approx(max(patient.velocity.stenosis))
+    assert s.reference_peak_stenosis_velocity_m_s == pytest.approx(max(reference.velocity.stenosis))
+    assert s.resistance_ratio == pytest.approx(
+        patient.parameters.resistance_total_pa_s_m3 / reference.parameters.resistance_total_pa_s_m3
+    )
+    assert s.within_healthy_range_max_ratio == WITHIN_HEALTHY_RANGE_MAX_RATIO
+    assert s.deviating_max_ratio == DEVIATING_MAX_RATIO
+
+
+def test_summary_peak_ratio_equals_resistance_ratio_and_every_frame_ratio():
+    """In this 0D model pressure drop = flow x fixed resistance, so the
+    peak-drop ratio, the resistance ratio and each frame's ratio agree."""
+    session = SimulationSessionStore().start(_stented_config(0.3))
+    s = build_comparison_summary(session.result, session.reference_result)
+    assert s.peak_pressure_drop_ratio == pytest.approx(s.resistance_ratio)
+    assert _frame(session, 321).comparison.pressure_drop_ratio == pytest.approx(s.peak_pressure_drop_ratio)
+
+
+@pytest.mark.parametrize(
+    "effectiveness, area_pct, drop_ratio, velocity_ratio",
+    [
+        (0.95, 92.16, 1.0266, 1.0851),
+        (0.85, 77.44, 1.1001, 1.2913),
+        (0.60, 46.24, 1.5515, 2.1626),
+        (0.30, 19.36, 4.8520, 5.1653),
+    ],
+)
+def test_summary_values_for_the_four_demo_patients(effectiveness, area_pct, drop_ratio, velocity_ratio):
+    session = SimulationSessionStore().start(_stented_config(effectiveness))
+    s = build_comparison_summary(session.result, session.reference_result)
+    assert s.lumen_area_pct_of_reference == pytest.approx(area_pct, abs=0.01)
+    assert s.peak_pressure_drop_ratio == pytest.approx(drop_ratio, abs=1e-4)
+    assert s.peak_stenosis_velocity_ratio == pytest.approx(velocity_ratio, abs=1e-4)
+
+
+@pytest.mark.parametrize(
+    "ml_class, status, expected",
+    [
+        ("healthy", STATUS_WITHIN_HEALTHY_RANGE, True),
+        ("healthy", STATUS_DEVIATING, False),  # Patient B: 12% residual, ratio 1.10
+        ("mild", STATUS_DEVIATING, True),
+        ("moderate", STATUS_SIGNIFICANTLY_DEVIATING, True),
+        ("severe", STATUS_SIGNIFICANTLY_DEVIATING, True),
+        ("mild", STATUS_SIGNIFICANTLY_DEVIATING, False),
+        (None, STATUS_DEVIATING, None),
+        ("unknown-class", STATUS_DEVIATING, None),
+    ],
+)
+def test_ml_agrees_with_status(ml_class, status, expected):
+    assert ml_agrees_with_status(ml_class, status) is expected
+
+
+def test_frame_reports_disagreement_for_a_patient_b_like_prediction():
+    session = SimulationSessionStore().start(_stented_config(0.85))
+    healthy = (MLPredictionFrame(flow_state="healthy", confidence=0.68), True)
+    frame = stream_module._build_frame(
+        session,
+        400,
+        session.result.time[400],
+        healthy,
+        build_vessel_geometry_payload(session),
+        build_reference_vessel_geometry_payload(session.reference_result),
+    )
+    assert frame.comparison.status == STATUS_DEVIATING
+    assert frame.comparison.ml_agrees_with_status is False
+    assert _frame(session, 400).comparison.ml_agrees_with_status is None

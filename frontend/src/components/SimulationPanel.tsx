@@ -72,7 +72,7 @@ import { VesselSummary } from "./core/VesselSummary";
 import { MetricsPanel } from "./MetricsPanel";
 import { MLPredictionPanel } from "./MLPredictionPanel";
 import { PatientList } from "./PatientList";
-import { VesselCanvas } from "./VesselCanvas";
+import { VesselCanvas, type VesselAnnotation } from "./VesselCanvas";
 
 export const REFERENCE_LABEL = "Healthy reference (simulated)";
 
@@ -132,6 +132,19 @@ export function SimulationPanel() {
   const sharedViewPoints = useMemo(
     () => [...(frame?.vessel_geometry?.points ?? []), ...(frame?.reference?.vessel_geometry?.points ?? [])],
     [frame?.vessel_geometry, frame?.reference?.vessel_geometry]
+  );
+  // Comparison view: backend summary values annotated on each vessel.
+  const summary = frame?.comparison?.summary ?? null;
+  const patientDiameter = summary?.patient_min_lumen_diameter_mm ?? null;
+  const patientNarrowing = summary?.patient_stenosis_pct ?? null;
+  const referenceDiameter = summary?.reference_min_lumen_diameter_mm ?? null;
+  const patientAnnotation = useMemo<VesselAnnotation | null>(
+    () => (patientDiameter === null ? null : { minLumenDiameterMm: patientDiameter, narrowingPct: patientNarrowing }),
+    [patientDiameter, patientNarrowing]
+  );
+  const referenceAnnotation = useMemo<VesselAnnotation | null>(
+    () => (referenceDiameter === null ? null : { minLumenDiameterMm: referenceDiameter, narrowingPct: null }),
+    [referenceDiameter]
   );
 
   useEffect(() => {
@@ -436,6 +449,7 @@ export function SimulationPanel() {
               stentPresent={frame?.vessel_geometry?.stent_present ?? null}
               title={`Stented patient -- ${selectedEntry?.label ?? ""}`}
               viewPoints={sharedViewPoints}
+              annotation={patientAnnotation}
             />
           </div>
           <div className="side-column" data-testid="reference-column">
@@ -453,6 +467,7 @@ export function SimulationPanel() {
               testId="reference-vessel-canvas"
               viewPoints={sharedViewPoints}
               showFlowStateIndicator={false}
+              annotation={referenceAnnotation}
             />
           </div>
         </div>

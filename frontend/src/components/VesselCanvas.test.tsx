@@ -25,7 +25,9 @@ import {
   drawVessel,
   LABEL_BAND_BOTTOM_PX,
   LABEL_BAND_TOP_PX,
+  annotationText,
   flowStateColor,
+  narrowestPointIndex,
   stenosisPointIndices,
   VesselCanvas,
 } from "./VesselCanvas";
@@ -590,5 +592,35 @@ describe("monitoring redesign: patient and reference views at one scale", () => 
     expect(screen.getByTestId("reference-vessel-canvas").getAttribute("aria-label")).toBe(
       "Vessel visualization: Healthy reference (simulated)"
     );
+  });
+});
+
+describe("vessel annotation (comparison view)", () => {
+  it("formats the minimum lumen diameter, with the narrowing only when given", () => {
+    expect(annotationText({ minLumenDiameterMm: 2.72, narrowingPct: 32 })).toBe(
+      "Min. lumen diameter 2.72 mm (32% narrowing)"
+    );
+    expect(annotationText({ minLumenDiameterMm: 4, narrowingPct: null })).toBe("Min. lumen diameter 4.00 mm");
+  });
+
+  it("marks the middle of the backend stenosis interval, or the vessel middle when there is none", () => {
+    expect(narrowestPointIndex(21, [9, 10, 11])).toBe(10);
+    expect(narrowestPointIndex(21, [])).toBe(10);
+  });
+
+  it("draws the annotation text and a dimension marker only when an annotation is given", () => {
+    const { ctx } = createMockCanvasContext();
+    drawVessel(ctx as unknown as CanvasRenderingContext2D, 300, 200, VALID_FRAME);
+    const without = ctx.fillText.mock.calls.map((call) => call[0]);
+    expect(without.some((text: string) => text.includes("Min. lumen diameter"))).toBe(false);
+
+    const annotated = createMockCanvasContext().ctx;
+    drawVessel(annotated as unknown as CanvasRenderingContext2D, 300, 200, VALID_FRAME, undefined, true, {
+      minLumenDiameterMm: 1.0,
+      narrowingPct: 75,
+    });
+    const labels = annotated.fillText.mock.calls.map((call) => call[0]);
+    expect(labels).toContain("Min. lumen diameter 1.00 mm (75% narrowing)");
+    expect(annotated.stroke.mock.calls.length).toBeGreaterThan(ctx.stroke.mock.calls.length);
   });
 });

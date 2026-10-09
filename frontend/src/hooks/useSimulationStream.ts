@@ -31,6 +31,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 
 import type {
   ComparisonFrame,
+  ComparisonSummary,
   GeometrySummary,
   MLPredictionFrame,
   PressureReading,
@@ -163,7 +164,42 @@ const COMPARISON_NUMBER_FIELDS = [
   "patient_pressure_drop_mmhg",
   "reference_pressure_drop_mmhg",
   "pressure_drop_ratio",
+  "pressure_drop_difference_mmhg",
+  "stenosis_velocity_difference_m_s",
+  "stenosis_velocity_ratio",
 ] as const;
+
+const COMPARISON_SUMMARY_NUMBER_FIELDS = [
+  "patient_stenosis_pct",
+  "reference_stenosis_pct",
+  "stenosis_difference_pct_points",
+  "patient_min_lumen_diameter_mm",
+  "reference_min_lumen_diameter_mm",
+  "min_lumen_diameter_difference_mm",
+  "patient_lumen_area_mm2",
+  "reference_lumen_area_mm2",
+  "lumen_area_difference_mm2",
+  "lumen_area_pct_of_reference",
+  "patient_peak_pressure_drop_mmhg",
+  "reference_peak_pressure_drop_mmhg",
+  "peak_pressure_drop_difference_mmhg",
+  "peak_pressure_drop_ratio",
+  "patient_peak_stenosis_velocity_m_s",
+  "reference_peak_stenosis_velocity_m_s",
+  "peak_stenosis_velocity_difference_m_s",
+  "peak_stenosis_velocity_ratio",
+  "patient_resistance_pa_s_m3",
+  "reference_resistance_pa_s_m3",
+  "resistance_ratio",
+  "within_healthy_range_max_ratio",
+  "deviating_max_ratio",
+] as const satisfies readonly (keyof ComparisonSummary)[];
+
+function isComparisonSummary(value: unknown): value is ComparisonSummary {
+  if (!value || typeof value !== "object") return false;
+  const r = value as Record<string, unknown>;
+  return COMPARISON_SUMMARY_NUMBER_FIELDS.every((name) => typeof r[name] === "number");
+}
 
 function isComparisonFrame(value: unknown): value is ComparisonFrame {
   if (!value || typeof value !== "object") return false;
@@ -171,6 +207,8 @@ function isComparisonFrame(value: unknown): value is ComparisonFrame {
   if (!COMPARISON_NUMBER_FIELDS.every((name) => typeof r[name] === "number")) return false;
   if (r.ml_flow_state !== null && typeof r.ml_flow_state !== "string") return false;
   if (r.ml_confidence !== null && typeof r.ml_confidence !== "number") return false;
+  if (r.ml_agrees_with_status !== null && typeof r.ml_agrees_with_status !== "boolean") return false;
+  if (!isComparisonSummary(r.summary)) return false;
   return typeof r.status === "string" && (COMPARISON_STATUSES as readonly string[]).includes(r.status);
 }
 

@@ -43,6 +43,7 @@ from __future__ import annotations
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from backend.app.schemas.inference import NON_CLINICAL_DISCLAIMER
+from backend.app.schemas.simulation import ComparisonStatus
 
 
 class MonitoringSessionCreateRequest(BaseModel):
@@ -210,6 +211,15 @@ class PatientOverviewEntry(BaseModel):
     lesion severity and stent effectiveness, run through the
     simulator's `apply_stent`). `null` when the patient cannot be
     monitored."""
+    comparison_status: ComparisonStatus | None = None
+    """Comparison view: the physics comparison status this patient's
+    current vessel/lesion/stent produces against the healthy reference --
+    the same status Start Monitoring shows, which is constant over a
+    session -- so the list can show it before monitoring starts. Both
+    runs go through the same simulator path a monitoring session uses.
+    `null` when the patient cannot be monitored."""
+    pressure_drop_ratio: float | None = None
+    """Peak patient / reference pressure drop behind `comparison_status`."""
     monitorable: bool
     not_monitorable_reason: str | None = None
 

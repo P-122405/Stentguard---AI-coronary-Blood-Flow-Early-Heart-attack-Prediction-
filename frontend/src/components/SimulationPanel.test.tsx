@@ -23,6 +23,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { createMockCanvasContext, MockResizeObserver } from "../testUtils/mockCanvasContext";
 import { MockWebSocket } from "../testUtils/mockWebSocket";
+import { comparisonFor } from "../testUtils/comparisonFixtures";
 import { SimulationPanel } from "./SimulationPanel";
 
 function jsonResponse(body: unknown, status = 200): Response {
@@ -48,6 +49,8 @@ const PATIENT_ROW = {
   stent_effectiveness: 0.6,
   stent_deployment_state: "deployed",
   residual_stenosis_pct: 32,
+  comparison_status: "deviating",
+  pressure_drop_ratio: 1.5515,
   monitorable: true,
   not_monitorable_reason: null,
 };
@@ -59,6 +62,8 @@ const NOT_MONITORABLE_ROW = {
   vessel_id: "v2",
   stent_deployment_state: "planned",
   residual_stenosis_pct: null,
+  comparison_status: null,
+  pressure_drop_ratio: null,
   monitorable: false,
   not_monitorable_reason: "No deployed stent recorded for this vessel -- monitoring compares a stented vessel.",
 };
@@ -139,6 +144,7 @@ function frame(t: number, overrides: Record<string, unknown> = {}) {
       },
     },
     comparison: {
+      ...comparisonFor("C", { ml_flow_state: null, ml_confidence: null, ml_agrees_with_status: null }),
       pressure_difference_mmhg: 0.18,
       pressure_difference_pct: 0.3,
       flow_difference_ml_s: 0,
@@ -484,16 +490,29 @@ describe("SimulationPanel (patient-first monitoring dashboard)", () => {
     expect(screen.getByTestId("patient-readings-velocity").textContent).toBe("0.482 m/s");
     expect(screen.getByTestId("reference-readings-velocity").textContent).toBe("0.223 m/s");
   });
-  it("plots patient (solid) and healthy reference (dashed) on the same pressure and flow charts", async () => {
+  it("plots patient (solid) and healthy reference (dashed) on the comparison charts, and flow as one line", async () => {
     installFetch();
     await startSession();
     openAndSend(frame(1.0));
     await waitFor(() => expect(screen.getByTestId("pressure-chart")).toBeTruthy());
-    for (const chart of ["pressure-chart", "flow-chart"]) {
+    for (const chart of ["pressure-drop-chart", "velocity-chart", "pressure-chart"]) {
       expect(screen.getByTestId(`${chart}-line-patient`).getAttribute("stroke-dasharray")).toBeNull();
       expect(screen.getByTestId(`${chart}-line-reference`).getAttribute("stroke-dasharray")).toBeTruthy();
       expect(screen.getByTestId(`${chart}-legend-reference`).textContent).toContain("Healthy reference (simulated)");
     }
+    expect(screen.getByTestId("deviation-chart")).toBeTruthy();
+    expect(screen.getByTestId("flow-chart").querySelectorAll("polyline")).toHaveLength(1);
+  });
+
+  it("annotates the minimum lumen diameter on both vessels and the narrowing on the patient's", async () => {
+    installFetch();
+    await startSession();
+    openAndSend(frame(1.0));
+    await waitFor(() => expect(screen.getByTestId("vessel-canvas-annotation")).toBeTruthy());
+    expect(screen.getByTestId("vessel-canvas-annotation").textContent).toBe(
+      "Min. lumen diameter 2.72 mm (32% narrowing)"
+    );
+    expect(screen.getByTestId("reference-vessel-canvas-annotation").textContent).toBe("Min. lumen diameter 4.00 mm");
   });
 
   it("keeps the create forms in a secondary Add patient section", async () => {

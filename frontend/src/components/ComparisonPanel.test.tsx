@@ -1,24 +1,8 @@
 import { cleanup, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
 
-import type { ComparisonFrame } from "../api/types";
-import { ComparisonPanel, formatElapsed } from "./ComparisonPanel";
-
-function comparison(overrides: Partial<ComparisonFrame> = {}): ComparisonFrame {
-  return {
-    pressure_difference_mmhg: 1.8,
-    pressure_difference_pct: 2.98,
-    flow_difference_ml_s: 0,
-    flow_difference_pct: 0,
-    patient_pressure_drop_mmhg: 1.638,
-    reference_pressure_drop_mmhg: 0.338,
-    pressure_drop_ratio: 4.85,
-    ml_flow_state: "moderate",
-    ml_confidence: 0.97,
-    status: "significantly deviating",
-    ...overrides,
-  };
-}
+import { comparisonFor } from "../testUtils/comparisonFixtures";
+import { ComparisonPanel, formatElapsed, LIMITATION_ANCHOR_ID, statusSentence } from "./ComparisonPanel";
 
 describe("formatElapsed", () => {
   it.each([
@@ -29,6 +13,14 @@ describe("formatElapsed", () => {
     [3725, "1:02:05"],
   ])("%s s -> %s", (t, expected) => {
     expect(formatElapsed(t)).toBe(expected);
+  });
+});
+
+describe("statusSentence", () => {
+  it("states the backend ratio in plain language", () => {
+    expect(statusSentence(4.852)).toBe("Pressure drop is 4.85 times the healthy reference.");
+    expect(statusSentence(1.0266)).toBe("Pressure drop is 1.03 times the healthy reference.");
+    expect(statusSentence(1.0)).toBe("Pressure drop is the same as the healthy reference.");
   });
 });
 
@@ -43,37 +35,101 @@ describe("ComparisonPanel", () => {
     expect(screen.getByTestId("comparison-empty").textContent).toMatch(/Waiting for the first frame/);
   });
 
-  it("renders the backend comparison numbers as given, with signs", () => {
-    render(<ComparisonPanel comparison={comparison()} elapsedSeconds={125} active />);
-    expect(screen.getByTestId("comparison-pressure-diff").textContent).toBe("+1.80 mmHg (+2.98%)");
-    expect(screen.getByTestId("comparison-flow-diff").textContent).toBe("0.00 mL/s (0.00%)");
-    expect(screen.getByTestId("comparison-pressure-drops").textContent).toBe("1.638 / 0.338 mmHg");
-    expect(screen.getByTestId("comparison-ratio").textContent).toBe("4.85x");
-    expect(screen.getByTestId("comparison-ml").textContent).toBe("moderate (confidence 0.97)");
+  it("leads with a large status badge and a plain-language sentence", () => {
+    render(<ComparisonPanel comparison={comparisonFor("D")} elapsedSeconds={125} active />);
+    const badge = screen.getByTestId("comparison-status");
+    expect(badge.textContent).toContain("significantly deviating");
+    expect(badge.textContent).toContain("!!");
+    expect(screen.getByTestId("comparison-sentence").textContent).toBe(
+      "Pressure drop is 4.85 times the healthy reference."
+    );
     expect(screen.getByTestId("elapsed-clock").textContent).toBe("02:05");
+    // The badge comes before the table of differences.
+    const table = screen.getByTestId("comparison-table");
+    expect(badge.compareDocumentPosition(table) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 
   it.each([
-    ["within healthy range", "ok", "✓"],
-    ["deviating", "warn", "!"],
-    ["significantly deviating", "danger", "!!"],
-  ] as const)("conveys '%s' by text and symbol, not colour alone", (status, tone, symbol) => {
-    render(<ComparisonPanel comparison={comparison({ status })} elapsedSeconds={1} active />);
+    ["A", "within healthy range", "ok", "✓"],
+    ["B", "deviating", "warn", "!"],
+    ["D", "significantly deviating", "danger", "!!"],
+  ] as const)("Patient %s: conveys '%s' by text and symbol, not colour alone", (patient, status, tone, symbol) => {
+    render(<ComparisonPanel comparison={comparisonFor(patient)} elapsedSeconds={1} active />);
     const badge = screen.getByTestId("comparison-status");
     expect(badge.getAttribute("data-tone")).toBe(tone);
     expect(badge.textContent).toContain(status);
     expect(badge.textContent).toContain(symbol);
   });
 
-  it("shows 'warming up' before the patient has an ML class", () => {
+  it("shows each differing quantity as patient, reference and difference (Patient D)", () => {
+    render(<ComparisonPanel comparison={comparisonFor("D")} elapsedSeconds={1} active />);
+    const cells = (key: string) =>
+      Array.from(screen.getByTestId(`comparison-row-${key}`).querySelectorAll("td")).map((td) => td.textContent);
+    expect(cells("narrowing")).toEqual(["56.0 %", "0.0 %", "+56.0 percentage points"]);
+    expect(cells("lumen-area")).toEqual(["2.43 mm²", "12.57 mm²", "-10.13 mm² (19.4% of healthy)"]);
+    expect(cells("pressure-drop")).toEqual(["2.271 mmHg", "0.468 mmHg", "+1.803 mmHg (4.85x)"]);
+    expect(cells("velocity")).toEqual(["1.151 m/s", "0.223 m/s", "+0.928 m/s (5.17x)"]);
+    expect(cells("resistance")).toEqual(["1.081e+8 Pa·s/m³", "2.228e+7 Pa·s/m³", "4.85x"]);
+  });
+
+  it("shows the physics comparison and the ML classifier as two separately labelled results", () => {
+    render(<ComparisonPanel comparison={comparisonFor("D")} elapsedSeconds={1} active />);
+    const physics = screen.getByTestId("physics-result");
+    const ml = screen.getByTestId("ml-result");
+    expect(physics.textContent).toContain("Physics comparison");
+    expect(physics.textContent).toContain("significantly deviating");
+    expect(screen.getByTestId("comparison-ratio").textContent).toBe("4.85x");
+    expect(physics.textContent).toContain("thresholds 1.08 and 3.25");
+    expect(ml.textContent).toContain("ML classifier");
+    expect(screen.getByTestId("comparison-ml").textContent).toBe("moderate (confidence 1.00)");
+  });
+
+  it("shows a neutral disagreement note for a Patient B frame, keeping both results visible", () => {
+    render(<ComparisonPanel comparison={comparisonFor("B")} elapsedSeconds={1} active />);
+    const note = screen.getByTestId("method-disagreement");
+    expect(note.textContent).toContain("The two methods disagree");
+    expect(note.textContent).toContain("near the healthy/mild boundary");
+    expect(note.getAttribute("role")).toBe("note");
+    expect(note.querySelector("a")?.getAttribute("href")).toBe(`#${LIMITATION_ANCHOR_ID}`);
+    expect(document.getElementById(LIMITATION_ANCHOR_ID)).not.toBeNull();
+    // Neither result is hidden.
+    expect(screen.getByTestId("physics-result").textContent).toContain("deviating");
+    expect(screen.getByTestId("comparison-ml").textContent).toBe("healthy (confidence 0.68)");
+  });
+
+  it("shows no disagreement note for a Patient D frame", () => {
+    render(<ComparisonPanel comparison={comparisonFor("D")} elapsedSeconds={1} active />);
+    expect(screen.queryByTestId("method-disagreement")).toBeNull();
+  });
+
+  it("shows no disagreement note before the first ML prediction", () => {
     render(
-      <ComparisonPanel comparison={comparison({ ml_flow_state: null, ml_confidence: null })} elapsedSeconds={1} active />
+      <ComparisonPanel
+        comparison={comparisonFor("B", { ml_flow_state: null, ml_confidence: null, ml_agrees_with_status: null })}
+        elapsedSeconds={1}
+        active
+      />
     );
+    expect(screen.queryByTestId("method-disagreement")).toBeNull();
     expect(screen.getByTestId("comparison-ml").textContent).toBe("warming up");
   });
 
+  it("still shows the live per-frame values with signs", () => {
+    render(
+      <ComparisonPanel
+        comparison={comparisonFor("C", { pressure_difference_mmhg: 0.18, pressure_difference_pct: 0.3 })}
+        elapsedSeconds={1}
+        active
+      />
+    );
+    expect(screen.getByTestId("comparison-pressure-diff").textContent).toBe("+0.18 mmHg (+0.30%)");
+    expect(screen.getByTestId("comparison-flow-diff").textContent).toBe("0.00 mL/s (0.00%)");
+    expect(screen.getByTestId("comparison-pressure-drops").textContent).toBe("0.726 / 0.468 mmHg");
+    expect(screen.getByTestId("comparison-velocity").textContent).toBe("+0.259 m/s (2.16x)");
+  });
+
   it("states that the thresholds are synthetic and non-clinical", () => {
-    render(<ComparisonPanel comparison={comparison()} elapsedSeconds={1} active />);
+    render(<ComparisonPanel comparison={comparisonFor("C")} elapsedSeconds={1} active />);
     expect(screen.getByTestId("comparison-panel").textContent).toMatch(/synthetic, non-clinical thresholds/);
   });
 });

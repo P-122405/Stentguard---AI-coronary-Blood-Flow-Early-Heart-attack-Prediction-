@@ -286,6 +286,44 @@ export interface ComparisonFrame {
   ml_flow_state: string | null;
   ml_confidence: number | null;
   status: ComparisonStatus;
+  /** Patient minus reference total pressure drop at this `t`, mmHg. */
+  pressure_drop_difference_mmhg: number;
+  /** Patient minus reference velocity at the narrowest section at this `t`, m/s. */
+  stenosis_velocity_difference_m_s: number;
+  /** Patient / reference velocity at the narrowest section at this `t`. */
+  stenosis_velocity_ratio: number;
+  /** Whether the ML class is in the same band as `status`; `null` before the first prediction. */
+  ml_agrees_with_status: boolean | null;
+  summary: ComparisonSummary;
+}
+
+/** Mirrors `ComparisonSummary`: per-session patient vs. reference values,
+ * all computed in the backend. Differences are patient minus reference;
+ * ratios are patient / reference. */
+export interface ComparisonSummary {
+  patient_stenosis_pct: number;
+  reference_stenosis_pct: number;
+  stenosis_difference_pct_points: number;
+  patient_min_lumen_diameter_mm: number;
+  reference_min_lumen_diameter_mm: number;
+  min_lumen_diameter_difference_mm: number;
+  patient_lumen_area_mm2: number;
+  reference_lumen_area_mm2: number;
+  lumen_area_difference_mm2: number;
+  lumen_area_pct_of_reference: number;
+  patient_peak_pressure_drop_mmhg: number;
+  reference_peak_pressure_drop_mmhg: number;
+  peak_pressure_drop_difference_mmhg: number;
+  peak_pressure_drop_ratio: number;
+  patient_peak_stenosis_velocity_m_s: number;
+  reference_peak_stenosis_velocity_m_s: number;
+  peak_stenosis_velocity_difference_m_s: number;
+  peak_stenosis_velocity_ratio: number;
+  patient_resistance_pa_s_m3: number;
+  reference_resistance_pa_s_m3: number;
+  resistance_ratio: number;
+  within_healthy_range_max_ratio: number;
+  deviating_max_ratio: number;
 }
 
 /** Client->server WebSocket control message (Section 24): exactly the

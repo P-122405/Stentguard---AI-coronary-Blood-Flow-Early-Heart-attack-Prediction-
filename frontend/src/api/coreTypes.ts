@@ -13,6 +13,8 @@
  * here is a synthetic, locally-entered research/demo record -- never
  * real Protected Health Information.
  */
+import type { ComparisonStatus } from "./types";
+
 
 export interface Patient {
   patient_id: string;
@@ -264,6 +266,13 @@ export interface PatientOverviewEntry {
    * simulate (backend: clinical scenario + the simulator's apply_stent).
    * null when the patient cannot be monitored. */
   residual_stenosis_pct: number | null;
+  /** The physics comparison status this patient's current configuration
+   * produces against the healthy reference (the status monitoring shows,
+   * constant over a session), computed in the backend. null when the
+   * patient cannot be monitored. */
+  comparison_status: ComparisonStatus | null;
+  /** Peak patient / reference pressure drop behind `comparison_status`. */
+  pressure_drop_ratio: number | null;
   monitorable: boolean;
   not_monitorable_reason: string | null;
 }

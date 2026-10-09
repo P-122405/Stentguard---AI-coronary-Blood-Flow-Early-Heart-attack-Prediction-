@@ -1,83 +1,64 @@
 /**
- * Phase 6 Step 6: metrics/time-series visualization (Section 28:
- * "Flow/pressure over time -- live-appending line charts, proximal
- * vs. distal traces"; Section 42 MVP: "pressure, flow rate, velocity;
- * basic derived metrics"). Purely presentational -- receives the
- * accumulated real `StreamFrame` history and the real
- * `GET /metrics/{session_id}` response as props; has no API,
- * WebSocket, or `useSimulation()` knowledge of its own (mirrors
- * `VesselCanvas`'s Step 5 boundary exactly).
+ * Phase 6 Step 6: metrics/time-series visualization (Section 28;
+ * Section 42 MVP: "pressure, flow rate, velocity; basic derived
+ * metrics"). Purely presentational -- receives the accumulated real
+ * `StreamFrame` history and the real `GET /metrics/{session_id}`
+ * response as props; has no API, WebSocket, or `useSimulation()`
+ * knowledge of its own (mirrors `VesselCanvas`'s Step 5 boundary).
  *
- * Chart implementation: inline SVG, not a chart library. No chart
- * library is in `package.json` (Section 33/34 name Recharts as
- * aspirational, not yet installed -- the same gap Steps 4-5 already
- * documented for Zustand/Recharts respectively), and adding one here
- * would be exactly the "material architecture decision" the Step 6
- * brief says to stop before making. SVG scales responsively via
- * `viewBox` with no `ResizeObserver`/canvas sizing code at all --
- * genuinely the smallest implementation, not merely the cheapest.
+ * Chart implementation: inline SVG, not a chart library (none is in
+ * `package.json`). SVG scales responsively via `viewBox`.
  *
- * Velocity: since the monitoring redesign every frame carries the
- * backend-computed `velocity` (and `reference.velocity`), so the
- * stenosis-segment velocity is charted per frame for both; the session
- * summaries (`SessionMetrics.mean_velocity_*`) stay in the table. Nothing
- * is computed from flow/geometry here -- that would be physics outside
- * `simulation/`.
+ * COMPARISON VIEW: the charts are ordered by what actually separates a
+ * stented patient from the "Healthy reference (simulated)":
  *
- * Flow proximal/distal: `FlowReading.distal` is documented as always
- * exactly equal to `proximal` for this single, non-branching lumped
- * segment -- plotting two identical overlapping lines would be
- * genuinely misleading (implying two independently-measured values),
- * so flow is shown as one series with an explicit caption stating the
- * equality, rather than either fabricating a difference or silently
- * dropping the fact that `distal` exists. Pressure's proximal/distal
- * values are NOT equal (distal is a fixed reference, proximal varies)
- * so both are plotted, distinguished by both color and dash pattern.
+ *  1. Pressure drop across the vessel -- patient (solid) vs reference
+ *     (dashed), axis from 0.
+ *  2. Velocity at the narrowest section -- same convention, axis from 0.
+ *  3. Deviation from healthy -- the backend's pressure-drop ratio on a
+ *     labelled log axis, with the two status thresholds as labelled
+ *     lines and the three status bands shaded and named, plus the
+ *     reference at 1.0.
+ *  4. Absolute pressure -- kept, below the difference charts, on a data
+ *     axis with a drawn axis break (it does not start at 0) and a caption
+ *     saying how little the absolute pressures differ.
+ *  5. Flow -- ONE line: flow is the imposed input of this 0D model, the
+ *     same for patient and reference, so two overlapping lines would
+ *     imply a comparison that does not exist.
  *
- * MONITORING REDESIGN: each chart now compares the patient with the
- * "Healthy reference (simulated)" carried on every frame
- * (`frame.reference`): patient as a solid line, reference as a dashed
- * line in a different colour and a lighter weight, with a legend whose
- * swatch reproduces the line style -- so the two are distinguishable
- * without relying on colour. The distal (outlet) pressure is a fixed
- * boundary condition, identical for patient and reference, so it moves
- * from a chart line to the chart caption; it would otherwise be a third
- * line competing with the reference. Frames from an older backend
- * without `reference` simply show the patient line alone.
+ * Every number plotted or read out is a backend value from the frame
+ * (`comparison.*`, `velocity`, `reference.*`); nothing is derived here.
+ * Every chart has a y-axis title with units, a time axis, a legend whose
+ * swatch reproduces the line style (so colour is never the only cue),
+ * and current-value readouts for patient and reference.
  *
  * The session-metrics table compares the patient (`SessionMetrics`) with
- * the healthy reference (`SessionMetrics.reference`) row by row, grouped
- * into pressure, flow, velocity and resistance, with a Difference column
- * (patient minus reference). Without a `reference` it shows the patient
- * column alone.
+ * the healthy reference (`SessionMetrics.reference`) row by row, with a
+ * Difference column (patient minus reference).
  */
-import type { SessionMetrics, StreamFrame } from "../api/types";
+import type { ReactNode } from "react";
+
+import type { ComparisonSummary, SessionMetrics, StreamFrame } from "../api/types";
 
 const CHART_WIDTH = 600;
-const CHART_HEIGHT = 160;
-const CHART_PADDING = 28;
-
-interface ChartSeries {
-  id: string;
-  label: string;
-  values: number[];
-  color: string;
-  dash?: string;
-  width?: number;
-}
+const CHART_HEIGHT = 210;
+/** Insets of the plot area inside the SVG: room for tick labels and axis titles. */
+const PLOT = { left: 66, right: 16, top: 12, bottom: 40 } as const;
+const PLOT_W = CHART_WIDTH - PLOT.left - PLOT.right;
+const PLOT_H = CHART_HEIGHT - PLOT.top - PLOT.bottom;
+const TIME_AXIS_LABEL = "Simulation time (s)";
 
 export const PATIENT_COLOR = "#c2410c";
 export const REFERENCE_COLOR = "#2563eb";
+const FLOW_COLOR = "#64748b";
 const REFERENCE_DASH = "7 5";
 
 /** Scales `values` into an SVG `points` string within `[padding, width-padding] x [padding, height-padding]`,
  * using the caller-supplied `min`/`max` (shared across a chart's series so they render on one comparable scale).
  *
  * `times` (same length as `values`), when given, places each point by its
- * time rather than its index. Frames do not arrive at a perfectly steady
- * rate -- the backend skips ahead after a slow tick, e.g. while the first
- * ML prediction is computed -- so index spacing would squeeze the beat
- * that contains a gap into a narrow false peak. */
+ * time rather than its index, so an uneven frame gap does not squeeze a
+ * beat into a narrow false peak. */
 export function scaleToPoints(
   values: number[],
   width: number,
@@ -105,94 +86,422 @@ export function scaleToPoints(
     .join(" ");
 }
 
-function LineChart({
+// --------------------------------------------------------------------------
+// Axes
+// --------------------------------------------------------------------------
+
+export interface ChartAxis {
+  min: number;
+  max: number;
+  ticks: number[];
+  log: boolean;
+  /** True when a linear axis does not start at 0: an axis break is drawn and stated. */
+  broken: boolean;
+}
+
+function roundTick(v: number): number {
+  return Number(v.toFixed(10));
+}
+
+/** "Nice" linear tick step (1, 2, 2.5 or 5 x 10^k) giving about `count` intervals over `span`. */
+function niceStep(span: number, count: number): number {
+  const raw = span / count;
+  const mag = 10 ** Math.floor(Math.log10(raw));
+  return [1, 2, 2.5, 5, 10].map((m) => m * mag).find((s) => s >= raw * (1 - 1e-9)) ?? 10 * mag;
+}
+
+/** Linear axis from 0 to a nice value above `dataMax` -- for magnitudes (pressure drop, velocity, flow). */
+export function zeroBasedAxis(dataMax: number, count = 4): ChartAxis {
+  const top = dataMax > 0 ? dataMax : 1;
+  const step = niceStep(top, count);
+  const max = roundTick(Math.ceil((top * 1.0001) / step) * step);
+  const ticks: number[] = [];
+  for (let v = 0; v <= max + step * 1e-6; v += step) ticks.push(roundTick(v));
+  return { min: 0, max, ticks, log: false, broken: false };
+}
+
+/** Linear axis fitted to the data (nice bounds around `[dataMin, dataMax]`). When it does not
+ * include 0 it is marked `broken`, so the chart draws an axis break and says where it starts. */
+export function dataAxis(dataMin: number, dataMax: number, count = 4): ChartAxis {
+  const lo = Math.min(dataMin, dataMax);
+  const hi = Math.max(dataMin, dataMax);
+  const span = hi - lo || Math.abs(hi) * 0.01 || 1;
+  const step = niceStep(span, count);
+  const min = roundTick(Math.floor(lo / step) * step);
+  const max = roundTick(Math.ceil(hi / step) * step === min ? min + step : Math.ceil(hi / step) * step);
+  const ticks: number[] = [];
+  for (let v = min; v <= max + step * 1e-6; v += step) ticks.push(roundTick(v));
+  return { min, max, ticks, log: false, broken: min > 0 || max < 0 };
+}
+
+const LOG_STOPS = [0.1, 0.2, 0.5, 1, 2, 5, 10, 20, 50, 100, 200, 500, 1000, 2000, 5000, 10000];
+
+/** Log axis for the pressure-drop ratio: from 0.8 (or lower if the data go below it -- leaving the
+ * healthy band below 1.08 tall enough to label) to the first 1-2-5 stop above both the data and the
+ * upper threshold, with headroom. Log, so a ratio of 1.03 and one of 4.85 are both readable. */
+export function ratioAxis(dataMin: number, dataMax: number, upperThreshold: number): ChartAxis {
+  const min = dataMin < 0.85 ? ([...LOG_STOPS].reverse().find((s) => s <= dataMin * 0.9) ?? 0.1) : 0.8;
+  const needed = Math.max(dataMax * 1.2, upperThreshold * 1.2);
+  const max = LOG_STOPS.find((s) => s >= needed) ?? needed;
+  const ticks = LOG_STOPS.filter((s) => s >= min && s <= max);
+  return { min, max, ticks, log: true, broken: false };
+}
+
+function yPx(axis: ChartAxis, v: number): number {
+  const frac = axis.log
+    ? (Math.log10(v) - Math.log10(axis.min)) / (Math.log10(axis.max) - Math.log10(axis.min))
+    : (v - axis.min) / (axis.max - axis.min || 1);
+  return PLOT.top + PLOT_H * (1 - frac);
+}
+
+function xPx(t: number, t0: number, t1: number): number {
+  return PLOT.left + (t1 > t0 ? ((t - t0) / (t1 - t0)) * PLOT_W : PLOT_W / 2);
+}
+
+function linePoints(values: number[], times: number[], axis: ChartAxis): string {
+  const t0 = times[0];
+  const t1 = times[times.length - 1];
+  return values.map((v, i) => `${xPx(times[i], t0, t1).toFixed(1)},${yPx(axis, v).toFixed(1)}`).join(" ");
+}
+
+/** Tick label with as many decimals as the tick spacing needs (at most 3). */
+export function formatTick(v: number, ticks: number[]): string {
+  if (ticks.length > 1) {
+    const step = Math.abs(ticks[1] - ticks[0]);
+    let digits = 0;
+    while (digits < 3 && Math.abs(step * 10 ** digits - Math.round(step * 10 ** digits)) > 1e-6) digits++;
+    return v.toFixed(digits);
+  }
+  return String(v);
+}
+
+/** An axis bound, at up to 4 significant digits (a log axis starts at 0.8, between ticks). */
+export function formatBound(v: number): string {
+  return String(Number(v.toPrecision(4)));
+}
+
+// --------------------------------------------------------------------------
+// Chart frame, legend
+// --------------------------------------------------------------------------
+
+interface LegendEntry {
+  id: string;
+  label: string;
+  color: string;
+  dash?: string;
+  width?: number;
+  /** Current-value readout, units included. */
+  current: string;
+}
+
+function LegendSwatch({ color, dash, width }: { color: string; dash?: string; width?: number }) {
+  return (
+    <svg className="legend-line" width="26" height="8" viewBox="0 0 26 8" aria-hidden="true">
+      <line x1="1" y1="4" x2="25" y2="4" stroke={color} strokeWidth={width ?? 2} strokeDasharray={dash} />
+    </svg>
+  );
+}
+
+function ChartFigure({
   testId,
   title,
-  unit,
-  series,
+  yLabel,
+  axis,
   times,
+  legend,
   note,
+  children,
 }: {
   testId: string;
   title: string;
-  unit: string;
-  series: ChartSeries[];
-  /** Frame times shared by every series, for time-based x positions. */
+  /** Y-axis title, units included, e.g. "Pressure drop (mmHg)". */
+  yLabel: string;
+  axis: ChartAxis;
   times: number[];
-  note?: string;
+  legend: LegendEntry[];
+  note?: ReactNode;
+  children: ReactNode;
 }) {
-  const allValues = series.flatMap((s) => s.values);
-  const min = Math.min(...allValues);
-  const max = Math.max(...allValues);
-  const midY = CHART_PADDING + (CHART_HEIGHT - CHART_PADDING * 2) / 2;
-
+  const t0 = times[0];
+  const t1 = times[times.length - 1];
+  const timeTicks = t1 > t0 ? [t0, (t0 + t1) / 2, t1] : [t0];
+  const bottom = PLOT.top + PLOT_H;
   return (
     <figure className="chart-figure" data-testid={testId}>
-      <figcaption>
-        {title} ({unit})
-      </figcaption>
+      <figcaption>{title}</figcaption>
       <svg
         viewBox={`0 0 ${CHART_WIDTH} ${CHART_HEIGHT}`}
         role="img"
-        aria-label={`${title} over time, in ${unit}, ranging from ${min.toFixed(1)} to ${max.toFixed(1)}`}
+        aria-label={`${title}: ${yLabel} against ${TIME_AXIS_LABEL}, axis ${formatBound(axis.min)} to ${formatBound(axis.max)}${axis.log ? ", log scale" : ""}${axis.broken ? ", axis does not start at zero" : ""}`}
       >
-        <line
-          x1={CHART_PADDING}
-          y1={CHART_PADDING}
-          x2={CHART_WIDTH - CHART_PADDING}
-          y2={CHART_PADDING}
-          stroke="currentColor"
-          strokeOpacity={0.12}
-        />
-        <line
-          x1={CHART_PADDING}
-          y1={midY}
-          x2={CHART_WIDTH - CHART_PADDING}
-          y2={midY}
-          stroke="currentColor"
-          strokeOpacity={0.12}
-        />
-        <line
-          x1={CHART_PADDING}
-          y1={CHART_HEIGHT - CHART_PADDING}
-          x2={CHART_WIDTH - CHART_PADDING}
-          y2={CHART_HEIGHT - CHART_PADDING}
-          stroke="currentColor"
-          strokeOpacity={0.12}
-        />
-        <text x={CHART_PADDING} y={14} fontSize={10} fill="currentColor" opacity={0.55}>
-          {max.toFixed(1)}
-        </text>
-        <text x={CHART_PADDING} y={CHART_HEIGHT - 8} fontSize={10} fill="currentColor" opacity={0.55}>
-          {min.toFixed(1)}
-        </text>
-        {series.map((s) => (
-          <polyline
-            key={s.id}
-            data-testid={`${testId}-line-${s.id}`}
-            fill="none"
-            stroke={s.color}
-            strokeWidth={s.width ?? 2}
-            strokeLinejoin="round"
-            strokeLinecap="round"
-            strokeDasharray={s.dash}
-            points={scaleToPoints(s.values, CHART_WIDTH, CHART_HEIGHT, CHART_PADDING, min, max, times)}
-          />
+        {children}
+        {axis.ticks.map((v) => (
+          <g key={v}>
+            <line x1={PLOT.left} y1={yPx(axis, v)} x2={PLOT.left + PLOT_W} y2={yPx(axis, v)} stroke="currentColor" strokeOpacity={0.12} />
+            <text x={PLOT.left - 6} y={yPx(axis, v) + 3.5} fontSize={10} textAnchor="end" fill="currentColor" opacity={0.7}>
+              {formatTick(v, axis.ticks)}
+            </text>
+          </g>
         ))}
+        <line x1={PLOT.left} y1={PLOT.top} x2={PLOT.left} y2={bottom} stroke="currentColor" strokeOpacity={0.45} />
+        <line x1={PLOT.left} y1={bottom} x2={PLOT.left + PLOT_W} y2={bottom} stroke="currentColor" strokeOpacity={0.45} />
+        {axis.broken && (
+          <path
+            data-testid={`${testId}-axis-break`}
+            d={`M ${PLOT.left - 5} ${bottom - 14} l 10 -4 M ${PLOT.left - 5} ${bottom - 9} l 10 -4`}
+            stroke="currentColor"
+            strokeWidth={1.5}
+            fill="none"
+          />
+        )}
+        {timeTicks.map((t, i) => (
+          <text
+            key={i}
+            x={xPx(t, t0, t1)}
+            y={bottom + 13}
+            fontSize={10}
+            textAnchor={i === 0 ? "start" : i === timeTicks.length - 1 ? "end" : "middle"}
+            fill="currentColor"
+            opacity={0.7}
+          >
+            {t.toFixed(1)}
+          </text>
+        ))}
+        <text
+          data-testid={`${testId}-x-label`}
+          x={PLOT.left + PLOT_W / 2}
+          y={CHART_HEIGHT - 6}
+          fontSize={10.5}
+          textAnchor="middle"
+          fill="currentColor"
+          opacity={0.8}
+        >
+          {TIME_AXIS_LABEL}
+        </text>
+        <text
+          data-testid={`${testId}-y-label`}
+          x={0}
+          y={0}
+          fontSize={10.5}
+          textAnchor="middle"
+          fill="currentColor"
+          opacity={0.8}
+          transform={`translate(13 ${PLOT.top + PLOT_H / 2}) rotate(-90)`}
+        >
+          {yLabel}
+        </text>
       </svg>
       <ul className="chart-legend">
-        {series.map((s) => (
+        {legend.map((s) => (
           <li key={s.id} data-testid={`${testId}-legend-${s.id}`}>
-            <svg className="legend-line" width="26" height="8" viewBox="0 0 26 8" aria-hidden="true">
-              <line x1="1" y1="4" x2="25" y2="4" stroke={s.color} strokeWidth={s.width ?? 2} strokeDasharray={s.dash} />
-            </svg>
-            {s.label} ({s.dash ? "dashed line" : "solid line"}): latest {s.values[s.values.length - 1].toFixed(2)}{" "}
-            {unit}
+            <LegendSwatch color={s.color} dash={s.dash} width={s.width} />
+            <span>
+              {s.label} ({s.dash ? "dashed line" : "solid line"}):{" "}
+              <strong className="chart-readout" data-testid={`${testId}-readout-${s.id}`}>
+                {s.current}
+              </strong>
+            </span>
           </li>
         ))}
       </ul>
       {note && <p className="chart-note">{note}</p>}
     </figure>
+  );
+}
+
+interface Series {
+  id: "patient" | "reference";
+  values: number[];
+}
+
+const SERIES_STYLE = {
+  patient: { label: "Patient", color: PATIENT_COLOR, width: 2.25, dash: undefined },
+  reference: { label: "Healthy reference (simulated)", color: REFERENCE_COLOR, width: 1.75, dash: REFERENCE_DASH },
+} as const;
+
+/** Patient (solid) vs healthy reference (dashed) on one shared axis. */
+function ComparisonLineChart({
+  testId,
+  title,
+  yLabel,
+  unit,
+  digits,
+  times,
+  series,
+  axis,
+  note,
+}: {
+  testId: string;
+  title: string;
+  yLabel: string;
+  unit: string;
+  digits: number;
+  times: number[];
+  series: Series[];
+  axis: ChartAxis;
+  note?: ReactNode;
+}) {
+  const legend: LegendEntry[] = series.map((s) => ({
+    id: s.id,
+    ...SERIES_STYLE[s.id],
+    current: `current ${s.values[s.values.length - 1].toFixed(digits)} ${unit}`,
+  }));
+  return (
+    <ChartFigure testId={testId} title={title} yLabel={yLabel} axis={axis} times={times} legend={legend} note={note}>
+      {series.map((s) => (
+        <polyline
+          key={s.id}
+          data-testid={`${testId}-line-${s.id}`}
+          fill="none"
+          stroke={SERIES_STYLE[s.id].color}
+          strokeWidth={SERIES_STYLE[s.id].width}
+          strokeLinejoin="round"
+          strokeLinecap="round"
+          strokeDasharray={SERIES_STYLE[s.id].dash}
+          points={linePoints(s.values, times, axis)}
+        />
+      ))}
+    </ChartFigure>
+  );
+}
+
+const BAND_STYLE = [
+  { id: "healthy", label: "within healthy range", fill: "var(--ok)" },
+  { id: "deviating", label: "deviating", fill: "var(--warn)" },
+  { id: "significant", label: "significantly deviating", fill: "var(--danger)" },
+] as const;
+
+/** The backend's pressure-drop ratio over time, on a labelled log axis, with the backend's two status
+ * thresholds as labelled lines, the three status bands shaded and named, and the reference at 1.0. */
+function DeviationChart({ times, ratios, summary }: { times: number[]; ratios: number[]; summary: ComparisonSummary }) {
+  const testId = "deviation-chart";
+  const lower = summary.within_healthy_range_max_ratio;
+  const upper = summary.deviating_max_ratio;
+  const axis = ratioAxis(Math.min(...ratios), Math.max(...ratios), upper);
+  const bounds = [axis.min, lower, upper, axis.max];
+  const current = ratios[ratios.length - 1];
+  const legend: LegendEntry[] = [
+    {
+      id: "patient",
+      label: "Patient pressure drop / healthy reference pressure drop",
+      color: PATIENT_COLOR,
+      width: 2.25,
+      current: `current ${current.toFixed(2)}x`,
+    },
+    {
+      id: "reference",
+      label: "Healthy reference (simulated), by definition",
+      color: REFERENCE_COLOR,
+      width: 1.75,
+      dash: REFERENCE_DASH,
+      current: "1.00x",
+    },
+  ];
+  const thresholds = [
+    { id: "healthy", value: lower, label: `${lower} -- limit of healthy range` },
+    { id: "deviating", value: upper, label: `${upper} -- limit of deviating` },
+  ];
+  return (
+    <ChartFigure
+      testId={testId}
+      title="Deviation from healthy"
+      yLabel="Pressure-drop ratio (x, log scale)"
+      axis={axis}
+      times={times}
+      legend={legend}
+      note={
+        <>
+          Log scale, so a ratio near 1 and one several times larger are both readable. Shaded bands are the
+          overall-status ranges; the thresholds ({lower} and {upper}) are synthetic and non-clinical. In this model the
+          ratio is constant over a session, so the line is flat.
+        </>
+      }
+    >
+      {BAND_STYLE.map((band, i) => {
+        const yTop = yPx(axis, bounds[i + 1]);
+        const yBottom = yPx(axis, bounds[i]);
+        // The lowest band also holds the reference line at 1.0, so its
+        // label sits on the band's bottom edge, below that line.
+        const labelY = i === 0 ? yBottom - 4 : yTop + 12;
+        return (
+          <g key={band.id} data-testid={`${testId}-band-${band.id}`}>
+            <rect x={PLOT.left} y={yTop} width={PLOT_W} height={Math.max(0, yBottom - yTop)} style={{ fill: band.fill }} fillOpacity={0.1} />
+            <text x={PLOT.left + PLOT_W - 6} y={labelY} fontSize={10} textAnchor="end" fill="currentColor" opacity={0.75}>
+              {band.label}
+            </text>
+          </g>
+        );
+      })}
+      {thresholds.map((th) => (
+        <g key={th.id} data-testid={`${testId}-threshold-${th.id}`}>
+          <line
+            x1={PLOT.left}
+            y1={yPx(axis, th.value)}
+            x2={PLOT.left + PLOT_W}
+            y2={yPx(axis, th.value)}
+            stroke="currentColor"
+            strokeOpacity={0.6}
+            strokeDasharray="2 3"
+          />
+          <text x={PLOT.left + 6} y={yPx(axis, th.value) - 4} fontSize={10} fill="currentColor" opacity={0.85}>
+            {th.label}
+          </text>
+        </g>
+      ))}
+      <line
+        data-testid={`${testId}-line-reference`}
+        x1={PLOT.left}
+        y1={yPx(axis, 1)}
+        x2={PLOT.left + PLOT_W}
+        y2={yPx(axis, 1)}
+        stroke={REFERENCE_COLOR}
+        strokeWidth={1.75}
+        strokeDasharray={REFERENCE_DASH}
+      />
+      <polyline
+        data-testid={`${testId}-line-patient`}
+        fill="none"
+        stroke={PATIENT_COLOR}
+        strokeWidth={2.25}
+        strokeLinejoin="round"
+        points={linePoints(ratios, times, axis)}
+      />
+    </ChartFigure>
+  );
+}
+
+/** Flow is the imposed input of this model, identical for patient and reference: one line, never two. */
+function FlowChart({ times, flow }: { times: number[]; flow: number[] }) {
+  const testId = "flow-chart";
+  const axis = zeroBasedAxis(Math.max(...flow));
+  const label = "Flow (same for patient and reference: flow is an input to this model)";
+  return (
+    <ChartFigure
+      testId={testId}
+      title="Flow"
+      yLabel="Flow (mL/s)"
+      axis={axis}
+      times={times}
+      legend={[
+        {
+          id: "flow",
+          label,
+          color: FLOW_COLOR,
+          width: 2.25,
+          current: `patient and reference: current ${flow[flow.length - 1].toFixed(2)} mL/s`,
+        },
+      ]}
+      note="Flow proximal = distal for this single-segment model, and the same waveform drives patient and reference, so there is nothing to compare here."
+    >
+      <polyline
+        data-testid={`${testId}-line-flow`}
+        fill="none"
+        stroke={FLOW_COLOR}
+        strokeWidth={2.25}
+        strokeLinejoin="round"
+        points={linePoints(flow, times, axis)}
+      />
+    </ChartFigure>
   );
 }
 
@@ -289,6 +598,20 @@ export interface MetricsPanelProps {
   metricsError: string | null;
 }
 
+/** Caption for the absolute-pressure chart. The inlet pressure is the fixed outlet pressure plus the
+ * pressure drop, so the largest patient-reference difference in absolute pressure is the backend's
+ * peak pressure-drop difference. */
+function absolutePressureCaption(distal: number, summary: ComparisonSummary | null): string {
+  const outlet = `Distal (outlet) pressure is a fixed ${distal.toFixed(1)} mmHg boundary condition for both patient and reference.`;
+  if (!summary) return outlet;
+  const peak = Math.abs(summary.peak_pressure_drop_difference_mmhg);
+  const differ =
+    peak < 2
+      ? `The absolute pressures differ by less than 2 mmHg (at most ${peak.toFixed(2)} mmHg)`
+      : `The absolute pressures differ by at most ${peak.toFixed(2)} mmHg`;
+  return `${differ}, which is why the difference charts are shown first. ${outlet}`;
+}
+
 export function MetricsPanel({ history, sessionMetrics, metricsError }: MetricsPanelProps) {
   if (history.length === 0) {
     return (
@@ -302,77 +625,101 @@ export function MetricsPanel({ history, sessionMetrics, metricsError }: MetricsP
   }
 
   const times = history.map((f) => f.t);
-  const pressurePatient = history.map((f) => f.pressure.proximal);
-  const flowPatient = history.map((f) => f.flow.proximal);
-  // The reference series is only drawn when every frame in the window
-  // carries one (always true for a current backend), so the two lines
-  // always share the same x positions.
+  const latest = history[history.length - 1];
+  // Reference/comparison series are drawn only when every frame in the
+  // window carries them (always true for a current backend), so the two
+  // lines share x positions. Frames from an older backend show the
+  // patient line alone and skip the difference charts.
   const hasReference = history.every((f) => f.reference);
-  const pressureReference = hasReference ? history.map((f) => f.reference!.pressure.proximal) : [];
-  const flowReference = hasReference ? history.map((f) => f.reference!.flow.proximal) : [];
-  const distal = history[history.length - 1].pressure.distal;
-  // Velocity through the narrowing: backend-computed per frame (patient
-  // `velocity`, reference `reference.velocity`), never derived here.
+  const hasComparison = history.every((f) => f.comparison);
   const hasVelocity = history.every((f) => f.velocity);
-  const velocityPatient = hasVelocity ? history.map((f) => f.velocity!.stenosis_m_s) : [];
-  const velocityReference = hasVelocity && hasReference ? history.map((f) => f.reference!.velocity.stenosis_m_s) : [];
+  const summary = latest.comparison?.summary ?? null;
   const metricsReference = sessionMetrics?.reference ?? null;
 
-  const referenceSeries = (values: number[]): ChartSeries[] =>
-    hasReference
-      ? [
-          {
-            id: "reference",
-            label: "Healthy reference (simulated)",
-            values,
-            color: REFERENCE_COLOR,
-            dash: REFERENCE_DASH,
-            width: 1.75,
-          },
-        ]
-      : [];
+  const withReference = (patient: number[], reference: () => number[]): Series[] =>
+    hasReference ? [{ id: "patient", values: patient }, { id: "reference", values: reference() }] : [{ id: "patient", values: patient }];
+
+  const pressure = withReference(
+    history.map((f) => f.pressure.proximal),
+    () => history.map((f) => f.reference!.pressure.proximal)
+  );
+  const pressureAxis = dataAxis(
+    Math.min(...pressure.flatMap((s) => s.values)),
+    Math.max(...pressure.flatMap((s) => s.values))
+  );
 
   return (
     <section aria-label="Simulation metrics" data-testid="metrics-panel" className="card">
       <h2>Metrics</h2>
+      <p className="card-note">
+        Charts are ordered by what separates the patient from the healthy reference: pressure drop and velocity at the
+        narrowing first, then the deviation ratio, then absolute pressure and flow.
+      </p>
 
-      <LineChart
-        testId="pressure-chart"
-        title="Pressure"
-        times={times}
-        unit="mmHg"
-        series={[
-          { id: "patient", label: "Patient", values: pressurePatient, color: PATIENT_COLOR, width: 2.25 },
-          ...referenceSeries(pressureReference),
-        ]}
-        note={`Distal (outlet) pressure is a fixed ${distal.toFixed(1)} mmHg boundary condition for both patient and reference.`}
-      />
+      {hasComparison &&
+        (() => {
+          const series: Series[] = [
+            { id: "patient", values: history.map((f) => f.comparison!.patient_pressure_drop_mmhg) },
+            { id: "reference", values: history.map((f) => f.comparison!.reference_pressure_drop_mmhg) },
+          ];
+          return (
+            <ComparisonLineChart
+              testId="pressure-drop-chart"
+              title="Pressure drop across the vessel"
+              yLabel="Pressure drop (mmHg)"
+              unit="mmHg"
+              digits={3}
+              times={times}
+              series={series}
+              axis={zeroBasedAxis(Math.max(...series.flatMap((s) => s.values)))}
+              note="Inlet minus outlet pressure. Axis starts at 0."
+            />
+          );
+        })()}
 
-      <LineChart
-        testId="flow-chart"
-        title="Flow"
-        times={times}
-        unit="mL/s"
-        series={[
-          { id: "patient", label: "Patient", values: flowPatient, color: PATIENT_COLOR, width: 2.25 },
-          ...referenceSeries(flowReference),
-        ]}
-        note="Flow proximal = distal for this single-segment model. Flow is the imposed input, so patient and reference flow coincide."
-      />
+      {hasVelocity &&
+        (() => {
+          const series = withReference(
+            history.map((f) => f.velocity!.stenosis_m_s),
+            () => history.map((f) => f.reference!.velocity.stenosis_m_s)
+          );
+          return (
+            <ComparisonLineChart
+              testId="velocity-chart"
+              title="Velocity at the narrowest section"
+              yLabel="Velocity (m/s)"
+              unit="m/s"
+              digits={3}
+              times={times}
+              series={series}
+              axis={zeroBasedAxis(Math.max(...series.flatMap((s) => s.values)))}
+              note="Mean velocity in the stenosis segment; for the healthy reference that segment is not narrowed. The same flow through a narrower lumen moves faster. Axis starts at 0."
+            />
+          );
+        })()}
 
-      {hasVelocity && (
-        <LineChart
-          testId="velocity-chart"
-          title="Velocity through the narrowing"
-          times={times}
-          unit="m/s"
-          series={[
-            { id: "patient", label: "Patient", values: velocityPatient, color: PATIENT_COLOR, width: 2.25 },
-            ...referenceSeries(velocityReference),
-          ]}
-          note="Mean velocity in the stenosis segment. The same flow through a narrower lumen moves faster, so this is where a residual narrowing shows on the flow side."
-        />
+      {hasComparison && summary && (
+        <DeviationChart times={times} ratios={history.map((f) => f.comparison!.pressure_drop_ratio)} summary={summary} />
       )}
+
+      <ComparisonLineChart
+        testId="pressure-chart"
+        title="Absolute pressure (inlet)"
+        yLabel="Pressure (mmHg)"
+        unit="mmHg"
+        digits={2}
+        times={times}
+        series={pressure}
+        axis={pressureAxis}
+        note={
+          <>
+            {absolutePressureCaption(latest.pressure.distal, summary)}
+            {pressureAxis.broken && ` The axis starts at ${formatTick(pressureAxis.min, pressureAxis.ticks)} mmHg, not 0 (marked by the break).`}
+          </>
+        }
+      />
+
+      <FlowChart times={times} flow={history.map((f) => f.flow.proximal)} />
 
       <div className="derived-metrics" data-testid="derived-metrics">
         <h3>Session metrics{metricsReference ? ": patient vs healthy reference" : ""}</h3>

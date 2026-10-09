@@ -8,7 +8,8 @@ import { cleanup, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { SessionMetrics, StreamFrame } from "../api/types";
-import { MetricsPanel, scaleToPoints } from "./MetricsPanel";
+import { comparisonFor } from "../testUtils/comparisonFixtures";
+import { dataAxis, MetricsPanel, ratioAxis, scaleToPoints, zeroBasedAxis } from "./MetricsPanel";
 
 function makeFrame(t: number, overrides: Partial<StreamFrame> = {}): StreamFrame {
   return {
@@ -190,15 +191,20 @@ describe("MetricsPanel", () => {
     expect(ys[1]).toBeGreaterThan(ys[2]);
   });
 
-  it("shows one patient flow series (proximal == distal) plus the dashed reference, never a fabricated distal line", () => {
+  it("renders the flow chart as ONE series labelled as an input -- never a patient/reference pair or a distal line", () => {
     const history = [makeFrameWithReference(0), makeFrameWithReference(1)];
     render(<MetricsPanel history={history} sessionMetrics={null} metricsError={null} />);
 
-    expect(screen.getByTestId("flow-chart-line-patient")).toBeTruthy();
-    expect(screen.getByTestId("flow-chart-line-reference").getAttribute("stroke-dasharray")).toBeTruthy();
+    const chart = screen.getByTestId("flow-chart");
+    expect(chart.querySelectorAll("polyline")).toHaveLength(1);
+    expect(screen.getByTestId("flow-chart-line-flow")).toBeTruthy();
+    expect(screen.queryByTestId("flow-chart-line-reference")).toBeNull();
     expect(screen.queryByTestId("flow-chart-line-distal")).toBeNull();
+    expect(chart.querySelectorAll(".chart-legend li")).toHaveLength(1);
+    expect(screen.getByTestId("flow-chart-legend-flow").textContent).toContain(
+      "Flow (same for patient and reference: flow is an input to this model)"
+    );
     expect(screen.getByText(/proximal = distal for this single-segment model/)).toBeTruthy();
-    expect(screen.getByText(/patient and reference flow coincide/)).toBeTruthy();
   });
 
   it("shows a loading state for derived metrics before GET /metrics/{session_id} resolves", () => {
@@ -300,7 +306,8 @@ describe("MetricsPanel: patient vs healthy reference comparison", () => {
     render(<MetricsPanel history={history} sessionMetrics={WITH_REFERENCE} metricsError={null} />);
 
     const chart = screen.getByTestId("velocity-chart");
-    expect(chart.textContent).toContain("Velocity through the narrowing (m/s)");
+    expect(chart.textContent).toContain("Velocity at the narrowest section");
+    expect(screen.getByTestId("velocity-chart-y-label").textContent).toBe("Velocity (m/s)");
     expect(chart.querySelector('[data-testid="velocity-chart-line-patient"]')).not.toBeNull();
     const reference = chart.querySelector('[data-testid="velocity-chart-line-reference"]');
     expect(reference?.getAttribute("stroke-dasharray")).toBeTruthy();
@@ -325,5 +332,158 @@ describe("MetricsPanel: large values", () => {
     expect(screen.getByTestId("metric-row-resistance_total_pa_s_m3").textContent).toContain("1.081e+8 Pa·s/m³");
     expect(screen.getByTestId("metric-reference-resistance_total_pa_s_m3").textContent).toBe("2.228e+7 Pa·s/m³");
     expect(screen.getByTestId("metric-diff-resistance_total_pa_s_m3").textContent).toBe("+8.583e+7 Pa·s/m³ (+385.2%)");
+  });
+});
+
+describe("MetricsPanel: difference-focused comparison charts", () => {
+  afterEach(() => cleanup());
+
+  /** Frames for one seeded patient over part of a beat, carrying the backend comparison block. */
+  function patientHistory(patient: "A" | "B" | "C" | "D"): StreamFrame[] {
+    const c = comparisonFor(patient);
+    return [0, 0.04, 0.08, 0.12].map((t, i) => {
+      const scale = 0.6 + 0.1 * i; // flow waveform phase: every drop scales with flow
+      const base = makeFrameWithReference(t);
+      return {
+        ...base,
+        pressure: { proximal: 60 + c.patient_pressure_drop_mmhg * scale, distal: 60 },
+        flow: { proximal: 2.8 * scale, distal: 2.8 * scale },
+        velocity: { baseline_m_s: 0.2228 * scale, stenosis_m_s: c.summary.patient_peak_stenosis_velocity_m_s * scale },
+        reference: {
+          ...base.reference!,
+          pressure: { proximal: 60 + c.reference_pressure_drop_mmhg * scale, distal: 60 },
+          flow: { proximal: 2.8 * scale, distal: 2.8 * scale },
+          velocity: { baseline_m_s: 0.2228 * scale, stenosis_m_s: 0.2228 * scale },
+        },
+        comparison: {
+          ...c,
+          patient_pressure_drop_mmhg: c.patient_pressure_drop_mmhg * scale,
+          reference_pressure_drop_mmhg: c.reference_pressure_drop_mmhg * scale,
+        },
+      };
+    });
+  }
+
+  const ALL_CHARTS = ["pressure-drop-chart", "velocity-chart", "deviation-chart", "pressure-chart", "flow-chart"];
+
+  it("orders the charts: pressure drop, velocity, deviation, absolute pressure, flow", () => {
+    render(<MetricsPanel history={patientHistory("C")} sessionMetrics={null} metricsError={null} />);
+    const order = Array.from(document.querySelectorAll("figure.chart-figure")).map((f) => f.getAttribute("data-testid"));
+    expect(order).toEqual(ALL_CHARTS);
+  });
+
+  it("gives every chart a y-axis label with units, a time-axis label and a legend with current readouts", () => {
+    render(<MetricsPanel history={patientHistory("D")} sessionMetrics={null} metricsError={null} />);
+    const yLabels: Record<string, string> = {
+      "pressure-drop-chart": "Pressure drop (mmHg)",
+      "velocity-chart": "Velocity (m/s)",
+      "deviation-chart": "Pressure-drop ratio (x, log scale)",
+      "pressure-chart": "Pressure (mmHg)",
+      "flow-chart": "Flow (mL/s)",
+    };
+    for (const id of ALL_CHARTS) {
+      const yLabel = screen.getByTestId(`${id}-y-label`).textContent ?? "";
+      expect(yLabel).toBe(yLabels[id]);
+      expect(yLabel).toMatch(/\(.+\)$/);
+      expect(screen.getByTestId(`${id}-x-label`).textContent).toBe("Simulation time (s)");
+      const chart = screen.getByTestId(id);
+      expect(chart.querySelectorAll(".chart-legend li").length).toBeGreaterThan(0);
+      const readouts = chart.querySelectorAll(".chart-readout");
+      expect(readouts.length).toBeGreaterThan(0);
+      readouts.forEach((r) => expect(r.textContent).toMatch(/\d/));
+    }
+  });
+
+  it.each(["pressure-drop-chart", "velocity-chart", "pressure-chart"])(
+    "%s plots patient (solid) and healthy reference (dashed) with a current readout for each",
+    (id) => {
+      render(<MetricsPanel history={patientHistory("D")} sessionMetrics={null} metricsError={null} />);
+      expect(screen.getByTestId(`${id}-line-patient`).getAttribute("stroke-dasharray")).toBeNull();
+      expect(screen.getByTestId(`${id}-line-reference`).getAttribute("stroke-dasharray")).toBeTruthy();
+      expect(screen.getByTestId(`${id}-readout-patient`).textContent).toMatch(/^current \d/);
+      expect(screen.getByTestId(`${id}-readout-reference`).textContent).toMatch(/^current \d/);
+    }
+  );
+
+  it("starts the pressure-drop and velocity axes at 0 and reads out the backend values", () => {
+    render(<MetricsPanel history={patientHistory("D")} sessionMetrics={null} metricsError={null} />);
+    for (const id of ["pressure-drop-chart", "velocity-chart"]) {
+      expect(screen.getByTestId(id).querySelector("svg")?.getAttribute("aria-label")).toMatch(/axis 0(\.0+)? to/);
+      expect(screen.queryByTestId(`${id}-axis-break`)).toBeNull();
+    }
+    expect(screen.getByTestId("pressure-drop-chart-readout-patient").textContent).toBe("current 2.043 mmHg");
+    expect(screen.getByTestId("pressure-drop-chart-readout-reference").textContent).toBe("current 0.421 mmHg");
+  });
+
+  it("draws both labelled threshold lines, the three named status bands and the reference at 1.0 on the deviation chart", () => {
+    render(<MetricsPanel history={patientHistory("B")} sessionMetrics={null} metricsError={null} />);
+    const healthy = screen.getByTestId("deviation-chart-threshold-healthy");
+    const deviating = screen.getByTestId("deviation-chart-threshold-deviating");
+    expect(healthy.querySelector("line")).not.toBeNull();
+    expect(deviating.querySelector("line")).not.toBeNull();
+    expect(healthy.textContent).toContain("1.08");
+    expect(deviating.textContent).toContain("3.25");
+    expect(screen.getByTestId("deviation-chart-band-healthy").textContent).toBe("within healthy range");
+    expect(screen.getByTestId("deviation-chart-band-deviating").textContent).toBe("deviating");
+    expect(screen.getByTestId("deviation-chart-band-significant").textContent).toBe("significantly deviating");
+    expect(screen.getByTestId("deviation-chart-line-reference")).toBeTruthy();
+    expect(screen.getByTestId("deviation-chart").querySelectorAll("polyline")).toHaveLength(1);
+    expect(screen.getByTestId("deviation-chart-readout-patient").textContent).toBe("current 1.10x");
+    expect(screen.getByTestId("deviation-chart-readout-reference").textContent).toBe("1.00x");
+  });
+
+  it("puts Patient B's ratio between the two threshold lines and Patient D's above the upper one", () => {
+    const yOf = (testId: string) => Number(screen.getByTestId(testId).querySelector("line")!.getAttribute("y1"));
+    const patientY = () =>
+      Number(screen.getByTestId("deviation-chart-line-patient").getAttribute("points")!.split(" ")[0].split(",")[1]);
+
+    render(<MetricsPanel history={patientHistory("B")} sessionMetrics={null} metricsError={null} />);
+    expect(patientY()).toBeLessThan(yOf("deviation-chart-threshold-healthy"));
+    expect(patientY()).toBeGreaterThan(yOf("deviation-chart-threshold-deviating"));
+    cleanup();
+
+    render(<MetricsPanel history={patientHistory("D")} sessionMetrics={null} metricsError={null} />);
+    expect(patientY()).toBeLessThan(yOf("deviation-chart-threshold-deviating"));
+  });
+
+  it("describes the deviation axis with its real bounds: 0.8 to 5 for Patient A, 0.8 to 10 for Patient D", () => {
+    const aria = () => screen.getByTestId("deviation-chart").querySelector("svg")?.getAttribute("aria-label");
+    render(<MetricsPanel history={patientHistory("A")} sessionMetrics={null} metricsError={null} />);
+    expect(aria()).toContain("axis 0.8 to 5, log scale");
+    cleanup();
+    render(<MetricsPanel history={patientHistory("D")} sessionMetrics={null} metricsError={null} />);
+    expect(aria()).toContain("axis 0.8 to 10, log scale");
+  });
+
+  it("captions the absolute-pressure chart with how little the pressures differ and marks its axis break", () => {
+    render(<MetricsPanel history={patientHistory("D")} sessionMetrics={null} metricsError={null} />);
+    const chart = screen.getByTestId("pressure-chart");
+    expect(chart.textContent).toContain(
+      "The absolute pressures differ by less than 2 mmHg (at most 1.80 mmHg), which is why the difference charts are shown first."
+    );
+    expect(screen.getByTestId("pressure-chart-axis-break")).toBeTruthy();
+    expect(chart.textContent).toMatch(/The axis starts at [\d.]+ mmHg, not 0/);
+  });
+});
+
+describe("chart axes", () => {
+  it("ratio axis: log scale, readable for both Patient A (1.03) and Patient D (4.85)", () => {
+    expect(ratioAxis(1.0266, 1.0266, 3.25)).toMatchObject({ min: 0.8, max: 5, log: true, ticks: [1, 2, 5] });
+    expect(ratioAxis(4.852, 4.852, 3.25)).toMatchObject({ min: 0.8, max: 10, log: true, ticks: [1, 2, 5, 10] });
+  });
+
+  it("zero-based axis starts at 0 and covers the data", () => {
+    const axis = zeroBasedAxis(2.27053);
+    expect(axis.min).toBe(0);
+    expect(axis.max).toBeGreaterThanOrEqual(2.27053);
+    expect(axis.broken).toBe(false);
+  });
+
+  it("data axis is marked broken when it does not include 0", () => {
+    const axis = dataAxis(60.28, 61.36);
+    expect(axis.broken).toBe(true);
+    expect(axis.min).toBeLessThanOrEqual(60.28);
+    expect(axis.max).toBeGreaterThanOrEqual(61.36);
+    expect(dataAxis(0, 3).broken).toBe(false);
   });
 });

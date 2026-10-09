@@ -190,6 +190,29 @@ export interface VesselCanvasProps {
   viewPoints?: readonly VesselGeometryPoint[];
   /** Draw the small ML flow-state dot (default true). */
   showFlowStateIndicator?: boolean;
+  /** Comparison view: backend values annotated on the drawing -- the
+   * minimum lumen diameter (marked across the lumen at the narrowest
+   * section) and, for the patient, the percentage narrowing. */
+  annotation?: VesselAnnotation | null;
+}
+
+export interface VesselAnnotation {
+  minLumenDiameterMm: number;
+  /** `null` to omit (the healthy reference has no narrowing to state). */
+  narrowingPct: number | null;
+}
+
+export function annotationText(annotation: VesselAnnotation): string {
+  const diameter = `Min. lumen diameter ${annotation.minLumenDiameterMm.toFixed(2)} mm`;
+  return annotation.narrowingPct === null ? diameter : `${diameter} (${annotation.narrowingPct.toFixed(0)}% narrowing)`;
+}
+
+/** Index of the point to mark as the narrowest section: the middle of the
+ * backend's stenosis interval, or the middle of the vessel when there is
+ * none (an unnarrowed lumen has the same diameter everywhere). */
+export function narrowestPointIndex(pointCount: number, stenosisIndices: readonly number[]): number {
+  if (stenosisIndices.length > 0) return stenosisIndices[Math.floor(stenosisIndices.length / 2)];
+  return Math.floor(pointCount / 2);
 }
 
 type PixelPoint = [number, number];
@@ -450,6 +473,42 @@ function drawMonitoringLabels(
   ctx.restore();
 }
 
+/** Dimension marker across the lumen at the narrowest section, with the
+ * backend's minimum lumen diameter (and narrowing, for the patient)
+ * written in the top label band, centred, so it never sits on the wall. */
+function drawAnnotation(
+  ctx: CanvasRenderingContext2D,
+  width: number,
+  upper: PixelPoint,
+  lower: PixelPoint,
+  annotation: VesselAnnotation
+): void {
+  // The marker runs along the real cross-section (upper boundary point to
+  // its matching lower point), with short end ticks perpendicular to it.
+  const [x0, y0] = upper;
+  const [x1, y1] = lower;
+  const length = Math.hypot(x1 - x0, y1 - y0) || 1;
+  const tx = ((y1 - y0) / length) * 5;
+  const ty = (-(x1 - x0) / length) * 5;
+  ctx.save();
+  ctx.strokeStyle = WALL_STROKE;
+  ctx.lineWidth = 1.25;
+  ctx.beginPath();
+  ctx.moveTo(x0, y0);
+  ctx.lineTo(x1, y1);
+  ctx.moveTo(x0 - tx, y0 - ty);
+  ctx.lineTo(x0 + tx, y0 + ty);
+  ctx.moveTo(x1 - tx, y1 - ty);
+  ctx.lineTo(x1 + tx, y1 + ty);
+  ctx.stroke();
+  ctx.fillStyle = LABEL_COLOR;
+  ctx.font = "600 11px sans-serif";
+  ctx.textAlign = "center";
+  ctx.textBaseline = "top";
+  ctx.fillText(annotationText(annotation), width / 2, 17);
+  ctx.restore();
+}
+
 /** The ONLY visual element this component derives from
  * `frame.ml_prediction.flow_state` -- a small status dot, deliberately
  * separate in both position (top-center, never over the vessel body
@@ -485,7 +544,8 @@ export function drawVessel(
   height: number,
   frame: StreamFrame | null,
   viewPoints?: readonly VesselGeometryPoint[],
-  showFlowStateIndicator = true
+  showFlowStateIndicator = true,
+  annotation: VesselAnnotation | null = null
 ): void {
   ctx.clearRect(0, 0, width, height);
   if (width <= 0 || height <= 0) return;
@@ -534,6 +594,10 @@ export function drawVessel(
   }
 
   drawMonitoringLabels(ctx, width, height, marginX, frame);
+  if (annotation) {
+    const i = narrowestPointIndex(points.length, stenosisIndices);
+    drawAnnotation(ctx, width, upperPx[i], lowerPx[i], annotation);
+  }
   if (showFlowStateIndicator) {
     drawFlowStateIndicator(ctx, width, frame.ml_prediction?.flow_state);
   }
@@ -546,6 +610,7 @@ export function VesselCanvas({
   testId = "vessel-canvas",
   viewPoints,
   showFlowStateIndicator = true,
+  annotation = null,
 }: VesselCanvasProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -579,8 +644,8 @@ export function VesselCanvas({
     canvas.style.height = `${size.height}px`;
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 
-    drawVessel(ctx, size.width, size.height, frame, viewPoints, showFlowStateIndicator);
-  }, [size, frame, viewPoints, showFlowStateIndicator]);
+    drawVessel(ctx, size.width, size.height, frame, viewPoints, showFlowStateIndicator, annotation);
+  }, [size, frame, viewPoints, showFlowStateIndicator, annotation]);
 
   return (
     <div aria-label={title ? `Vessel visualization: ${title}` : "Vessel visualization"} data-testid={testId}>
@@ -601,6 +666,11 @@ export function VesselCanvas({
           <span className="chip-dot" />
           {`Stent: ${formatStentStatus(stentPresent)}`}
         </span>
+        {annotation && frame && (
+          <span className="vessel-annotation" data-testid={`${testId}-annotation`}>
+            {annotationText(annotation)}
+          </span>
+        )}
       </div>
       <p className="vessel-summary" data-testid={testId === "vessel-canvas" ? "vessel-summary" : `${testId}-summary`}>
         {describeFrame(frame, stentPresent)}

@@ -131,6 +131,7 @@ from pydantic import ValidationError
 
 from backend.app.schemas.simulation import (
     ComparisonFrame,
+    ComparisonSummary,
     FlowReading,
     GeometrySummary,
     MLPredictionFrame,
@@ -145,8 +146,11 @@ from backend.app.schemas.simulation import (
 from backend.app.services.comparison import (
     STATUS_EVENT_SEVERITY,
     STATUS_WITHIN_HEALTHY_RANGE,
+    build_comparison_summary,
     difference,
+    ml_agrees_with_status,
     pressure_drop_ratio,
+    ratio,
     status_for_pressure_drop_ratio,
 )
 from backend.app.services.healthy_reference import REFERENCE_LABEL
@@ -455,13 +459,18 @@ def _build_comparison(
     flow: FlowReading,
     reference_pressure: PressureReading,
     reference_flow: FlowReading,
+    velocity: VelocityReading,
+    reference_velocity: VelocityReading,
     ml_prediction: MLPredictionFrame | None,
+    summary: ComparisonSummary,
 ) -> ComparisonFrame:
     pressure_diff, pressure_pct = difference(pressure.proximal, reference_pressure.proximal)
     flow_diff, flow_pct = difference(flow.proximal, reference_flow.proximal)
     patient_drop = result.pressure_drop.total[idx]
     reference_drop = reference.pressure_drop.total[idx]
-    ratio = pressure_drop_ratio(patient_drop, reference_drop)
+    drop_ratio = pressure_drop_ratio(patient_drop, reference_drop)
+    status = status_for_pressure_drop_ratio(drop_ratio)
+    ml_flow_state = ml_prediction.flow_state if ml_prediction else None
     return ComparisonFrame(
         pressure_difference_mmhg=pressure_diff,
         pressure_difference_pct=pressure_pct,
@@ -469,10 +478,15 @@ def _build_comparison(
         flow_difference_pct=flow_pct,
         patient_pressure_drop_mmhg=patient_drop,
         reference_pressure_drop_mmhg=reference_drop,
-        pressure_drop_ratio=ratio,
-        ml_flow_state=ml_prediction.flow_state if ml_prediction else None,
+        pressure_drop_ratio=drop_ratio,
+        ml_flow_state=ml_flow_state,
         ml_confidence=ml_prediction.confidence if ml_prediction else None,
-        status=status_for_pressure_drop_ratio(ratio),
+        status=status,
+        pressure_drop_difference_mmhg=patient_drop - reference_drop,
+        stenosis_velocity_difference_m_s=velocity.stenosis_m_s - reference_velocity.stenosis_m_s,
+        stenosis_velocity_ratio=ratio(velocity.stenosis_m_s, reference_velocity.stenosis_m_s),
+        ml_agrees_with_status=ml_agrees_with_status(ml_flow_state, status),
+        summary=summary,
     )
 
 
@@ -484,6 +498,7 @@ def _build_frame(
     vessel_geometry: VesselGeometryPayload,
     reference_geometry: VesselGeometryPayload | None = None,
     ml_window_index: int | None = None,
+    comparison_summary: ComparisonSummary | None = None,
 ) -> StreamFrame:
     result = session.result
     ml_prediction, ml_available = ml
@@ -503,8 +518,20 @@ def _build_frame(
             geometry=ref_geometry,
             vessel_geometry=reference_geometry,
         )
+        if comparison_summary is None:
+            comparison_summary = build_comparison_summary(result, reference)
         comparison = _build_comparison(
-            result, reference, idx, pressure, flow, ref_pressure, ref_flow, ml_prediction
+            result,
+            reference,
+            idx,
+            pressure,
+            flow,
+            ref_pressure,
+            ref_flow,
+            velocity,
+            ref_velocity,
+            ml_prediction,
+            comparison_summary,
         )
 
     return StreamFrame(
@@ -726,6 +753,13 @@ async def stream_session(websocket: WebSocket, session_id: str, store: Simulatio
         if session.reference_result is not None
         else None
     )
+    # Comparison view: constant over the session, so built once here
+    # (like the geometry payloads) rather than on every tick.
+    comparison_summary = (
+        build_comparison_summary(session.result, session.reference_result)
+        if session.reference_result is not None
+        else None
+    )
     # ML is re-scored once per newly completed feature window (keyed by
     # its session-wide window index), not on every ~40 ms tick.
     ml_cache_key: object = object()
@@ -809,7 +843,14 @@ async def stream_session(websocket: WebSocket, session_id: str, store: Simulatio
                 ml_cached = _safe_latest_ml_prediction(windows, ml_lookup_elapsed, inference_service)
                 ml_cache_key = window_index
             frame = _build_frame(
-                session, idx, t_wire, ml_cached, vessel_geometry, reference_geometry, window_index
+                session,
+                idx,
+                t_wire,
+                ml_cached,
+                vessel_geometry,
+                reference_geometry,
+                window_index,
+                comparison_summary,
             )
             await websocket.send_json(frame.model_dump())
 

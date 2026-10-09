@@ -17,6 +17,8 @@ const ROW: PatientOverviewEntry = {
   stent_effectiveness: 0.95,
   stent_deployment_state: "deployed",
   residual_stenosis_pct: 4,
+  comparison_status: "within healthy range",
+  pressure_drop_ratio: 1.0266,
   monitorable: true,
   not_monitorable_reason: null,
 };
@@ -33,6 +35,8 @@ const NO_VESSEL: PatientOverviewEntry = {
   stent_effectiveness: null,
   stent_deployment_state: null,
   residual_stenosis_pct: null,
+  comparison_status: null,
+  pressure_drop_ratio: null,
   monitorable: false,
   not_monitorable_reason: "No vessel recorded for this patient -- add one under Add patient.",
 };
@@ -112,5 +116,40 @@ describe("PatientList", () => {
       <PatientList patients={[]} loading={false} error={null} selectedPatientId={null} onSelect={vi.fn()} disabled={false} />
     );
     expect(screen.getByTestId("patient-list-empty").textContent).toContain("seed_demo_patients.py");
+  });
+});
+
+describe("PatientList: physics status badge", () => {
+  afterEach(cleanup);
+
+  it("shows each monitorable patient's backend status as a badge with symbol, text and ratio", () => {
+    render(
+      <PatientList
+        patients={[
+          ROW,
+          { ...ROW, patient_id: "pb", label: "Patient B", comparison_status: "deviating", pressure_drop_ratio: 1.1001 },
+          {
+            ...ROW,
+            patient_id: "pd",
+            label: "Patient D",
+            comparison_status: "significantly deviating",
+            pressure_drop_ratio: 4.852,
+          },
+          NO_VESSEL,
+        ]}
+        loading={false}
+        error={null}
+        selectedPatientId={null}
+        onSelect={vi.fn()}
+        disabled={false}
+      />
+    );
+    const badges = screen.getAllByTestId("patient-status");
+    expect(badges.map((b) => b.textContent)).toEqual([
+      "✓ within healthy range (pressure drop 1.03x)",
+      "! deviating (pressure drop 1.10x)",
+      "!! significantly deviating (pressure drop 4.85x)",
+    ]);
+    expect(badges.map((b) => b.getAttribute("data-tone"))).toEqual(["ok", "warn", "danger"]);
   });
 });

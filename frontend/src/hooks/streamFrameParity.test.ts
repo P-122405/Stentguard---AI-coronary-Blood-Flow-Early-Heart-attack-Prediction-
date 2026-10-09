@@ -55,6 +55,36 @@ describe("StreamFrame parity with the real backend frame", () => {
     ["comparison", "reference_pressure_drop_mmhg"],
     ["comparison", "pressure_drop_ratio"],
     ["comparison", "status"],
+    ["comparison", "pressure_drop_difference_mmhg"],
+    ["comparison", "stenosis_velocity_difference_m_s"],
+    ["comparison", "stenosis_velocity_ratio"],
+    ["comparison", "ml_agrees_with_status"],
+    ["comparison", "summary"],
+    ...[
+      "patient_stenosis_pct",
+      "reference_stenosis_pct",
+      "stenosis_difference_pct_points",
+      "patient_min_lumen_diameter_mm",
+      "reference_min_lumen_diameter_mm",
+      "min_lumen_diameter_difference_mm",
+      "patient_lumen_area_mm2",
+      "reference_lumen_area_mm2",
+      "lumen_area_difference_mm2",
+      "lumen_area_pct_of_reference",
+      "patient_peak_pressure_drop_mmhg",
+      "reference_peak_pressure_drop_mmhg",
+      "peak_pressure_drop_difference_mmhg",
+      "peak_pressure_drop_ratio",
+      "patient_peak_stenosis_velocity_m_s",
+      "reference_peak_stenosis_velocity_m_s",
+      "peak_stenosis_velocity_difference_m_s",
+      "peak_stenosis_velocity_ratio",
+      "patient_resistance_pa_s_m3",
+      "reference_resistance_pa_s_m3",
+      "resistance_ratio",
+      "within_healthy_range_max_ratio",
+      "deviating_max_ratio",
+    ].map((field) => ["comparison", "summary", field]),
   ];
 
   it.each(requiredPaths)("rejects the frame when %s.%s is missing", (...path) => {
@@ -73,5 +103,24 @@ describe("StreamFrame parity with the real backend frame", () => {
       (frame.comparison as Record<string, unknown>).status = status;
       expect(isStreamFrame(frame)).toBe(true);
     }
+  });
+});
+
+describe("StreamFrame parity: comparison view fields", () => {
+  it("accepts ml_agrees_with_status as true, false or null and rejects anything else", () => {
+    for (const value of [true, false, null]) {
+      const frame = clone();
+      (frame.comparison as Record<string, unknown>).ml_agrees_with_status = value;
+      expect(isStreamFrame(frame)).toBe(true);
+    }
+    const frame = clone();
+    (frame.comparison as Record<string, unknown>).ml_agrees_with_status = "no";
+    expect(isStreamFrame(frame)).toBe(false);
+  });
+
+  it("rejects a summary field with the wrong type", () => {
+    const frame = clone();
+    ((frame.comparison as Record<string, unknown>).summary as Record<string, unknown>).resistance_ratio = "4.85";
+    expect(isStreamFrame(frame)).toBe(false);
   });
 });

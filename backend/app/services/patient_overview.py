@@ -24,7 +24,11 @@ from backend.app.services.clinical_scenario import (
     _select_latest_lesion,
     build_clinical_scenario_config,
 )
+from backend.app.schemas.scenario import ScenarioConfig
+from backend.app.services.comparison import pressure_drop_ratio, status_for_pressure_drop_ratio
+from backend.app.services.healthy_reference import healthy_reference_config
 from backend.app.services.patient_repository import PatientRepository
+from backend.app.services.simulation_session import _run_scenario
 from backend.app.services.vessel_repository import VesselRepository
 from simulation.stentguard_sim.physics.stent import apply_stent
 
@@ -32,15 +36,14 @@ NO_VESSEL_REASON = "No vessel recorded for this patient -- add one under Add pat
 NO_DEPLOYED_STENT_REASON = "No deployed stent recorded for this vessel -- monitoring compares a stented vessel."
 
 
-def _residual_stenosis_pct(patient: sqlite3.Row, vessel: sqlite3.Row, vessels: VesselRepository) -> float | None:
-    """The stenosis percentage Start Monitoring will simulate: built
-    with the same `build_clinical_scenario_config` the monitoring start
-    uses (same lesion/stent selection, same 0.85 fallback for a stent
-    with no recorded effectiveness), then the simulator's own
-    `apply_stent` -- imported, never reimplemented here. `None` if that
-    configuration cannot be built (the start would fail the same way)."""
+def _monitoring_config(patient: sqlite3.Row, vessel: sqlite3.Row, vessels: VesselRepository) -> ScenarioConfig | None:
+    """The configuration Start Monitoring will simulate, built with the
+    same `build_clinical_scenario_config` the monitoring start uses (same
+    lesion/stent selection, same 0.85 fallback for a stent with no
+    recorded effectiveness). `None` if it cannot be built (the start
+    would fail the same way)."""
     try:
-        config = build_clinical_scenario_config(
+        return build_clinical_scenario_config(
             vessel_id=vessel["vessel_id"],
             patient_id=patient["patient_id"],
             procedure_id=vessel["procedure_id"],
@@ -48,9 +51,27 @@ def _residual_stenosis_pct(patient: sqlite3.Row, vessel: sqlite3.Row, vessels: V
         ).scenario_config
     except (ClinicalConfigurationError, ClinicalOwnershipError, ValueError):
         return None
+
+
+def _residual_stenosis_pct(config: ScenarioConfig) -> float:
+    """The stenosis percentage that configuration simulates: the
+    simulator's own `apply_stent` -- imported, never reimplemented here."""
     if not config.stent.present or config.stent.effectiveness is None:
         return config.stenosis.severity_pct
     return apply_stent(config.stenosis.severity_pct, config.stent.effectiveness)
+
+
+def _comparison_status(config: ScenarioConfig) -> tuple[str, float]:
+    """The physics comparison status monitoring will show for this
+    configuration: the patient run and its healthy reference through the
+    same `_run_scenario` path a session uses, compared on peak pressure
+    drop. The patient/reference drop ratio is the same at every instant in
+    this model (both are the same flow times a fixed resistance), so the
+    peak ratio is the ratio every frame carries."""
+    patient = _run_scenario(config)
+    reference = _run_scenario(healthy_reference_config(config))
+    drop_ratio = pressure_drop_ratio(max(patient.pressure_drop.total), max(reference.pressure_drop.total))
+    return status_for_pressure_drop_ratio(drop_ratio), drop_ratio
 
 
 def _overview_entry(patient: sqlite3.Row, vessels: VesselRepository) -> PatientOverviewEntry:
@@ -70,6 +91,8 @@ def _overview_entry(patient: sqlite3.Row, vessels: VesselRepository) -> PatientO
     # Show the stent that will be simulated; if none is deployed, show
     # the latest recorded one so its (non-deployed) state is visible.
     shown_stent = deployed if deployed is not None else (stents[-1] if stents else None)
+    config = _monitoring_config(patient, vessel, vessels) if deployed is not None else None
+    status, drop_ratio = _comparison_status(config) if config is not None else (None, None)
 
     return PatientOverviewEntry(
         patient_id=patient["patient_id"],
@@ -83,7 +106,9 @@ def _overview_entry(patient: sqlite3.Row, vessels: VesselRepository) -> PatientO
         stent_model=shown_stent["model_name"] if shown_stent is not None else None,
         stent_effectiveness=shown_stent["effectiveness"] if shown_stent is not None else None,
         stent_deployment_state=shown_stent["deployment_state"] if shown_stent is not None else None,
-        residual_stenosis_pct=_residual_stenosis_pct(patient, vessel, vessels) if deployed is not None else None,
+        residual_stenosis_pct=_residual_stenosis_pct(config) if config is not None else None,
+        comparison_status=status,
+        pressure_drop_ratio=drop_ratio,
         monitorable=deployed is not None,
         not_monitorable_reason=None if deployed is not None else NO_DEPLOYED_STENT_REASON,
     )
