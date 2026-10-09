@@ -20,7 +20,7 @@ StentGuard has five layers, all implemented and covered by automated tests:
 | Dataset pipeline | `datasets/stentguard_datasets/` | Offline: turns simulation trajectories into windowed, labeled feature rows and a case-grouped train/val/test split. |
 | ML | `ml/stentguard_ml/` | Offline: trains/selects/persists a classifier from the dataset pipeline's output. Online: a singleton service that loads the frozen model and serves predictions. |
 | Backend | `backend/app/` | FastAPI app: orchestrates the three layers above behind REST + one WebSocket endpoint. Contains no physics or ML logic of its own — only orchestration. |
-| Frontend | `frontend/src/` | React/TypeScript/Vite dashboard: scenario selection, live visualization, metrics, ML prediction display. Contains no physics or ML logic. |
+| Frontend | `frontend/src/` | React/TypeScript/Vite patient-first monitoring dashboard: patient list, live patient-vs-healthy-reference vessel views and charts, comparison panel, ML prediction display. Contains no physics or ML logic. |
 
 A sixth, cross-cutting concern — **reproducibility** — is not a runtime layer
 but a filesystem convention: `experiments/` holds committed,
@@ -225,11 +225,12 @@ boundary shape only.
   channel. A client first creates a session via `POST /simulation/start`
   (REST), then connects to the `ws_url` that response returns.
 - **Stream lifecycle**: connect → optionally receive `pause`/`resume`/`stop`
-  control messages → receive `StreamFrame` pushes at a paced ~25 Hz → the
-  stream ends when the trajectory finishes playing, a `stop` is issued (via
-  either the WS control message or the REST stop endpoint), or the client
-  disconnects. Close codes `4404` (unknown session) and `4409` (already
-  stopped) are the only non-default codes in use.
+  control messages → receive `StreamFrame` pushes at a paced ~25 Hz,
+  continuously (§12) → the stream ends when a `stop` is issued (via either
+  the WS control message or the REST stop endpoint) or the client
+  disconnects, which also stops the session. Close codes `4404` (unknown
+  session) and `4409` (already stopped) are the only non-default codes in
+  use.
 - **REST/WS relationship**: `SessionStatus` (`running`/`stopped`) is REST-
   visible and shared — stopping via either surface converges on the same
   idempotent `SimulationSessionStore.stop()`. Pause/resume, by contrast, is
@@ -495,12 +496,26 @@ code path difference from that point on. Vessel geometry, ML inference, and
 persisted measurements/predictions/events (§6) all behave identically for a
 clinically-derived session as for a preset one.
 
-**ML**: on each WebSocket tick, `simulation_stream` reuses
+**Healthy reference (monitoring redesign)**: `SimulationSessionStore.start()`
+also runs `healthy_reference.healthy_reference_config(config)` — the same
+`ScenarioConfig` with 0% stenosis and no stent — through the same
+`_run_scenario` path, and caches it as `SimulationSession.reference_result`
+on the same time grid. Each frame's `reference` block is a straight field
+copy of that result at the patient's index, and its `comparison` block is
+arithmetic over the two (`comparison.py`: differences, percentages, the
+pressure-drop ratio and the threshold status). No physics runs in
+`backend/`.
+
+**ML**: `simulation_stream` reuses
 `datasets.stentguard_datasets.features.extract_features_from_result`
 (computed once per session, over the whole cached trajectory) to find the
-most recently completed feature window, then scores it against the
-`InferenceService` singleton (the same singleton `POST /ml/predict` uses) —
-`ml_prediction` is `null` until the first complete post-warmup window exists.
+feature window for the current stream time (`ml_window_position`: within
+the cached trajectory, the most recently completed window; beyond it, the
+window index keeps counting one per cardiac cycle and maps onto an
+equivalent cached window), and scores it against the `InferenceService`
+singleton (the same singleton `POST /ml/predict` uses) once per new window
+— not on every tick. `ml_prediction` is `null` until the first complete
+post-warmup window exists.
 
 **Metrics**: `GET /metrics/{session_id}` reads
 `SimulationSession.result.summary_metrics` (already computed at session
@@ -529,15 +544,25 @@ architecture draft alone.
 - **Pause/resume**: WebSocket-runtime-only (§6); tracked via an
   `asyncio.Event` plus an accumulated paused-duration offset so resuming
   never jumps the trajectory forward.
-- **Natural completion**: once the full cached trajectory has been streamed,
-  the session is stopped automatically — "stream ended" and "session ended"
-  are the same event.
+- **Continuous streaming (monitoring redesign)**: the stream does not end
+  with the cached trajectory. `compute_loop_segment` finds the largest
+  whole number of cardiac cycles after Phase 3's 2-cycle warm-up (75 bpm,
+  10 s: `[1.6 s, 9.6 s)`, 10 cycles), and `stream_position` folds stream
+  time back into that segment once the first pass is over, reporting
+  `t = time[idx] + loops * loop_length` so `t` never decreases. Every
+  simulated quantity is a function of the periodic flow waveform, so the
+  sample after a wrap is the periodic continuation of the one before it —
+  no jump. Only a trajectory shorter than one cardiac cycle (no segment)
+  still ends on its own. Nothing under `simulation/` changed for this.
 - **Explicit stop**: idempotent from either surface (REST or the WS `stop`
   control message) — stopping an already-stopped session is a no-op that
   returns current state, never an error.
-- **Disconnect/reconnect**: a disconnected client has 30 seconds
-  (`DISCONNECT_TIMEOUT_S`) to reconnect before the session is stopped
-  automatically, avoiding an orphaned background task. A stop issued
+- **Disconnect**: a client disconnect stops the session immediately, and,
+  for a monitoring-linked session, its `MonitoringSession` too
+  (`_stop_after_disconnect`) — a continuous session would otherwise stay
+  `running` with nobody watching. A reconnect afterwards receives `4409`.
+  (The older `DISCONNECT_TIMEOUT_S` cleanup task still exists as a backstop
+  but is now a no-op for a session that was already stopped.) A stop issued
   externally while a tick is in flight is noticed on the *next* tick (bounded
   by the ~40 ms emit interval) — a same-connection `stop` message has no
   such delay.

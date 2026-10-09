@@ -115,9 +115,18 @@ current status rather than erroring.
 
 ### `WS /simulation/{session_id}/stream`
 
-Replays the session's already-computed trajectory at a paced ~25 Hz,
-1:1 sim-time:wall-clock rate (see `docs/simulation_methodology.md` §5 for the
-full pacing/backpressure design).
+Streams the session at a paced ~25 Hz, 1:1 sim-time:wall-clock rate (see
+`docs/simulation_methodology.md` §5 for the pacing/backpressure design),
+**continuously, until the client sends `stop`, the session is stopped via
+REST, or the client disconnects**. The first pass replays the cached
+trajectory; after that the stream repeats the largest whole number of
+post-warm-up cardiac cycles the trajectory contains (at 75 bpm and the
+default 10 s duration: 10 cycles, `t` 1.6–9.6 s). `t` keeps increasing
+monotonically, and because every simulated quantity is a function of the
+periodic flow waveform, there is no jump in pressure or flow at the loop
+boundary (`compute_loop_segment` / `stream_position` in
+`backend/app/services/simulation_stream.py`). Only a degenerate trajectory
+shorter than one cardiac cycle still ends when it has been played out.
 
 **Server → client**, one `StreamFrame` per tick:
 
@@ -144,9 +153,33 @@ full pacing/backpressure design).
     "stenosis_s_end_frac": 0.53,
     "stent_present": false,
     "stent_effectiveness": null
-  }
+  },
+  "velocity": { "baseline_m_s": 0.326, "stenosis_m_s": 8.16 },
+  "reference": {
+    "label": "Healthy reference (simulated)",
+    "pressure": { "proximal": 60.47, "distal": 60.0 },
+    "flow": { "proximal": 4.1, "distal": 4.1 },
+    "velocity": { "baseline_m_s": 0.326, "stenosis_m_s": 0.326 },
+    "geometry": { "baseline_radius_mm": 2.0, "effective_radius_mm": 2.0, "vessel_length_mm": 40.0, "stenosis_length_mm": 6.0 },
+    "vessel_geometry": { "points": ["..."], "stenosis_s_start_frac": null, "stenosis_s_end_frac": null, "stent_present": false, "stent_effectiveness": null }
+  },
+  "comparison": {
+    "pressure_difference_mmhg": 57.7,
+    "pressure_difference_pct": 95.4,
+    "flow_difference_ml_s": 0.0,
+    "flow_difference_pct": 0.0,
+    "patient_pressure_drop_mmhg": 58.2,
+    "reference_pressure_drop_mmhg": 0.47,
+    "pressure_drop_ratio": 123.8,
+    "ml_flow_state": "severe",
+    "ml_confidence": 0.91,
+    "status": "significantly deviating"
+  },
+  "ml_window_index": 4
 }
 ```
+
+(Values above are illustrative of the shape only.)
 
 Notes on fields that differ from the architecture draft's illustrative
 example (documented as adaptations, not accidental drift — see
@@ -177,6 +210,36 @@ example (documented as adaptations, not accidental drift — see
   there is no stent *location* field (real stent-location modeling is out
   of scope). `null` only for a session whose shape could not be derived,
   or a fixture/client that predates the field.
+- `velocity` (monitoring redesign): the patient run's mean velocity in the
+  unnarrowed segment and in the stenosis segment at this `t`, m/s.
+- `reference` (monitoring redesign): the healthy reference run at the same
+  `t` — the same vessel, heart rate and duration with 0% stenosis and no
+  stent, simulated through the same `_run_scenario` → `simulate()` path
+  (`backend/app/services/healthy_reference.py`). `label` is always
+  `"Healthy reference (simulated)"`; it is never a real patient.
+- `comparison` (monitoring redesign): computed in the backend
+  (`backend/app/services/comparison.py`). Differences are patient minus
+  reference; percentages are relative to the reference value.
+  `pressure_drop_ratio` = patient total pressure drop / reference total
+  pressure drop. In this 0D model both drops are the same flow waveform
+  times a fixed resistance, so the ratio — and therefore `status` — is
+  constant over a session. `flow_difference_*` is always 0, because flow
+  is the imposed input of the model. `status` thresholds are synthetic and
+  non-clinical: ratio ≤ 1.08 → `"within healthy range"`, ≤ 3.25 →
+  `"deviating"`, above → `"significantly deviating"` (the default demo
+  vessel's ratio at the 10% and 50% synthetic class boundaries).
+  `ml_flow_state`/`ml_confidence` repeat the patient's current ML class.
+- `ml_window_index` (monitoring redesign): index of the feature window the
+  current `ml_prediction` was scored on, counted over the whole continuous
+  session — it increases by one per cardiac cycle once windows start, and
+  the prediction is re-scored for every new window. `null` before the
+  first window completes.
+
+All four redesign fields are additive and optional for older clients; the
+Pydantic schemas, `frontend/src/api/types.ts` and the frontend's runtime
+validation are kept field-for-field identical by
+`tests/backend/test_stream_frame_schema_parity.py` and
+`frontend/src/hooks/streamFrameParity.test.ts`.
 
 **Client → server**, optional control messages (`extra="forbid"` — nothing
 else is accepted):
@@ -188,8 +251,17 @@ else is accepted):
 ```
 
 **Close codes**: `4404` (unknown `session_id`), `4409` (session already
-stopped). A normal close occurs when the trajectory finishes playing, the
-session is stopped, or the client disconnects.
+stopped). A normal close occurs when the session is stopped (WS `stop` or
+REST). **A client disconnect stops the session immediately** — and, for a
+monitoring-linked session, its `MonitoringSession` too — so no session
+keeps running with no viewer; reconnecting afterwards gets `4409`.
+
+**Persisted monitoring writes** (monitoring-linked sessions only) stay
+bounded however long a session runs: at most one measurement row per
+simulated second, a prediction row only when the class/confidence changes,
+a `flow_state_severe` event only on a transition into `severe`, and a
+`comparison_status_changed` event only when the overall status level
+changes (a session that starts deviating records one at start).
 
 ### `GET /metrics/{session_id}`
 
@@ -323,7 +395,8 @@ synthetic research/demo data, never real PHI. Mirrored field-for-field in
 | `GET /monitoring/sessions/{id}/measurements` | All persisted measurement rows for a session (throttled to ≤1/simulated-second — see `docs/limitations.md`) |
 | `GET /monitoring/sessions/{id}/measurements/recent` | Most recent `limit` (default 50) measurements |
 | `GET /monitoring/sessions/{id}/predictions` | Persisted prediction history (one row per changed flow-state classification) |
-| `GET /monitoring/sessions/{id}/events` | Persisted event history (currently only `flow_state_severe` transitions) |
+| `GET /monitoring/sessions/{id}/events` | Persisted event history: `flow_state_severe` (transition into the severe ML class) and `comparison_status_changed` (overall comparison status changed level; severity `info`/`warning`/`critical`) |
+| `GET /monitoring/patient-overview` | The dashboard's patient list: one row per patient with their most recent vessel (`vessel_id`, `vessel_name`, radius, length), latest lesion `lesion_severity_pct`, and latest deployed stent (`stent_model`, `stent_effectiveness`, `stent_deployment_state`; the latest stent of any state if none is deployed), plus `monitorable` and a `not_monitorable_reason` when the patient has no vessel or no deployed stent. Read-only. |
 
 **Errors**: `404` for any unknown id, or a `procedure_id`/`vessel_id` that
 does not belong to the given `patient_id`; `409` for an invalid

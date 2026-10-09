@@ -28,10 +28,11 @@ tested end-to-end:
 - **Backend** (`backend/app/`) — a FastAPI app exposing REST + a
   WebSocket streaming endpoint over the simulation and ML layers.
   Full reference: `docs/api.md`.
-- **Frontend** (`frontend/src/`) — a React + TypeScript + Vite dashboard:
-  scenario selection, a live Canvas 2D vessel visualization, time-series
-  metrics charts, and an ML prediction panel, all driven by the backend
-  above.
+- **Frontend** (`frontend/src/`) — a React + TypeScript + Vite
+  patient-first monitoring dashboard: pick a stented patient, start
+  monitoring, and watch their vessel, pressure and flow live next to a
+  "Healthy reference (simulated)" of the same vessel, with the difference
+  shown as numbers and an overall status, plus the ML prediction panel.
 - **Reproducibility layer** (`experiments/`) — committed, hash-pinned
   pointer records for the dataset-generation and model-training runs that
   produced the currently-served artifacts (Section 30).
@@ -57,7 +58,7 @@ design-rationale context.
 
 ## Current capabilities
 
-Every item below is exercised by an automated test (`tests/`, 1552 passing
+Every item below is exercised by an automated test (`tests/`, 1605 passing
 as of 2026-10-09 — see [Testing](#testing)):
 
 - **Clinical record-keeping** — create/retrieve patients, procedures, and
@@ -78,9 +79,26 @@ as of 2026-10-09 — see [Testing](#testing)):
 - **Simulation session lifecycle** — start/stop a session over REST
   (`POST /simulation/start`, `POST /simulation/{session_id}/stop`), each
   running the real simulator synchronously and caching its full trajectory.
-- **WebSocket streaming** — `WS /simulation/{session_id}/stream` replays a
-  session's trajectory at a paced ~25 Hz, with `pause`/`resume`/`stop`
-  control messages and automatic cleanup on client disconnect.
+- **Continuous WebSocket streaming** — `WS /simulation/{session_id}/stream`
+  streams at a paced ~25 Hz with no time limit: after the first pass it
+  repeats a whole number of post-warm-up cardiac cycles of the cached
+  trajectory, with `t` increasing monotonically and no jump at the loop
+  boundary, until the client sends `stop` or disconnects (a disconnect
+  stops the session immediately). `pause`/`resume`/`stop` control messages.
+  The ML prediction is re-scored on every new feature window.
+- **Healthy reference and comparison** — every session also simulates the
+  same vessel with 0% stenosis and no stent (through the same simulator
+  path). Every stream frame carries that reference's pressure, flow,
+  velocity and geometry at the same `t`, plus a `comparison` block:
+  pressure and flow difference (absolute and %), pressure-drop ratio, the
+  patient's ML class and confidence, and an overall status (*within
+  healthy range* / *deviating* / *significantly deviating*) from synthetic,
+  non-clinical thresholds (`backend/app/services/comparison.py`). A
+  `comparison_status_changed` event is recorded when the status level
+  changes.
+- **Patient overview + demo patients** — `GET /monitoring/patient-overview`
+  feeds the dashboard's patient list; `scripts/seed_demo_patients.py`
+  creates four synthetic stented demo patients.
 - **Derived metrics** — `GET /metrics/{session_id}` reports pressure/flow/
   velocity/resistance summary statistics for a session.
 - **ML model serving** — `POST /ml/predict` and the live WebSocket stream
@@ -176,53 +194,65 @@ tooling; none ship in the production bundle, and fixing them needs
 major-version upgrades (vite 8, vitest 5) that were deliberately deferred
 (see `docs/limitations.md`).
 
-## Clinical + simulation demo walkthrough
+## Monitoring demo walkthrough
 
-This is the intended end-to-end demo: a patient and vessel get created,
-a scenario-linked `MonitoringSession` starts a real simulation session, and
-the frontend renders both the clinical context and the live hemodynamics
-from that one linked session.
+The dashboard is a continuous monitor for stented patients, compared live
+against a healthy reference of the same vessel.
 
-**Via the UI** (after starting both servers as in [Getting
-started](#getting-started)):
-
-1. Open `http://localhost:5173`.
-2. In the **Clinical Context** card, enter a label (e.g. "Demo Patient A")
-   and click **Create patient** — `PatientHeader` now shows it.
-3. Optionally create a procedure and a vessel the same way; add a lesion
-   and/or a stent to the vessel to see `VesselSummary` reflect them
-   (severity, length, lesion/stent counts). None of this is required to
-   start a session — only a selected patient is.
-4. In the **Simulation** card, pick a scenario (e.g. "Stented") and click
-   **Start Monitoring** (the button relabels itself once a patient is
-   selected — with no patient selected it stays **Start** and runs the
-   original, non-clinical flow instead). This creates a `MonitoringSession`,
-   starts a real simulation session linked to it, and connects the live
-   WebSocket stream — the **Live Vessel Monitor** canvas, pressure/flow
-   readouts, metrics charts, and ML prediction panel all populate from that
-   one real session, and **Monitoring Session** shows its `running` status.
-5. Click **Stop** — both the simulation session and the linked
-   `MonitoringSession` transition to `stopped` (this reconciliation happens
-   for any reason the simulation ends: an explicit Stop, the trajectory
-   completing naturally, or a stream error — not just the button).
-
-**Via curl** (same flow, useful for verifying the backend alone):
+**1. Seed the demo patients** (from the repository root, venv active):
 
 ```bash
-PATIENT_ID=$(curl -s -X POST localhost:8000/patients \
-  -H "Content-Type: application/json" -d '{"label":"Demo Patient A"}' \
-  | python3 -c "import sys,json;print(json.load(sys.stdin)['patient_id'])")
+python scripts/seed_demo_patients.py           # idempotent: running it twice creates nothing new
+python scripts/seed_demo_patients.py --reset   # removes only the demo patients and their records
+```
 
-curl -s -X POST localhost:8000/vessels -H "Content-Type: application/json" \
-  -d "{\"patient_id\":\"$PATIENT_ID\",\"name\":\"LAD\",\"baseline_radius_mm\":2.0,\"baseline_length_mm\":40.0}"
+This creates four synthetic patients, each with a procedure, a 2.0 mm x
+40 mm LAD vessel, an 80% / 6 mm lesion and a **deployed** stent, differing
+only in stent effectiveness: 0.95 (well deployed, 4% residual), 0.85
+(12%), 0.60 (under-expanded, 32%) and 0.30 (failing, 56%). They are marked
+in `patients.notes` so `--reset` never touches any other patient.
+
+**2. In the UI** (after starting both servers as in [Getting
+started](#getting-started)), open `http://localhost:5173`:
+
+1. Pick a patient from the **Patients** list. Each row shows the vessel,
+   lesion severity, stent model, stent effectiveness and deployment state.
+   **Start Monitoring** stays disabled, with the reason shown, for a
+   patient with no vessel or no deployed stent.
+2. Click **Start Monitoring**. This creates a vessel-linked
+   `MonitoringSession`, starts it (which starts the simulation session
+   server-side) and connects the live stream.
+3. The **Live Vessel Monitor** shows the patient vessel above the
+   **Healthy reference (simulated)** vessel at the same scale; the
+   **Comparison** panel shows the backend's comparison numbers, the
+   overall status and a running elapsed-time clock; the charts draw the
+   patient (solid line) against the reference (dashed line).
+4. Monitoring runs until you click **Stop** (or close the page — the
+   backend stops a session whose viewer disconnects). The linked
+   `MonitoringSession` is stopped too.
+
+New patients, vessels, lesions and stents can be created in the collapsed
+**Add patient** section at the bottom; they appear in the patient list.
+
+The scenario presets (`config/scenarios/*.yaml`, `GET /scenarios`,
+`POST /simulation/start`) still exist — dataset generation and the test
+suite depend on them — but the dashboard no longer offers a scenario
+dropdown.
+
+**Via curl** (same flow, backend only — after seeding):
+
+```bash
+ENTRY=$(curl -s localhost:8000/monitoring/patient-overview \
+  | python3 -c "import sys,json;p=json.load(sys.stdin)['patients'][0];print(p['patient_id'],p['procedure_id'],p['vessel_id'])")
+set -- $ENTRY
 
 MON_ID=$(curl -s -X POST localhost:8000/monitoring/sessions \
   -H "Content-Type: application/json" \
-  -d "{\"patient_id\":\"$PATIENT_ID\",\"scenario_id\":\"stented\"}" \
+  -d "{\"patient_id\":\"$1\",\"procedure_id\":\"$2\",\"vessel_id\":\"$3\"}" \
   | python3 -c "import sys,json;print(json.load(sys.stdin)['session_id'])")
 
-# Also starts a real simulation session and links it -- the response's
-# simulation_session_id/ws_url are for that real, already-running session.
+# Also starts the real simulation session (and its healthy reference) and
+# links it -- connect to the returned ws_url to receive frames.
 curl -s -X POST localhost:8000/monitoring/sessions/$MON_ID/start
 ```
 
@@ -253,8 +283,8 @@ npm run typecheck # tsc -b
 npm run build     # tsc -b && vite build
 ```
 
-As of 2026-10-09, `pytest` reports **1552 passed** and `npm test`
-(`frontend/`) reports **235 passed** — a snapshot at the time this document
+As of 2026-10-09, `pytest` reports **1605 passed** and `npm test`
+(`frontend/`) reports **282 passed** — a snapshot at the time this document
 was written, not a guaranteed count going forward.
 
 ## ML / evaluation artifacts

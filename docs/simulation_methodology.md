@@ -110,9 +110,16 @@ connected WebSocket, paced at a fixed rate:
   time, rather than iterating one stored point at a time. This is also what
   gives backpressure-avoidance for free: a slow send loop simply skips
   interior samples on its next tick instead of building a queue.
-- **Termination**: once the full cached trajectory has been played out, the
-  session is stopped too (there is nothing left to stream) — "the stream
-  ended" and "the session ended" are the same event.
+- **Continuous streaming (monitoring redesign)**: the stream does not end
+  with the cached trajectory. After the first pass it repeats the largest
+  whole number of cardiac cycles that follow Phase 3's 2-cycle warm-up (at
+  75 bpm and 10 s: `[1.6 s, 9.6 s)`, 10 cycles). Because every value is a
+  function of the periodic flow waveform, the sample after the wrap is the
+  periodic continuation of the one before it, so pressure and flow have no
+  jump at the boundary, and `t` keeps increasing (`time[idx] + loops *
+  loop_length`). The stream runs until a `stop` (WS or REST) or a
+  disconnect. Only a trajectory shorter than one cardiac cycle still ends
+  once it has been played out.
 
 Each `StreamFrame` push carries: `t`, `pressure` (proximal = the model's
 time-varying inlet pressure; distal = the fixed reference/outlet pressure —
@@ -120,7 +127,11 @@ not a second simulated trace), `flow` (proximal and distal are identical
 values, since this is a single non-branching, non-compliant lumped segment —
 flow is conserved along its length at every instant), `geometry` (lumped
 scalars: baseline/effective radius, vessel/stenosis length — not a spatial
-node mesh, since the model has none), and `ml_prediction` (see §6).
+node mesh, since the model has none), `ml_prediction` (see §6), and, since
+the monitoring redesign, `velocity`, a `reference` block (the same vessel
+simulated with 0% stenosis and no stent, at the same `t`), a `comparison`
+block (differences, pressure-drop ratio, overall status) and
+`ml_window_index` — see `docs/api.md`.
 
 ### Pause / resume / stop
 
@@ -134,12 +145,13 @@ per-connection runtime state (`_ConnectionState`), deliberately kept separate
 from the REST-visible `SessionStatus` — pausing a stream never changes a
 session's `running`/`stopped` status.
 
-### Disconnect cleanup
+### Disconnect
 
-If a client disconnects and does not reconnect within 30 seconds
-(`DISCONNECT_TIMEOUT_S`), the session is stopped automatically, avoiding an
-orphaned background task. A stop issued externally (a different connection's
-`POST /simulation/{session_id}/stop`, or this timeout) is noticed at the top of the
+A client disconnect stops the session immediately — and, for a
+monitoring-linked session, its `MonitoringSession` — because a continuous
+stream would otherwise leave a session `running` with nobody watching. A
+reconnect afterwards is refused with `4409`. A stop issued externally (a
+different connection's `POST /simulation/{session_id}/stop`) is noticed at the top of the
 next ~40 ms tick — at most one already-in-flight frame may still be delivered
 after such an external stop; a `stop` sent on the *same* connection is
 handled inline with no such delay.
@@ -164,6 +176,16 @@ warm-up/window policy that defines an offline feature row
 `DEFAULT_STEP_CYCLES=1`, all derived from the scenario's own
 `heart_rate_bpm`) governs when a live session first shows a prediction, with
 no separate streaming-specific tuning.
+
+Monitoring redesign: the prediction is scored once per newly completed
+window rather than on every tick, and keeps being re-scored for the whole
+continuous session. Past the cached trajectory, the window index keeps
+counting one per cardiac cycle (`ml_window_index` on each frame), and
+window *k* is scored with cached window *k* mod *n* — every window starts at
+a whole-cycle offset and spans whole cycles of a periodic signal, so they
+all carry the same features up to sample-grid alignment. The prediction is
+therefore genuinely re-scored but, for a steady-state vessel, does not
+change.
 
 ## 7. Session isolation and concurrency
 

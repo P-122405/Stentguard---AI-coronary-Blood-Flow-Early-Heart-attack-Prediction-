@@ -1,166 +1,137 @@
 # StentGuard — 5-Minute Live Demo Script
 
-A numbered walkthrough for presenting StentGuard live. Each step gives
-**(a) Do:** what to click or type, **(b) Screen:** what appears, and
-**(c) Say:** one or two sentences to say out loud.
+A numbered walkthrough for presenting the StentGuard monitoring dashboard
+live. Each step gives **(a) Do:** what to click or type, **(b) Screen:**
+what appears, and **(c) Say:** one or two sentences to say out loud.
 
-Every number in this script comes from the code, the committed
-`experiments/` records, `config/scenarios/*.yaml`, or the docs it cites.
-The per-preset predictions and confidences are the values observed in the
-2026-10-08 end-to-end verification run against the frozen
-`random_forest_v1` model.
+The dashboard is a continuous monitor for stented patients, compared live
+with a healthy reference of the same vessel. Every number below comes from
+the code, the docs it cites, or a live run of the real backend with the
+seeded demo patients on 2026-10-09 (each patient streamed for ~10 s; one
+streamed past 120 s).
 
-Rough timing: setup 0:00–0:30, presets 0:30–2:30, clinical flow
-2:30–4:30, closing 4:30–5:00.
+Rough timing: setup 0:00–0:40, well-deployed patient 0:40–1:40, gap and
+status change 1:40–3:00, continuous run past 60 s 3:00–4:20, closing
+4:20–5:00.
 
 ---
 
-## Part 1 — Start the system (before the audience arrives, or 0:00–0:30)
+## Part 1 — Start and seed (before the audience arrives, or 0:00–0:40)
 
-**1. Start the backend.**
-- **Do:** In a terminal at the repository root, with the virtual
-  environment active:
+**1. Start the backend and seed the demo patients.**
+- **Do:** At the repository root, with the virtual environment active:
   ```bash
+  python scripts/seed_demo_patients.py
   uvicorn backend.app.main:app --reload
   ```
-- **Screen:** Uvicorn reports it is serving on `http://127.0.0.1:8000`.
-- **Say:** "The backend is a FastAPI service that runs the simulator,
-  streams it over a WebSocket, and scores it with a frozen
-  machine-learning model."
+- **Screen:** The seed script lists four created patients (or says they
+  already exist; running it twice creates no duplicates). Uvicorn serves on
+  `http://127.0.0.1:8000`.
+- **Say:** "These are four synthetic patients, all with the same 80% lesion
+  and a deployed stent. The only difference is how well the stent opened
+  the artery."
 
 **2. Start the frontend.**
-- **Do:** In a second terminal:
-  ```bash
-  cd frontend
-  npm run dev
-  ```
-  Then open `http://localhost:5173` in the browser.
-- **Screen:** The StentGuard dashboard loads.
-- **Say:** "The frontend is a React and TypeScript dashboard that talks to
-  that backend."
+- **Do:** In a second terminal: `cd frontend` then `npm run dev`, and open
+  `http://localhost:5173`.
+- **Screen:** The dashboard: the disclaimer banner, the status strip
+  (model `random_forest_v1`, dataset `0.1.0`), and the **Patients** list
+  with four rows.
+- **Say:** "Nothing on this page is a real patient or a measurement. It is
+  a simulation and a classifier trained on synthetic data, and it is not a
+  medical device."
 
-## Part 2 — Orientation (0:30–0:50)
+## Part 2 — A well-deployed stent tracks the healthy reference (0:40–1:40)
 
-**3. Point out the disclaimer banner.**
-- **Do:** Point to the banner at the top of the page.
-- **Screen:** "**Not a medical device.** StentGuard is an educational and
-  research simulation prototype…" The banner is always shown.
-- **Say:** "Everything on this screen comes from a simplified simulation
-  and a classifier trained only on synthetic data. Nothing here is a
-  measurement from, or a diagnosis of, a real patient."
+**3. Read the patient list.**
+- **Do:** Point to the four rows.
+- **Screen:** Each row shows the vessel (`LAD segment 1`), lesion `80%`,
+  the stent model, effectiveness (0.95, 0.85, 0.60, 0.30) and deployment
+  state `deployed`. **Start Monitoring** is disabled with "Select a patient
+  from the list to start monitoring."
+- **Say:** "The patient is the entry point. A patient with no vessel or no
+  deployed stent can't be monitored, and the dashboard says why."
 
-**4. Point out the status strip.**
-- **Do:** Point to the backend status card.
-- **Screen:** `Status: ok (model loaded: true)`; **Model**
-  `random_forest_v1 (random_forest)`; **Dataset** `0.1.0`.
-- **Say:** "The backend loaded the frozen Random Forest at startup. It was
-  trained on dataset version 0.1.0: 280 simulation runs, 2,758 feature
-  windows, generated with seed 20260823."
+**4. Monitor the well-deployed patient.**
+- **Do:** Click **Demo A - well-deployed stent**, then **Start Monitoring**.
+- **Screen:** The patient vessel is drawn above the **Healthy reference
+  (simulated)** vessel at the same scale; with 0.95 effectiveness only a
+  4% narrowing remains, so the two look almost identical. On the pressure
+  and flow charts the solid patient line and the dashed reference line lie
+  on top of each other. The **Comparison** panel shows **✓ within healthy
+  range**, pressure-drop ratio **1.03x**, and, after about 3.2 s, ML class
+  **healthy** (confidence 0.89 in the 2026-10-09 run).
+- **Say:** "The reference is the same vessel simulated with no lesion and no
+  stent, through the same simulator. A well-deployed stent tracks it almost
+  exactly — the pressure drop is only 3% higher."
 
-## Part 3 — Preset scenarios (0:50–2:30)
+## Part 3 — The gap and the status change (1:40–3:00)
 
-**5. Run the healthy preset.**
-- **Do:** In **Live Vessel Monitor**, choose **Scenario → healthy** and
-  click **Start**.
-- **Screen:** The vessel canvas shows a uniform 2.0 mm-radius vessel. The
-  pressure and flow charts trace a pulsatile waveform at 75 bpm. About
-  3.2 simulated seconds in (2 warm-up cycles plus one 2-cycle feature
-  window), **ML Assessment** shows **healthy** (95.0% confidence in the
-  verification run).
-- **Say:** "Flow is the driven quantity. Pressure is derived from it
-  through a Poiseuille-style resistance. The model waits for a full
-  feature window before it predicts anything."
+**5. Switch to the under-expanded stent.**
+- **Do:** Click **Stop**, select **Demo C - under-expanded stent**, and
+  click **Start Monitoring**.
+- **Screen:** A clearly narrower patient vessel above the unchanged
+  reference. The dashed reference line now sits below the solid patient
+  pressure line. **Comparison**: **! deviating**, ratio **1.55x**; ML class
+  **mild** (0.98). The **Events** list gains a `comparison_status_changed`
+  (warning) entry.
+- **Say:** "Effectiveness 0.60 leaves 32% of the lesion. The pressure drop
+  across the vessel is now 55% higher than the healthy reference, and the
+  status changes level."
 
-**6. Run the severe preset.**
-- **Do:** Click **Stop**, choose **Scenario → severe**, and click
-  **Start**.
-- **Screen:** The canvas shows the vessel narrowing at the 6 mm stenosis
-  (80% severity). The pressure trace rises because the inlet pressure must
-  overcome the extra stenosis resistance. **ML Assessment** changes to
-  **severe** (100.0% confidence).
-- **Say:** "At 80% narrowing the effective radius drops to a fifth.
-  Resistance scales with one over radius to the fourth, so the pressure
-  drop across the lesion jumps. The classifier picks that up from the
-  pressure, flow and velocity features alone. It never sees the stenosis
-  percentage itself."
+**6. Switch to the failing stent.**
+- **Do:** Click **Stop**, select **Demo D - failing stent**, and click
+  **Start Monitoring**.
+- **Screen:** A marked narrowing. **Comparison**: **!! significantly
+  deviating**, ratio **4.85x**, pressure difference up to about +1.8 mmHg
+  at peak flow; ML class **moderate** (1.00). A
+  `comparison_status_changed` event with severity `critical`.
+- **Say:** "At 0.30 effectiveness, 56% of the lesion remains and the
+  pressure drop is almost five times the reference. Flow difference stays
+  at zero: flow is the input of this model, so only pressure can deviate.
+  The thresholds are synthetic labels, not clinical cut-offs."
 
-**7. Run the stented preset and explain the boundary case.**
-- **Do:** Click **Stop**, choose **Scenario → stented**, and click
-  **Start**.
-- **Screen:** The pressure trace drops back close to the healthy one, and
-  the narrowing on the canvas is much smaller. **ML Assessment** shows
-  **healthy** at about **68%** confidence (67.7% in the verification run).
-- **Say:** "This is the same 80% lesion with a stent of effectiveness
-  0.85, which leaves 80 × 0.15 = 12% residual narrowing. By our synthetic
-  labelling, 12% is mild, but it sits right at the 10% healthy/mild
-  boundary. The model reads it as healthy with only about 68% confidence.
-  That is exactly the healthy/mild confusion documented in
-  `docs/limitations.md`: all 30 test-set errors out of 387 are between
-  those two classes, while moderate and severe are perfectly separated. We
-  deliberately did not retrain to hide this."
+**7. (Optional) The boundary case.**
+- **Do:** Monitor **Demo B - typical stent result** (0.85).
+- **Screen:** ML says **healthy** at about 0.68; Comparison says **!
+  deviating** at ratio **1.10x**.
+- **Say:** "12% residual sits just above the 10% healthy/mild line. The
+  classifier calls it healthy with low confidence; the comparison puts it
+  just over the threshold. That is the documented healthy/mild boundary in
+  `docs/limitations.md`."
 
-## Part 4 — Clinical, patient-linked flow (2:30–4:30)
+## Part 4 — Continuous monitoring (3:00–4:20)
 
-**8. Create the patient and procedure.**
-- **Do:** Click **Stop**. In **Clinical Context**, type `Demo Patient A`
-  in **New patient label** and click **Create patient**. Keep the default
-  procedure type (`diagnostic_angiography`) and target vessel (`LAD`), then
-  click **Create procedure**.
-- **Screen:** The patient header shows *Demo Patient A*, and the
-  procedure summary appears.
-- **Say:** "This is the clinical record layer, stored in SQLite: patients,
-  procedures, vessels, lesions, stents, and monitoring sessions."
+**8. Let one session run past 60 seconds.**
+- **Do:** Leave the failing-stent session running while answering a
+  question; point to the clock.
+- **Screen:** The Comparison panel's clock passes **01:00** and keeps
+  going. The charts keep scrolling as a rolling window of the last 600
+  frames; there is no jump where the stored beats repeat. Status and ratio
+  stay steady.
+- **Say:** "The old dashboard stopped after ten seconds. Now monitoring runs
+  until you stop it. Because the waveform is periodic, the backend repeats
+  whole cardiac cycles, so time keeps counting up with no seam — a test run
+  past 120 seconds crossed 15 loop boundaries with no jump larger than an
+  ordinary frame-to-frame change."
 
-**9. Create the vessel and an 80% lesion.**
-- **Do:** Keep the vessel defaults (`LAD segment 1`, radius `2.0` mm,
-  length `40.0` mm) and click **Create vessel**. Set **Lesion severity
-  (%)** to `80`, keep length `6.0` mm, and click **Add lesion**.
-- **Screen:** The vessel summary shows one lesion at 80% severity.
-- **Say:** "These recorded values now drive the physics directly. The
-  session's simulation is built from this vessel's radius and length and
-  its most recent lesion."
-
-**10. Start monitoring and show the severe event.**
-- **Do:** Click **Start Monitoring**. The button is relabelled because a
-  patient is selected.
-- **Screen:** **Monitoring Session** shows `running`, and the scenario
-  label reads `Clinical: LAD segment 1`. **ML Assessment** shows
-  **severe** (100.0% confidence in the verification run). The **Events**
-  timeline gets a `flow_state_severe` entry.
-- **Say:** "Each measurement and prediction is persisted against this
-  monitoring session. The event fires once, on the transition into the
-  severe class, not on every frame."
-
-**11. Add a deployed stent and show the improvement.**
-- **Do:** Click **Stop**. Keep the stent defaults (`Generic DES
-  3.0x18mm`, **Effectiveness (0-1)** `0.85`) and click **Add stent**. The
-  stent is recorded as `deployed` by default. Then click **Start
-  Monitoring** again.
-- **Screen:** The new session on the same vessel shows a lower pressure
-  drop and a much smaller narrowing. **ML Assessment** changes from
-  **severe** to **healthy** at about 68% confidence, the same 12%-residual
-  boundary case as step 7.
-- **Say:** "Same patient, same vessel. The only change is a deployed stent
-  in the record. The simulation applies it as a residual-stenosis
-  substitution, and the prediction improves from severe to the
-  healthy/mild boundary."
-
-**12. Stop the session.**
+**9. Stop.**
 - **Do:** Click **Stop**.
-- **Screen:** **Monitoring Session** shows `stopped`.
-- **Say:** "Stopping the stream also closes the linked monitoring session
-  and records its end time."
+- **Screen:** Status `stopped`; **Monitoring Session** shows `stopped` with
+  an end time. Charts keep the last window.
+- **Say:** "Stopping — or simply closing the page — ends both the stream and
+  the recorded monitoring session, so nothing keeps running unwatched."
 
-## Part 5 — Closing (4:30–5:00)
+## Part 5 — Closing (4:20–5:00)
 
-**13. Summarise what it is and is not.**
-- **Do:** Return to the top of the page.
+**10. Summarise what it is and is not.**
+- **Do:** Scroll back to the top.
 - **Screen:** The disclaimer banner.
 - **Say:** "StentGuard is an end-to-end research prototype: a 0D,
-  physics-inspired, algebraic blood-flow model; a reproducible synthetic
-  dataset; a validated ML classifier; and a live clinical-style dashboard.
-  It is not CFD, it does not simulate stent mechanics, it is not
-  patient-specific, and it is not a medical device."
+  physics-inspired blood-flow model, a synthetic dataset and classifier,
+  and a continuous patient-versus-healthy-reference monitor. It is not CFD,
+  it does not simulate stent mechanics, the patients are synthetic, and it
+  is not a medical device."
 
 ---
 
@@ -206,11 +177,11 @@ It is the Random Forest's `predict_proba` value for the predicted class:
 the average over the 300 trees of each tree's probability for that class
 (`backend/app/services/inference.py`). It measures how strongly the
 forest agrees on synthetic data. It is not a clinical probability, and it
-is not a calibrated risk. For example, 67.7% on the stented case means
-the forest is split near the healthy/mild boundary.
+is not a calibrated risk. For example, about 68% for the 0.85-effectiveness
+patient means the forest is split near the healthy/mild boundary.
 
-**Q6. Why does the stented case come out as "healthy" when its label is
-mild?**
+**Q6. Why does the 0.85-effectiveness patient come out as "healthy" when
+its label is mild?**
 The residual is 80% × (1 − 0.85) = 12%, just above the 10% healthy/mild
 cut-off. All of the test-set error (30 of 387 rows) is healthy/mild
 confusion, so this boundary case is the model's known weakness, not a
@@ -241,3 +212,25 @@ That has not been established. Every training row, and every evaluation
 label, comes from the same synthetic simulator, so all reported metrics
 measure agreement with that simulator, never with real outcomes
 (`docs/limitations.md`).
+
+**Q11. How is the healthy reference computed?**
+When monitoring starts, the backend takes the patient's own simulation
+configuration — same vessel radius and length, same heart rate, inlet flow
+and duration — sets the stenosis to 0% and removes the stent, and runs it
+through exactly the same simulator call (`healthy_reference.py` →
+`_run_scenario` → `simulate()`). Both runs share one time grid, so every
+frame pairs the patient and the reference at the same instant, and the
+comparison block is simple arithmetic on the two. It is a simulated
+comparator, never a real patient or a population norm.
+
+**Q12. Why does continuous streaming repeat cardiac cycles?**
+The simulator computes a whole trajectory in one algebraic pass; there is
+no solver to keep stepping. Every value in it is a function of the
+periodic flow waveform, so after Phase 3's two warm-up beats the
+trajectory is an exact steady state. The backend therefore repeats the
+largest whole number of cycles the 10 s run contains (ten beats, 1.6–9.6 s)
+with `t` counting up monotonically. Because the loop is a whole number of
+periods, the beat after the seam is exactly the beat that would follow, so
+there is no jump; a 120 s test run confirmed it. The trade-off, stated in
+`docs/limitations.md`: nothing evolves over time — a long session shows the
+same beat repeated.

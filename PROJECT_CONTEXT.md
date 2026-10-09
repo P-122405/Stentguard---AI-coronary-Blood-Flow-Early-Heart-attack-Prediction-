@@ -18,7 +18,11 @@ the ML prediction to a React dashboard over a FastAPI REST + WebSocket
 backend. A separate "clinical" layer lets a user record synthetic
 patients/procedures/vessels/lesions/stents in SQLite and derive a
 patient-specific simulation from that recorded data instead of a preset
-scenario. **It is explicitly not a medical device**: every simulated
+scenario. The dashboard is a patient-first, continuous monitor: a
+stented patient's live pressure, flow and vessel shape are streamed
+without a time limit next to a "Healthy reference (simulated)" of the
+same vessel, with backend-computed differences and an overall status.
+**It is explicitly not a medical device**: every simulated
 value, every prediction, and every "clinical" record is synthetic,
 non-clinically-validated, and the codebase enforces a non-clinical
 disclaimer end-to-end (UI banner, every prediction-carrying API field,
@@ -104,7 +108,11 @@ ml/stentguard_ml/              ML pipeline (depends on datasets/ and simulation/
 backend ↔ simulation bridge (not a separate package, but a real seam):
   backend/app/services/clinical_scenario.py   Vessel+Lesion+Stent SQLite rows -> ScenarioConfig
   backend/app/services/vessel_geometry_payload.py  SimulationSession -> wire-format VesselGeometryPayload
-  backend/app/services/simulation_stream.py   WebSocket replay loop + throttled SQLite monitoring writes
+  backend/app/services/simulation_stream.py   Continuous WebSocket stream (whole-cycle loop) + reference/comparison
+                                               frame blocks + throttled SQLite monitoring writes + stop-on-disconnect
+  backend/app/services/healthy_reference.py   ScenarioConfig -> same vessel, 0% stenosis, no stent
+  backend/app/services/comparison.py          Comparison arithmetic + synthetic status thresholds (named constants)
+  backend/app/services/patient_overview.py    Patient list rows for GET /monitoring/patient-overview
 
 frontend/src/
   main.tsx, App.tsx          Entry point + top-level layout (Disclaimer, StatusOverview, SimulationPanel)
@@ -115,10 +123,12 @@ frontend/src/
   hooks/useSimulationStream.ts  Raw WebSocket lifecycle + StreamFrame runtime validation
   hooks/useSimulation.ts       Session state machine (idle/starting/connecting/running/paused/stopping/stopped/error) built on the stream hook
   hooks/useMetricsHistory.ts   Accumulates bounded StreamFrame history (600 pts) + fetches GET /metrics once per session
-  components/SimulationPanel.tsx   The main dashboard: owns useSimulation()/useMetricsHistory(), lays out every other component
-  components/ClinicalContextPanel.tsx  Patient/procedure/vessel/lesion/stent selection + creation forms
-  components/VesselCanvas.tsx      Canvas 2D vessel render from the real backend-derived geometry
-  components/MetricsPanel.tsx      Inline-SVG pressure/flow line charts + session-summary metric grid
+  components/SimulationPanel.tsx   The patient-first dashboard: patient list -> Start Monitoring -> live patient vs reference
+  components/PatientList.tsx       Patient list (vessel, lesion, stent model/effectiveness/deployment state, monitorability)
+  components/ComparisonPanel.tsx   Backend comparison block, overall status (text + symbol), elapsed clock
+  components/ClinicalContextPanel.tsx  Patient/procedure/vessel/lesion/stent creation forms (in the collapsed "Add patient" section)
+  components/VesselCanvas.tsx      Canvas 2D vessel render from the real backend-derived geometry (patient + reference, shared scale)
+  components/MetricsPanel.tsx      Inline-SVG pressure/flow charts, patient solid vs reference dashed + session-summary grid
   components/MLPredictionPanel.tsx ML flow-state + confidence display (reads the WS stream's own prediction, never calls POST /ml/predict)
   components/StatusOverview.tsx    Backend health/model/dataset status strip
   components/DisclaimerBanner.tsx  Always-rendered non-clinical disclaimer
@@ -127,6 +137,7 @@ frontend/src/
 config/scenarios/*.yaml      5 preset scenarios (healthy, mild, moderate, severe, stented) — validated at startup
 scripts/generate_dataset.py  Phase-3 dataset-generation CLI (sampling -> simulate -> window -> split -> validate -> write)
 scripts/train_baseline.py    Training-pipeline CLI (load -> select -> refit -> evaluate -> persist -> write experiment record)
+scripts/seed_demo_patients.py  Four synthetic stented demo patients (idempotent; --reset removes only them)
 data/                        Generated datasets (gitignored except .gitkeep; regenerable)
 models/                      Trained model artifacts (gitignored except .gitkeep; regenerable)
 experiments/                 COMMITTED reproducibility manifests (small JSON/SVG, never the model binary or dataset itself)
@@ -151,12 +162,14 @@ POST /simulation/start ─▶ SimulationSessionStore.start()
                           └─▶ caches SimulationResult in-memory, returns {session_id, ws_url}
 
 WS /simulation/{id}/stream ─▶ simulation_stream.stream_session()
-                               replays the cached trajectory at ~25 Hz, 1:1 sim:wall-clock,
-                               computing ml_prediction via InferenceService.predict()
+                               streams at ~25 Hz, 1:1 sim:wall-clock, continuously: after the
+                               first pass it repeats whole post-warm-up cardiac cycles until
+                               stop/disconnect; ml_prediction via InferenceService.predict()
                                (frozen RandomForestClassifier, models/random_forest_v1/)
-                               on each completed feature window
+                               re-scored once per new feature window
                           ◀─ StreamFrame JSON (t, pressure, flow, geometry, vessel_geometry,
-                             ml_prediction, ml_available) pushed to the browser every tick
+                             ml_prediction, ml_available, velocity, reference, comparison,
+                             ml_window_index) pushed to the browser every tick
 
 Browser renders:        useSimulationStream → useSimulation → SimulationPanel
                          → VesselCanvas (geometry) + MetricsPanel (history) + MLPredictionPanel
@@ -178,7 +191,8 @@ POST /monitoring/sessions/{id}/start
 While that WS stream runs AND monitoring_session_id is set:
    simulation_stream._record_monitoring_snapshot() throttles writes into
    measurements (≤1/simulated-second), predictions (only on class/confidence
-   change), and events (only on a transition INTO "severe") — all SQLite,
+   change), and events (a transition INTO "severe", or a change of the
+   comparison status level) — all SQLite,
    all read back via GET /monitoring/sessions/{id}/{measurements,predictions,events}
 ```
 
@@ -199,7 +213,7 @@ route (deliberate MVP/Core scope, not an oversight — see §7).
 | `GET /scenarios/{scenario_id}` | Full config for one scenario (404 if unknown) |
 | `POST /simulation/start` `{scenario_id}` | Runs the simulator synchronously, returns `{session_id, scenario_id, status, ws_url}` |
 | `POST /simulation/{session_id}/stop` | Idempotent stop |
-| `WS /simulation/{session_id}/stream` | Replays the cached trajectory; client sends `{"action":"pause"\|"resume"\|"stop"}`; closes 4404 (unknown) / 4409 (already stopped) |
+| `WS /simulation/{session_id}/stream` | Continuous stream (repeats whole cardiac cycles) with healthy reference + comparison per frame; client sends `{"action":"pause"\|"resume"\|"stop"}`; disconnect stops the session; closes 4404 (unknown) / 4409 (already stopped) |
 | `GET /metrics/{session_id}` | Session-level pressure/flow/velocity/resistance summary |
 | `POST /ml/predict` `{17 features}` | One-off inference against the frozen model (422 on validation failure, with `code` field) |
 | `GET /ml/models` | Served model's manifest (version, hyperparameters, test metrics, feature schema) |
@@ -225,7 +239,8 @@ route (deliberate MVP/Core scope, not an oversight — see §7).
 | `GET /monitoring/sessions/{session_id}/measurements` | All recorded measurements |
 | `GET /monitoring/sessions/{session_id}/measurements/recent?limit=50` | Most recent N, chronological |
 | `GET /monitoring/sessions/{session_id}/predictions` | Prediction history (each row carries the disclaimer) |
-| `GET /monitoring/sessions/{session_id}/events` | Event history (currently only `flow_state_severe` transitions are ever written) |
+| `GET /monitoring/sessions/{session_id}/events` | Event history (`flow_state_severe` and `comparison_status_changed`) |
+| `GET /monitoring/patient-overview` | Patient list for the dashboard: latest vessel, lesion, deployed stent, `monitorable` + reason |
 
 Full request/response field documentation: `docs/api.md`.
 
@@ -287,8 +302,8 @@ npm install
 npm run dev        # Vite dev server at http://localhost:5173
 
 # Tests
-pytest                                 # backend + ml + simulation + datasets + integration (1552 passing as of 2026-10-09)
-cd frontend && npm test                # vitest run (235 passing as of 2026-10-09)
+pytest                                 # backend + ml + simulation + datasets + integration (1605 passing as of 2026-10-09)
+cd frontend && npm test                # vitest run (282 passing as of 2026-10-09)
 cd frontend && npm run typecheck       # tsc -b
 cd frontend && npm run build           # tsc -b && vite build
 ```

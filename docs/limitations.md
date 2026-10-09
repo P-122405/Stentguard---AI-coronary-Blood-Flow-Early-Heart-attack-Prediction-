@@ -277,8 +277,8 @@ Each item is tagged with its status:
   patient/procedure field — verified directly in
   `tests/integration/test_clinical_simulation_integration.py`.
 - **`SimulationSessionStore` is in-memory; a `MonitoringSession` can
-  outlive it** (implemented, scope-limited). A backend restart, or the
-  simulation naturally completing, empties the in-memory store while the
+  outlive it** (implemented, scope-limited). A backend restart empties the
+  in-memory store while the
   persisted `MonitoringSession` row remains — `GET /monitoring/sessions/
   by-simulation/{id}`'s own `simulation_session_live: false` is the
   explicit, non-error signal for this "stale" case.
@@ -288,6 +288,56 @@ Each item is tagged with its status:
   simulation_stream.py`), gated on a session having a linked
   `MonitoringSession`; there is no REST path for a client to record one
   directly.
+
+## Continuous monitoring and healthy-reference limitations
+
+- **Continuous streaming repeats a steady state; nothing evolves over
+  time** (implemented, scope-limited). After the first pass, the stream
+  replays a whole number of cardiac cycles of the same cached 10 s
+  trajectory. That is exact for this model (every quantity is periodic in
+  the flow waveform), but it means a long session shows the same beats
+  over and over: no drift, no restenosis, no heart-rate change, no event
+  that develops over minutes.
+- **ML re-scoring on every window returns the same answer** (implemented,
+  scope-limited). The prediction is re-scored once per new feature window
+  for the whole session, but every window of a periodic trajectory has the
+  same features, so the class and confidence do not change within a
+  session.
+- **The overall status is constant within a session** (implemented,
+  scope-limited). It is decided by the patient/reference pressure-drop
+  ratio, which equals the resistance ratio and does not vary over the
+  cardiac cycle. A `comparison_status_changed` event therefore records at
+  most one level per session in practice (at session start, when the
+  patient starts outside the healthy range).
+- **Status thresholds are synthetic and geometry-dependent** (implemented,
+  scope-limited). The 1.08 / 3.25 ratio thresholds are the default demo
+  vessel's ratios (2.0 mm x 40 mm, 6 mm lesion) at the synthetic 10% and
+  50% class boundaries. For another vessel or lesion length the same ratio
+  corresponds to a different narrowing. They are not clinical thresholds.
+- **Flow difference is always zero** (implemented, scope-limited). Flow is
+  the imposed input of this 0D model, identical for patient and reference;
+  only pressure (and stenosis velocity) can differ. The flow difference is
+  reported, not hidden, but it carries no information.
+- **Pressure differences are small in absolute terms** (implemented, an
+  observed result). The inlet pressure is the fixed 60 mmHg outlet
+  pressure plus a small drop, so even the failing demo stent (56% residual)
+  differs from the reference by about 1.8 mmHg at peak flow. The
+  pressure-drop ratio is the informative number.
+- **The healthy reference is a simulated comparator, not a population
+  norm** (implemented, scope-limited). It is the same vessel simulated
+  with 0% stenosis and no stent — never real patient data — and is
+  labelled "Healthy reference (simulated)" everywhere.
+- **One vessel per patient on the dashboard** (implemented, scope-limited).
+  The patient list and Start Monitoring use each patient's most recently
+  created vessel; other vessels are not offered.
+- **No reconnect grace period** (implemented, by design). A disconnect
+  stops the session (and its monitoring session) immediately; a page
+  reload starts a new session rather than resuming the old one.
+- **Stented-preset boundary case** — see the ML section above: a 12%
+  residual is labelled mild but predicted healthy (~68%); the comparison
+  status for the same vessel is "deviating" (ratio 1.10, just above the
+  1.08 threshold), so the ML panel and the comparison panel can disagree
+  for this case.
 
 ## Clinical / generalization limitations
 
