@@ -75,6 +75,13 @@ Each item is tagged with its status:
   by the frozen Random Forest; moderate and severe are perfectly separated
   on this split (`docs/ml_methodology.md` §6, confusion matrix). This is the
   actual behavior of the shipped artifact, not illustrative.
+  - *Observed example — stented preset (verification run 2026-10-08).* The
+    `stented` preset (80% stenosis, stent effectiveness 0.85, so 12%
+    residual) is labelled `mild` by `classify_severity()` but is predicted
+    `healthy` at about 68% confidence (0.677) by the served model, because
+    12% sits just above the 10% healthy/mild cut-off. This is an instance of
+    the confusion above, not a separate defect; the model was not retrained
+    to change it.
 - **Leakage exclusion is mechanical, not just documented** (implemented).
   `stenosis_percentage` and other ground-truth-derived columns are checked
   by `datasets.stentguard_datasets.validation.check_leakage_columns` at
@@ -109,6 +116,15 @@ Each item is tagged with its status:
   to an independent recomputation and to the values behind the already-committed
   plots. All six pre-existing fields were preserved exactly; nothing was
   retrained, and no other frozen artifact changed.
+- **Calibration figures are in-sample, and the UI confidence is
+  uncalibrated** (implemented, scope-limited). The stored Brier scores and
+  reliability curves score the served model — the winner refit on
+  train + validation — against the validation split, i.e. on data it was
+  trained on. They are optimistic and are not evidence of calibration on
+  unseen data. The confidence shown in the UI/API is an uncalibrated forest
+  vote share (`predict_proba` of the predicted class, averaged over 300
+  trees). The test split was deliberately not reused to recompute them
+  (`docs/ml_methodology.md` §7).
 - **No held-out physiological ground truth** (explicitly out of scope). All
   metrics measure agreement with the simulator's own synthetic labels, never
   against a real diagnostic outcome.
@@ -182,6 +198,13 @@ Each item is tagged with its status:
   test-time warnings from third-party libraries, not StentGuard code, and do
   not currently fail any test.
 
+- **6 open `npm audit` findings, all in development tooling** (explicitly
+  deferred). They are in vite/vitest and their transitive dependencies
+  (esbuild, vite-node, @vitest/mocker, tinypool); none ship in the
+  production bundle, which contains only react/react-dom. Fixing them
+  requires major-version upgrades (vite 8, vitest 5) that were deliberately
+  deferred.
+
 ## Reproducibility / frozen-artifact constraints
 
 - **`models/`, `data/generated/`, `data/processed/` are gitignored and
@@ -193,10 +216,14 @@ Each item is tagged with its status:
   retraining the model requires explicitly running
   `scripts/generate_dataset.py` / `scripts/train_baseline.py` — nothing in
   the serving or documentation path does this implicitly or silently.
-- **Hashes reproduce only under pinned library versions.** Results are
-  deterministic for a fixed seed and the pinned library versions in
-  `requirements-lock.txt`; metrics reproduce across versions, but artifact
-  hashes and `created_at` timestamps do not.
+- **Committed hashes come from a different environment than the
+  lockfile** (implemented, scope-limited). The committed experiment record
+  was produced on Python 3.12.3 with numpy 2.5.2, scikit-learn 1.9.0 and
+  joblib 1.5.3 (model hash `24f73474…`). `requirements-lock.txt` pins the
+  Python 3.11.9 environment the project is developed and demonstrated on
+  (model hash `6dc2c742…`). Both give identical validation and test
+  metrics; only the serialized artifact hash and `created_at` timestamps
+  differ.
 - **`load_model` re-validates on every load** (implemented). A loaded
   model's feature schema, `n_features_in_`, and checked hyperparameters must
   match its manifest, or loading fails loudly (`ml.stentguard_ml.persistence`).

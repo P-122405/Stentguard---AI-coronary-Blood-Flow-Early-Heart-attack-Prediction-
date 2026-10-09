@@ -153,8 +153,8 @@ Time-series values and summary metrics are always kept in separate containers.
 
 ## 9. Validation plan
 
-Implemented in `tests/simulation/` (58 tests). Each test is traceable to one
-of the following, numbered as in the Phase 2 brief:
+Implemented in `tests/simulation/` (171 tests as of 2026-10-09). The
+validation items below, numbered as in the Phase 2 brief, are each covered there:
 
 1. Healthy stenosis (0%) → effective radius == baseline radius, exactly.
 2. Increasing stenosis → strictly decreasing effective radius.

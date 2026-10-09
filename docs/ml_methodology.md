@@ -193,6 +193,23 @@ verified byte-for-value identical to an independent recomputation. Prior to
 this step, `metrics.json` predated the capability that persists these two
 sections; see `docs/limitations.md` for the historical note.
 
+**Calibration figures are in-sample for the served model.** The stored
+Brier scores and reliability curves are computed by
+`experiment_record._compute_importance_and_calibration`, which loads the
+persisted model via `persistence.load_model` and passes it to
+`evaluation.calibration.analyze_random_forest_calibration`, which scores
+`predict_proba(dataset.X_val)`. That persisted model is the winner **refit on
+train + validation** (`persistence.build_and_save_final_model` →
+`model_selection.refit_winner_on_train_and_val` → `save_model(refit, …)`),
+not the train-only candidate. The calibration figures (macro Brier score
+≈ 2.6 × 10⁻⁸) are therefore measured on data the final model was trained
+on: they are optimistic and are not evidence of calibration on unseen data.
+The same applies to the validation-split feature importances. They were
+deliberately not recomputed on the test split, which stays evaluated exactly
+once (§6). The confidence shown in the UI and API is the forest's
+`predict_proba` value for the predicted class — an uncalibrated vote share
+averaged over the 300 trees, not a calibrated probability.
+
 ## 8. Experiment records (Section 30)
 
 Two experiment records exist, each a pointer-plus-summary — never a
@@ -218,21 +235,21 @@ of the exact `features.parquet`/`metadata.json` files used), and software
 versions actually recorded at persist time. The committed experiment record
 (`experiments/exp_0.1.0_random_forest_v1/manifest.json`) records the
 environment that produced the committed `model_sha256`: Python 3.12.3,
-`numpy 2.5.2`, `scikit-learn 1.9.0`, `joblib 1.5.3`. Those library versions
-are pinned in `requirements-lock.txt`. A local regeneration writes whatever
-versions are installed into the gitignored `models/random_forest_v1/manifest.json`
-(for example, Python 3.11.9 / `numpy 2.4.6` / `scikit-learn 1.9.1` /
-`joblib 1.6.0` on the development machine).
+`numpy 2.5.2`, `scikit-learn 1.9.0`, `joblib 1.5.3` (model hash
+`24f73474…`). A local regeneration writes whatever versions are installed
+into the gitignored `models/random_forest_v1/manifest.json`.
 
-**What reproduces and what does not.** Results are deterministic for a fixed
-seed and the pinned library versions in `requirements-lock.txt`; metrics
-reproduce across versions, but artifact hashes and `created_at` timestamps do
-not. Concretely, regenerating with seed 20260823 under Python 3.11.9 /
-scikit-learn 1.9.1 reproduced every selection and test metric in §6 exactly
-(validation macro-F1 0.5727 / 0.8597 / 0.8539, test accuracy 0.9225, test
-macro-F1 0.9242), but produced a `model.joblib` whose SHA-256 differs from
-the committed `model_sha256`, because a different scikit-learn/numpy version
-serializes the fitted forest to different bytes.
+**Two environments, one set of metrics.** `requirements-lock.txt` is a full
+`pip freeze` of the Python 3.11.9 environment the project is developed and
+demonstrated on (`numpy 2.4.6`, `scikit-learn 1.9.1`, `joblib 1.6.0`). With
+seed 20260823, a fresh install from that lockfile regenerates the dataset and
+retrains to model hash `6dc2c742…` (verified 2026-10-09). Both environments
+give identical validation and test metrics (validation macro-F1
+0.5727 / 0.8597 / 0.8539, test accuracy 0.9225, test macro-F1 0.9242); only
+the serialized artifact hash and `created_at` timestamps differ, because
+different scikit-learn/numpy versions serialize the same fitted forest to
+different bytes. The committed experiment manifests are left as produced on
+3.12.3 rather than overwritten.
 
 `ml.stentguard_ml.persistence.load_model` re-validates a loaded model against
 its manifest on every load (feature schema, `n_features_in_`, and the

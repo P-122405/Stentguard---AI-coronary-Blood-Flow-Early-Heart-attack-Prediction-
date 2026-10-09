@@ -57,8 +57,8 @@ design-rationale context.
 
 ## Current capabilities
 
-Every item below is exercised by an automated test (`tests/`, 1473 passing
-as of this writing — see [Testing](#testing)):
+Every item below is exercised by an automated test (`tests/`, 1552 passing
+as of 2026-10-09 — see [Testing](#testing)):
 
 - **Clinical record-keeping** — create/retrieve patients, procedures, and
   vessels (with lesions/stents), and a `MonitoringSession` lifecycle
@@ -90,9 +90,10 @@ as of this writing — see [Testing](#testing)):
   version, size, and class balance.
 - **Experiment records** — committed, SHA-256-pinned reproducibility
   manifests for both the dataset-generation run and the model-training run.
-  The hashes identify the exact artifacts that were committed; they are
-  only expected to match on regeneration under the pinned library versions
-  in `requirements-lock.txt` (metrics match on any version).
+  The hashes identify the exact artifacts that were committed, which were
+  produced on Python 3.12.3; a regeneration under `requirements-lock.txt`
+  (Python 3.11.9) gives identical metrics but different hashes (see
+  "Exact reproduction" below).
 - **Feature importance & calibration** — native + permutation feature
   importance and one-vs-rest calibration curves for the frozen model, both
   persisted in the committed experiment record's `metrics.json` and
@@ -143,15 +144,21 @@ Neither `pandas` nor `scipy` is imported by any code path
 simulator is pure-Python arithmetic) — both were removed from
 `pyproject.toml`'s dependency list rather than left as dead declarations.
 
-**Exact reproduction.** To reproduce the committed artifact hashes, also run
+**Exact reproduction.** On Python 3.11.9, install the full pinned
+environment instead of the `pip install` line above:
 
 ```bash
 pip install -r requirements-lock.txt
 ```
 
-which pins the numpy / scikit-learn / joblib versions recorded in the
-committed experiment manifest (these need Python 3.12; the committed run
-used 3.12.3). Results are deterministic for a fixed seed and the pinned library versions in `requirements-lock.txt`; metrics reproduce across library versions, but artifact hashes and `created_at` timestamps do not.
+`requirements-lock.txt` is a full `pip freeze` of the Python 3.11.9
+environment the project is developed and demonstrated on (numpy 2.4.6,
+scikit-learn 1.9.1, joblib 1.6.0). Regenerating the dataset and retraining
+with it produces model hash `6dc2c742…`. The committed experiment record in
+`experiments/` was produced on Python 3.12.3 with numpy 2.5.2, scikit-learn
+1.9.0 and joblib 1.5.3 (model hash `24f73474…`). Both environments give
+identical validation and test metrics; only the serialized artifact hash and
+`created_at` timestamps differ.
 
 **Frontend** (from `frontend/`):
 
@@ -163,6 +170,11 @@ npm run dev       # Vite dev server, http://localhost:5173
 The frontend's default `VITE_API_BASE_URL` (`http://localhost:8000`) and the
 backend's default CORS allow-list (`http://localhost:5173`) are meant to be
 used together unmodified — see `frontend/.env.example` and `.env.example`.
+
+`npm audit` reports 6 remaining findings, all in vite/vitest development
+tooling; none ship in the production bundle, and fixing them needs
+major-version upgrades (vite 8, vitest 5) that were deliberately deferred
+(see `docs/limitations.md`).
 
 ## Clinical + simulation demo walkthrough
 
@@ -241,8 +253,8 @@ npm run typecheck # tsc -b
 npm run build     # tsc -b && vite build
 ```
 
-As of this writing, `pytest` reports **1494 passed** and `npm test`
-(`frontend/`) reports **218 passed** — a snapshot at the time this document
+As of 2026-10-09, `pytest` reports **1552 passed** and `npm test`
+(`frontend/`) reports **235 passed** — a snapshot at the time this document
 was written, not a guaranteed count going forward.
 
 ## ML / evaluation artifacts

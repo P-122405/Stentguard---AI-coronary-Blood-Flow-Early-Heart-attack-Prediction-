@@ -230,12 +230,11 @@ thing. Leakage is checked separately and mechanically, so the gap is not
 a sign of a labelling error (`docs/limitations.md`, ML section).
 
 **Q9. Is the result reproducible?**
-Results are deterministic for a fixed seed and the pinned library
-versions in `requirements-lock.txt`. Metrics reproduce across versions,
-but artifact hashes and `created_at` timestamps do not. Regenerating with
-seed 20260823 on a different scikit-learn version gave exactly the same
-validation and test metrics but a different model-file hash
-(`docs/ml_methodology.md` §9).
+The committed experiment record was produced on Python 3.12.3 (model hash
+`24f73474…`), while `requirements-lock.txt` pins the Python 3.11.9
+environment used for development and this demo (model hash `6dc2c742…`).
+Both give identical validation and test metrics; only the serialized
+model's hash and timestamps differ (`docs/ml_methodology.md` §9).
 
 **Q10. Would this work on real patients?**
 That has not been established. Every training row, and every evaluation
