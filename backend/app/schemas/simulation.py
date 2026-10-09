@@ -227,6 +227,42 @@ class ReferenceFrame(BaseModel):
 ComparisonStatus = Literal["within healthy range", "deviating", "significantly deviating"]
 
 
+class ProgressionFrame(BaseModel):
+    """Simulated progression (time-compressed, synthetic) at one frame:
+    the stent effectiveness and residual narrowing of the step being
+    streamed (`backend.app.services.progression`). A prescribed schedule,
+    not a biological model; its time scale is arbitrary."""
+
+    label: str
+    effectiveness: float
+    residual_stenosis_pct: float
+    fraction_complete: float = Field(..., ge=0.0, le=1.0)
+    active: bool
+    """True until the final effectiveness is reached; then the final step
+    is held for the rest of the session."""
+    start_effectiveness: float
+    final_effectiveness: float
+    duration_s: float
+    shape: Literal["linear", "sigmoid"]
+
+
+TrendDirection = Literal["rising", "stable", "falling"]
+
+
+class TrendFrame(BaseModel):
+    """Trend of the patient/reference pressure-drop ratio over the last
+    `window_s` (at most 10) simulated seconds. `seconds_to_next_threshold`
+    is a linear extrapolation to `next_threshold` -- a straight-line
+    estimate with no validated predictive value -- and is `None` unless
+    the ratio is rising and below the top threshold."""
+
+    direction: TrendDirection
+    rate_per_s: float
+    window_s: float
+    next_threshold: float | None = None
+    seconds_to_next_threshold: float | None = None
+
+
 class ComparisonSummary(BaseModel):
     """Patient vs. healthy reference values that are constant over a
     session (comparison view). Every value is read from, or is plain
@@ -305,8 +341,17 @@ class ComparisonFrame(BaseModel):
     moderate/severe <-> significantly deviating -- the thresholds sit at
     those class boundaries). `None` before the first prediction."""
     summary: ComparisonSummary
-    """Comparison view: per-session patient vs. reference values that do
-    not change from frame to frame (computed once per connection)."""
+    """Comparison view: patient vs. reference values that do not change
+    from frame to frame -- for a session with a simulated progression,
+    those of the progression step currently streamed."""
+    progression: ProgressionFrame | None = None
+    """Simulated progression (time-compressed, synthetic) state at this
+    frame; `None` when the stent has no progression. Nested here rather
+    than at the top level of the frame so the frame's top-level shape is
+    unchanged for every existing client."""
+    trend: TrendFrame | None = None
+    """Trend of `pressure_drop_ratio` over the last 10 simulated seconds,
+    computed in the backend on every frame."""
 
 
 class VesselGeometryPoint(BaseModel):

@@ -295,6 +295,37 @@ export interface ComparisonFrame {
   /** Whether the ML class is in the same band as `status`; `null` before the first prediction. */
   ml_agrees_with_status: boolean | null;
   summary: ComparisonSummary;
+  /** Simulated progression (time-compressed, synthetic) state; null when the stent has none. */
+  progression?: ProgressionFrame | null;
+  /** Trend of `pressure_drop_ratio` over the last 10 simulated seconds, computed in the backend. */
+  trend?: TrendFrame | null;
+}
+
+/** Mirrors `ProgressionFrame`: the step currently streamed. A prescribed,
+ * time-compressed synthetic schedule -- not a biological model. */
+export interface ProgressionFrame {
+  label: string;
+  effectiveness: number;
+  residual_stenosis_pct: number;
+  fraction_complete: number;
+  active: boolean;
+  start_effectiveness: number;
+  final_effectiveness: number;
+  duration_s: number;
+  shape: "linear" | "sigmoid";
+}
+
+export type TrendDirection = "rising" | "stable" | "falling";
+export const TREND_DIRECTIONS: readonly TrendDirection[] = ["rising", "stable", "falling"];
+
+/** Mirrors `TrendFrame`. `seconds_to_next_threshold` is a linear
+ * extrapolation, not a prediction; null unless rising below the top band. */
+export interface TrendFrame {
+  direction: TrendDirection;
+  rate_per_s: number;
+  window_s: number;
+  next_threshold: number | null;
+  seconds_to_next_threshold: number | null;
 }
 
 /** Mirrors `ComparisonSummary`: per-session patient vs. reference values,

@@ -124,3 +124,59 @@ describe("StreamFrame parity: comparison view fields", () => {
     expect(isStreamFrame(frame)).toBe(false);
   });
 });
+
+describe("StreamFrame parity: progression and trend blocks", () => {
+  it("the real backend frame carries a progression and a trend block", () => {
+    const comparison = clone().comparison as Record<string, Record<string, unknown>>;
+    expect(comparison.progression.label).toBe("Simulated progression (time-compressed, synthetic)");
+    expect(comparison.trend.direction).toBe("rising");
+    expect(isStreamFrame(sampleFrame)).toBe(true);
+  });
+
+  it("accepts a frame without a progression (null) and from an older backend (absent)", () => {
+    for (const value of [null, undefined]) {
+      const frame = clone();
+      const comparison = frame.comparison as Record<string, unknown>;
+      if (value === undefined) {
+        delete comparison.progression;
+        delete comparison.trend;
+      } else {
+        comparison.progression = null;
+        comparison.trend = null;
+      }
+      expect(isStreamFrame(frame)).toBe(true);
+    }
+  });
+
+  it.each([
+    "label",
+    "effectiveness",
+    "residual_stenosis_pct",
+    "fraction_complete",
+    "active",
+    "start_effectiveness",
+    "final_effectiveness",
+    "duration_s",
+    "shape",
+  ])("rejects a progression block missing %s", (field) => {
+    expect(isStreamFrame(without(["comparison", "progression", field]))).toBe(false);
+  });
+
+  it.each(["direction", "rate_per_s", "window_s", "next_threshold", "seconds_to_next_threshold"])(
+    "rejects a trend block missing %s",
+    (field) => {
+      expect(isStreamFrame(without(["comparison", "trend", field]))).toBe(false);
+    }
+  );
+
+  it("rejects an unknown trend direction and accepts every documented one", () => {
+    for (const direction of ["rising", "stable", "falling"]) {
+      const frame = clone();
+      ((frame.comparison as Record<string, unknown>).trend as Record<string, unknown>).direction = direction;
+      expect(isStreamFrame(frame)).toBe(true);
+    }
+    const frame = clone();
+    ((frame.comparison as Record<string, unknown>).trend as Record<string, unknown>).direction = "up";
+    expect(isStreamFrame(frame)).toBe(false);
+  });
+});

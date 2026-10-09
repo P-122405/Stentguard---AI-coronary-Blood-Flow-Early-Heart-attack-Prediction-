@@ -33,6 +33,7 @@ from datetime import datetime, timezone
 from backend.app.schemas.scenario import ScenarioConfig
 from backend.app.schemas.simulation import SessionStatus
 from backend.app.services.healthy_reference import healthy_reference_config
+from backend.app.services.progression import ProgressionPlan, ProgressionSpec, build_progression_plan
 from simulation.stentguard_sim.dense_vessel_state import DEFAULT_DENSE_NODE_COUNT, dense_vessel_state_from_result
 from simulation.stentguard_sim.results import SimulationResult
 from simulation.stentguard_sim.scenarios.presets import simulate, simulate_after_stent
@@ -89,6 +90,11 @@ class SimulationSession:
     stent (`healthy_reference.healthy_reference_config`), simulated
     through the same `_run_scenario` path at `start()` time. It shares
     the patient run's time grid, so index `i` of both is the same `t`."""
+    progression: "ProgressionPlan | None" = None
+    """Simulated progression (time-compressed, synthetic): the precomputed
+    step plan (`backend.app.services.progression`) when the session's stent
+    has a progression; `None` otherwise, and then nothing about the
+    session differs from before. `result` is the plan's first step."""
 
 
 def dense_vessel_state_for_session(
@@ -196,7 +202,13 @@ class SimulationSessionStore:
     def __init__(self) -> None:
         self._sessions: dict[str, SimulationSession] = {}
 
-    def start(self, scenario_config: ScenarioConfig, *, monitoring_session_id: str | None = None) -> SimulationSession:
+    def start(
+        self,
+        scenario_config: ScenarioConfig,
+        *,
+        monitoring_session_id: str | None = None,
+        progression: "ProgressionSpec | None" = None,
+    ) -> SimulationSession:
         """Run `scenario_config` (via the real simulator) and register
         a new session for it. Never reuses or mutates an existing
         session; always a fresh session_id.
@@ -206,8 +218,18 @@ class SimulationSessionStore:
         docstring). Omitted by the plain `POST /simulation/start`
         caller (`backend.app.api.simulation`), unchanged; supplied by
         `backend.app.api.monitoring.start_monitoring_session`.
+
+        `progression`: optional simulated progression (time-compressed,
+        synthetic). Its steps are precomputed here (~170 ms for a 180 s
+        progression at 75 bpm). Every caller is a sync route, which
+        FastAPI runs in its threadpool, so this never blocks the event loop.
         """
-        result = _run_scenario(scenario_config)
+        plan = None
+        if progression is not None:
+            plan = build_progression_plan(scenario_config, progression, _run_scenario)
+            result = plan.steps[0].result
+        else:
+            result = _run_scenario(scenario_config)
         reference_result = _run_scenario(healthy_reference_config(scenario_config))
         session = SimulationSession(
             session_id=str(uuid.uuid4()),
@@ -218,6 +240,7 @@ class SimulationSessionStore:
             stent_effectiveness=scenario_config.stent.effectiveness if scenario_config.stent.present else None,
             monitoring_session_id=monitoring_session_id,
             reference_result=reference_result,
+            progression=plan,
         )
         self._sessions[session.session_id] = session
         return session

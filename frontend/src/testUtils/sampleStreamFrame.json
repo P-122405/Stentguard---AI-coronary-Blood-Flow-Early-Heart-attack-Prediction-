@@ -394,6 +394,24 @@
       "resistance_ratio": 1.5515451203888846,
       "within_healthy_range_max_ratio": 1.08,
       "deviating_max_ratio": 3.25
+    },
+    "progression": {
+      "label": "Simulated progression (time-compressed, synthetic)",
+      "effectiveness": 0.589,
+      "residual_stenosis_pct": 32.88,
+      "fraction_complete": 0.0366666666666667,
+      "active": true,
+      "start_effectiveness": 0.6,
+      "final_effectiveness": 0.3,
+      "duration_s": 60.0,
+      "shape": "linear"
+    },
+    "trend": {
+      "direction": "rising",
+      "rate_per_s": 0.02,
+      "window_s": 10.0,
+      "next_threshold": 3.25,
+      "seconds_to_next_threshold": 84.5
     }
   },
   "ml_window_index": 2

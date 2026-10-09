@@ -25,6 +25,7 @@ import pytest
 import backend.app.schemas.simulation as schemas
 import backend.app.services.simulation_stream as stream_module
 from backend.app.schemas.scenario import ScenarioConfig, StenosisConfig, StentConfig, VesselConfig
+from backend.app.services.progression import ProgressionSpec
 from backend.app.services.simulation_session import SimulationSessionStore
 from backend.app.services.vessel_geometry_payload import (
     build_reference_vessel_geometry_payload,
@@ -47,6 +48,8 @@ PARITY_MODELS = [
     "ReferenceFrame",
     "ComparisonFrame",
     "ComparisonSummary",
+    "ProgressionFrame",
+    "TrendFrame",
 ]
 
 
@@ -61,6 +64,13 @@ def test_pydantic_and_typescript_fields_match(name):
     source = TYPES_TS.read_text(encoding="utf-8")
     model = getattr(schemas, name)
     assert _ts_interface_fields(source, name) == set(model.model_fields)
+
+
+def test_trend_direction_literal_matches_typescript():
+    source = TYPES_TS.read_text(encoding="utf-8")
+    match = re.search(r"export type TrendDirection = ([^;]+);", source)
+    assert match
+    assert set(re.findall(r'"([^"]+)"', match.group(1))) == set(schemas.TrendDirection.__args__)
 
 
 def test_comparison_status_literal_matches_typescript():
@@ -81,7 +91,11 @@ def _real_frame() -> dict:
         heart_rate_bpm=75.0,
         duration_s=10.0,
     )
-    session = SimulationSessionStore().start(config)
+    # A session with a simulated progression, so the fixture carries the
+    # progression and trend blocks too.
+    session = SimulationSessionStore().start(
+        config, progression=ProgressionSpec(start_effectiveness=0.6, final_effectiveness=0.3, duration_s=60.0)
+    )
     prediction = schemas.MLPredictionFrame(flow_state="mild", confidence=0.9)
     frame = stream_module._build_frame(
         session,
@@ -91,6 +105,10 @@ def _real_frame() -> dict:
         build_vessel_geometry_payload(session),
         build_reference_vessel_geometry_payload(session.reference_result),
         2,
+    )
+    frame.comparison.progression = stream_module._progression_frame(session.progression, 3)
+    frame.comparison.trend = schemas.TrendFrame(
+        direction="rising", rate_per_s=0.02, window_s=10.0, next_threshold=3.25, seconds_to_next_threshold=84.5
     )
     return frame.model_dump(mode="json")
 

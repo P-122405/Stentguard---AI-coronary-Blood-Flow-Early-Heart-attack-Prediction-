@@ -353,7 +353,11 @@ def start_monitoring_session(
             raise HTTPException(status_code=404, detail=str(exc))
         except ClinicalConfigurationError as exc:
             raise HTTPException(status_code=422, detail=str(exc))
-        sim_session = sim_store.start(clinical_result.scenario_config, monitoring_session_id=session_id)
+        sim_session = sim_store.start(
+            clinical_result.scenario_config,
+            monitoring_session_id=session_id,
+            progression=clinical_result.progression,
+        )
         new_simulation_session_id = sim_session.session_id
     elif session["scenario_id"] and not session["simulation_session_id"]:
         # Defensive, not reachable in normal operation: create_monitoring_session

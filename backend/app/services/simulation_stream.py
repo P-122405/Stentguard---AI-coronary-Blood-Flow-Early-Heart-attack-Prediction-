@@ -121,6 +121,7 @@ from __future__ import annotations
 
 import asyncio
 import bisect
+from collections import deque
 import json
 import math
 from dataclasses import dataclass, field
@@ -132,6 +133,8 @@ from pydantic import ValidationError
 from backend.app.schemas.simulation import (
     ComparisonFrame,
     ComparisonSummary,
+    ProgressionFrame,
+    TrendFrame,
     FlowReading,
     GeometrySummary,
     MLPredictionFrame,
@@ -144,8 +147,10 @@ from backend.app.schemas.simulation import (
     VesselGeometryPayload,
 )
 from backend.app.services.comparison import (
+    DEVIATING_MAX_RATIO,
     STATUS_EVENT_SEVERITY,
     STATUS_WITHIN_HEALTHY_RANGE,
+    WITHIN_HEALTHY_RANGE_MAX_RATIO,
     build_comparison_summary,
     difference,
     ml_agrees_with_status,
@@ -154,6 +159,14 @@ from backend.app.services.comparison import (
     status_for_pressure_drop_ratio,
 )
 from backend.app.services.healthy_reference import REFERENCE_LABEL
+from backend.app.services.progression import (
+    PROGRESSION_LABEL,
+    ProgressionPlan,
+    ProgressionStep,
+    compute_trend,
+    progression_sample,
+    push_ratio,
+)
 from backend.app.schemas.inference import CANONICAL_CLASS_LABELS, InferenceRequest
 from backend.app.services.inference import InferenceService, get_inference_service
 from backend.app.services.monitoring_repository import MonitoringRepository, get_monitoring_repository
@@ -200,6 +213,12 @@ WS_CLOSE_SESSION_ALREADY_STOPPED = 4409
 MEASUREMENT_RECORD_INTERVAL_S = 1.0
 
 SEVERE_FLOW_STATE = "severe"
+
+# A "trend_warning" event is written the first time the linear estimate
+# of the time to the next status threshold drops below this many
+# simulated seconds -- at most once per threshold per session.
+TREND_WARNING_S = 30.0
+STATUS_THRESHOLDS = (WITHIN_HEALTHY_RANGE_MAX_RATIO, DEVIATING_MAX_RATIO)
 
 
 @dataclass
@@ -370,6 +389,64 @@ def _compute_windows(session: SimulationSession) -> list[dict[str, Any]]:
         return extract_features_from_result(session.result, run_id=session.session_id)
     except ValueError:
         return []
+
+
+@dataclass
+class _StepView:
+    """What `_build_frame` and the geometry builder read from a session,
+    for one progression step: that step's run, the session's (constant)
+    healthy reference, and the step's stent effectiveness."""
+
+    result: SimulationResult
+    reference_result: SimulationResult | None
+    stent_effectiveness: float
+    session_id: str
+
+
+def _progression_window_index(elapsed_s: float, period_s: float) -> int | None:
+    """Session-wide index of the most recently completed ML feature
+    window for a progressive session: the first completes after Phase 3's
+    warm-up plus one window (`DEFAULT_WARMUP_CYCLES + DEFAULT_WINDOW_CYCLES`
+    beats), then one per `DEFAULT_STEP_CYCLES` beats -- the same cadence as
+    a session without a progression."""
+    beats = elapsed_s / period_s - DEFAULT_WARMUP_CYCLES - DEFAULT_WINDOW_CYCLES
+    if beats < -_CYCLE_FIT_EPS:
+        return None
+    return math.floor(beats / DEFAULT_STEP_CYCLES + _CYCLE_FIT_EPS)
+
+
+def _score_progression_step(
+    step: ProgressionStep, run_id: str, inference_service: InferenceService | None
+) -> tuple[MLPredictionFrame | None, bool]:
+    """Score the feature window of one progression step. Each step is a
+    steady periodic run, so every one of its windows carries the same
+    features; the window scored is its first. (The window actually
+    streamed spans two beats, which may belong to two steps up to
+    `MAX_STEP_PP` apart; it is scored as the step active at its end.)
+    Runs in the ML worker thread."""
+    if step.windows is None:
+        try:
+            step.windows = extract_features_from_result(step.result, run_id=run_id)
+        except ValueError:
+            step.windows = []
+    if not step.windows:
+        return _safe_latest_ml_prediction([], 0.0, inference_service)
+    return _safe_latest_ml_prediction(step.windows, step.windows[0]["window_end_s"], inference_service)
+
+
+def _progression_frame(plan: ProgressionPlan, k: int) -> ProgressionFrame:
+    step = plan.steps[k]
+    return ProgressionFrame(
+        label=PROGRESSION_LABEL,
+        effectiveness=step.effectiveness,
+        residual_stenosis_pct=step.residual_stenosis_pct,
+        fraction_complete=plan.fraction_complete(k),
+        active=plan.is_active(k),
+        start_effectiveness=plan.spec.start_effectiveness,
+        final_effectiveness=plan.spec.final_effectiveness,
+        duration_s=plan.spec.duration_s,
+        shape=plan.spec.shape,
+    )
 
 
 def _latest_ml_prediction(
@@ -565,6 +642,7 @@ class _MonitoringRecordState:
     last_measurement_t: float | None = None
     last_prediction: tuple[str, float] | None = None
     last_status: str | None = None
+    trend_warned_thresholds: set[float] = field(default_factory=set)
 
 
 def _record_monitoring_snapshot(
@@ -648,6 +726,28 @@ def _record_monitoring_snapshot(
                     ),
                 )
             record_state.last_status = status
+
+            trend = frame.comparison.trend
+            if (
+                trend is not None
+                and trend.seconds_to_next_threshold is not None
+                and trend.next_threshold is not None
+                and trend.seconds_to_next_threshold < TREND_WARNING_S
+                and trend.next_threshold not in record_state.trend_warned_thresholds
+            ):
+                monitoring.record_event(
+                    session_id=monitoring_session_id,
+                    event_type="trend_warning",
+                    severity="warning",
+                    message=(
+                        f"Pressure-drop ratio {frame.comparison.pressure_drop_ratio:.2f} rising at "
+                        f"{trend.rate_per_s:.4f}/s; linear estimate {trend.seconds_to_next_threshold:.0f} s "
+                        f"to the {trend.next_threshold} threshold at t={frame.t:.2f}s -- a straight-line "
+                        "extrapolation of a simulated, synthetic progression, not a prediction or a "
+                        "real-patient alert."
+                    ),
+                )
+                record_state.trend_warned_thresholds.add(trend.next_threshold)
     except Exception:
         # Persistence is additive to the live stream, never load-bearing
         # for it -- see this function's own docstring.
@@ -767,6 +867,20 @@ async def stream_session(websocket: WebSocket, session_id: str, store: Simulatio
         if session.reference_result is not None
         else None
     )
+    # Simulated progression (time-compressed, synthetic): per-step views,
+    # whose geometry payload and summary are filled on first use (the
+    # steps themselves were precomputed at session start).
+    plan = session.progression
+    step_views = (
+        [
+            _StepView(step.result, session.reference_result, step.effectiveness, session.session_id)
+            for step in plan.steps
+        ]
+        if plan is not None
+        else []
+    )
+    # Trend: (t, pressure-drop ratio) over the last TREND_WINDOW_S.
+    ratio_history: deque[tuple[float, float]] = deque()
     # Comparison view: constant over the session, so built once here
     # (like the geometry payloads) rather than on every tick.
     comparison_summary = (
@@ -872,13 +986,32 @@ async def stream_session(websocket: WebSocket, session_id: str, store: Simulatio
                 next_emit = loop.time() + BACKEND_EMIT_INTERVAL_S
 
             elapsed = loop.time() - start - paused_duration
-            idx, t_wire = stream_position(elapsed, time_grid, loop_segment)
+            frame_session: object = session
+            frame_geometry = vessel_geometry
+            frame_summary = comparison_summary
+            progression_frame: ProgressionFrame | None = None
+            if plan is None:
+                idx, t_wire = stream_position(elapsed, time_grid, loop_segment)
+            else:
+                step_index, idx, t_wire = progression_sample(plan, elapsed)
+                step = plan.steps[step_index]
+                frame_session = step_views[step_index]
+                if step.vessel_geometry is None:
+                    step.vessel_geometry = build_vessel_geometry_payload(frame_session)
+                    if session.reference_result is not None:
+                        step.summary = build_comparison_summary(step.result, session.reference_result)
+                frame_geometry = step.vessel_geometry
+                frame_summary = step.summary
+                progression_frame = _progression_frame(plan, step_index)
             if t_wire == last_t_wire:
                 # Two deadlines landed on the same 10 ms sample (OS timer
                 # jitter): no new sample, so no frame.
                 continue
             last_t_wire = t_wire
-            window_index, ml_lookup_elapsed = ml_window_position(elapsed, windows, loop_segment)
+            if plan is None:
+                window_index, ml_lookup_elapsed = ml_window_position(elapsed, windows, loop_segment)
+            else:
+                window_index, ml_lookup_elapsed = _progression_window_index(elapsed, plan.period_s), elapsed
             if ml_task is not None and ml_task.done():
                 # `_safe_latest_ml_prediction` never raises; a cancelled or
                 # failed thread is still reported as ML unavailable.
@@ -892,21 +1025,43 @@ async def stream_session(websocket: WebSocket, session_id: str, store: Simulatio
                     # unavailable/failing inference service from frame one.
                     ml_cached = _safe_latest_ml_prediction(windows, ml_lookup_elapsed, inference_service)
                     ml_cache_key = None
-                else:
+                elif plan is None:
                     ml_task = asyncio.ensure_future(
                         asyncio.to_thread(_safe_latest_ml_prediction, windows, ml_lookup_elapsed, inference_service)
                     )
                     ml_task_key = window_index
+                else:
+                    window_end_s = (
+                        DEFAULT_WARMUP_CYCLES + DEFAULT_WINDOW_CYCLES + window_index * DEFAULT_STEP_CYCLES
+                    ) * plan.period_s
+                    scored_step = plan.steps[plan.step_index_at(window_end_s)]
+                    ml_task = asyncio.ensure_future(
+                        asyncio.to_thread(
+                            _score_progression_step, scored_step, session.session_id, inference_service
+                        )
+                    )
+                    ml_task_key = window_index
             frame = _build_frame(
-                session,
+                frame_session,
                 idx,
                 t_wire,
                 ml_cached,
-                vessel_geometry,
+                frame_geometry,
                 reference_geometry,
                 ml_cache_key if isinstance(ml_cache_key, int) else None,
-                comparison_summary,
+                frame_summary,
             )
+            if frame.comparison is not None:
+                push_ratio(ratio_history, t_wire, frame.comparison.pressure_drop_ratio)
+                trend = compute_trend(ratio_history, STATUS_THRESHOLDS)
+                frame.comparison.trend = TrendFrame(
+                    direction=trend.direction,
+                    rate_per_s=trend.rate_per_s,
+                    window_s=trend.window_s,
+                    next_threshold=trend.next_threshold,
+                    seconds_to_next_threshold=trend.seconds_to_next_threshold,
+                )
+                frame.comparison.progression = progression_frame
             await websocket.send_json(frame.model_dump())
 
             if monitoring_repo is not None:
@@ -917,7 +1072,7 @@ async def stream_session(websocket: WebSocket, session_id: str, store: Simulatio
                 model_version = inference_service.model_version if inference_service is not None else "unavailable"
                 _record_monitoring_snapshot(monitoring_repo, record_state, frame, model_version)
 
-            if loop_segment is None and idx >= len(time_grid) - 1:
+            if plan is None and loop_segment is None and idx >= len(time_grid) - 1:
                 # Degenerate trajectory shorter than one cardiac cycle:
                 # nothing periodic to repeat, so the original behaviour
                 # applies -- the stream (and the session) ends once it

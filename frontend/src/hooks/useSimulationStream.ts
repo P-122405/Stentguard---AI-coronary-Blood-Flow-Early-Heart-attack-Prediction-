@@ -32,6 +32,8 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import type {
   ComparisonFrame,
   ComparisonSummary,
+  ProgressionFrame,
+  TrendFrame,
   GeometrySummary,
   MLPredictionFrame,
   PressureReading,
@@ -42,7 +44,7 @@ import type {
   VesselGeometryPayload,
   VesselGeometryPoint,
 } from "../api/types";
-import { COMPARISON_STATUSES } from "../api/types";
+import { COMPARISON_STATUSES, TREND_DIRECTIONS } from "../api/types";
 import { resolveStreamUrl } from "../api/wsUrl";
 
 // Mirrors backend.app.services.simulation_stream's WS_CLOSE_* constants
@@ -201,6 +203,39 @@ function isComparisonSummary(value: unknown): value is ComparisonSummary {
   return COMPARISON_SUMMARY_NUMBER_FIELDS.every((name) => typeof r[name] === "number");
 }
 
+function isNumberOrNull(value: unknown): boolean {
+  return value === null || typeof value === "number";
+}
+
+function isProgressionFrame(value: unknown): value is ProgressionFrame {
+  if (!value || typeof value !== "object") return false;
+  const r = value as Record<string, unknown>;
+  return (
+    typeof r.label === "string" &&
+    typeof r.effectiveness === "number" &&
+    typeof r.residual_stenosis_pct === "number" &&
+    typeof r.fraction_complete === "number" &&
+    typeof r.active === "boolean" &&
+    typeof r.start_effectiveness === "number" &&
+    typeof r.final_effectiveness === "number" &&
+    typeof r.duration_s === "number" &&
+    (r.shape === "linear" || r.shape === "sigmoid")
+  );
+}
+
+function isTrendFrame(value: unknown): value is TrendFrame {
+  if (!value || typeof value !== "object") return false;
+  const r = value as Record<string, unknown>;
+  return (
+    typeof r.direction === "string" &&
+    (TREND_DIRECTIONS as readonly string[]).includes(r.direction) &&
+    typeof r.rate_per_s === "number" &&
+    typeof r.window_s === "number" &&
+    isNumberOrNull(r.next_threshold) &&
+    isNumberOrNull(r.seconds_to_next_threshold)
+  );
+}
+
 function isComparisonFrame(value: unknown): value is ComparisonFrame {
   if (!value || typeof value !== "object") return false;
   const r = value as Record<string, unknown>;
@@ -209,6 +244,8 @@ function isComparisonFrame(value: unknown): value is ComparisonFrame {
   if (r.ml_confidence !== null && typeof r.ml_confidence !== "number") return false;
   if (r.ml_agrees_with_status !== null && typeof r.ml_agrees_with_status !== "boolean") return false;
   if (!isComparisonSummary(r.summary)) return false;
+  if (!isOptional(r.progression, isProgressionFrame)) return false;
+  if (!isOptional(r.trend, isTrendFrame)) return false;
   return typeof r.status === "string" && (COMPARISON_STATUSES as readonly string[]).includes(r.status);
 }
 

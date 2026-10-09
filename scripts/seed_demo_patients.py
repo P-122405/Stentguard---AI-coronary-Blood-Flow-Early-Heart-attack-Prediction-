@@ -1,4 +1,4 @@
-"""Seed four synthetic, stented demo patients for the monitoring dashboard.
+"""Seed five synthetic, stented demo patients for the monitoring dashboard.
 
 Usage (from the repository root, venv active):
 
@@ -14,6 +14,12 @@ different results against the healthy reference:
     0.85  typical             -> 12% residual narrowing
     0.60  under-expanded      -> 32% residual narrowing
     0.30  failing             -> 56% residual narrowing
+
+Patient E has a simulated progression (time-compressed, synthetic): its
+stent's effectiveness declines from 0.85 to 0.25 over 180 seconds of
+monitoring along a sigmoid, so its residual narrowing climbs from 12% to
+60% while it is watched. A prescribed schedule standing in for in-stent
+restenosis -- not a biological model, and not how fast it really happens.
 
 All rows are created through the existing repositories. Seeded
 patients are marked with `DEMO_MARKER` in `patients.notes`; that marker
@@ -61,6 +67,9 @@ class DemoPatient:
     label: str
     stent_model: str
     stent_effectiveness: float
+    progression_final_effectiveness: float | None = None
+    progression_duration_s: float | None = None
+    progression_shape: str | None = None
 
 
 DEMO_PATIENTS: tuple[DemoPatient, ...] = (
@@ -68,6 +77,14 @@ DEMO_PATIENTS: tuple[DemoPatient, ...] = (
     DemoPatient("Patient B - typical stent result", "DES 3.0x18mm", 0.85),
     DemoPatient("Patient C - under-expanded stent", "DES 3.0x18mm (under-expanded)", 0.60),
     DemoPatient("Patient D - failing stent", "DES 3.0x18mm (failing)", 0.30),
+    DemoPatient(
+        "Patient E - progressive restenosis",
+        "DES 3.0x18mm (simulated progression)",
+        0.85,
+        progression_final_effectiveness=0.25,
+        progression_duration_s=180.0,
+        progression_shape="sigmoid",
+    ),
 )
 
 # The names earlier versions of this script used, for the in-place rename.
@@ -150,6 +167,9 @@ def seed_demo_patients(connection: sqlite3.Connection) -> list[str]:
             location_frac=None,
             deployment_state="deployed",
             effectiveness=demo.stent_effectiveness,
+            progression_final_effectiveness=demo.progression_final_effectiveness,
+            progression_duration_s=demo.progression_duration_s,
+            progression_shape=demo.progression_shape,
         )
         created.append(demo.label)
     return created

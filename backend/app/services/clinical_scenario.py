@@ -34,6 +34,7 @@ from dataclasses import dataclass
 from typing import Literal
 
 from backend.app.schemas.scenario import ScenarioConfig, StenosisConfig, StentConfig, VesselConfig
+from backend.app.services.progression import ProgressionSpec
 from backend.app.services.vessel_repository import VesselNotFoundError, VesselRepository
 from simulation.stentguard_sim.parameters import ScenarioParams
 from simulation.stentguard_sim.physics.stent import DEFAULT_STENT_EFFECTIVENESS
@@ -76,6 +77,11 @@ class ClinicalScenarioResult:
     row. "fallback": the selected stent was deployed but its
     `effectiveness` was NULL, so `DEFAULT_STENT_EFFECTIVENESS` (0.85)
     was used instead. `None`: no deployed stent was selected at all."""
+    progression: ProgressionSpec | None = None
+    """Simulated progression (time-compressed, synthetic) recorded on the
+    selected stent, or `None` when it has none (or no stent is selected).
+    Its start is the stent's own recorded effectiveness, which
+    `StentCreateRequest` requires whenever a progression is recorded."""
 
 
 def validate_lesion_length(length_mm: float, vessel_baseline_length_mm: float) -> None:
@@ -227,4 +233,26 @@ def build_clinical_scenario_config(
         lesion_id=latest_lesion["lesion_id"] if latest_lesion is not None else None,
         stent_id=latest_stent["stent_id"] if latest_stent is not None else None,
         stent_effectiveness_source=stent_effectiveness_source,
+        progression=progression_spec_for_stent(latest_stent) if stent_present else None,
+    )
+
+
+def progression_spec_for_stent(stent: sqlite3.Row | None) -> ProgressionSpec | None:
+    """The stent row's simulated progression, or `None` when it has none.
+    Rows written before the progression columns existed read as NULL."""
+    if stent is None:
+        return None
+    keys = stent.keys()
+    if "progression_final_effectiveness" not in keys:
+        return None
+    final = stent["progression_final_effectiveness"]
+    duration = stent["progression_duration_s"]
+    start = stent["effectiveness"]
+    if final is None or duration is None or start is None or not final < start:
+        return None
+    return ProgressionSpec(
+        start_effectiveness=float(start),
+        final_effectiveness=float(final),
+        duration_s=float(duration),
+        shape=stent["progression_shape"] or "linear",
     )
