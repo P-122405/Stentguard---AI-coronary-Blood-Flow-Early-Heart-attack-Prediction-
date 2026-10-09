@@ -58,7 +58,7 @@ design-rationale context.
 
 ## Current capabilities
 
-Every item below is exercised by an automated test (`tests/`, 1609 passing
+Every item below is exercised by an automated test (`tests/`, 1612 passing
 as of 2026-10-09 — see [Testing](#testing)):
 
 - **Clinical record-keeping** — create/retrieve patients, procedures, and
@@ -220,15 +220,19 @@ next run (same ids, so history stays attached) rather than duplicated.
 **2. In the UI** (after starting both servers as in [Getting
 started](#getting-started)), open `http://localhost:5173`:
 
-1. Pick a patient from the **Patients** list. Each row shows the vessel,
-   lesion severity, stent model, stent effectiveness and deployment state.
-   **Start Monitoring** stays disabled, with the reason shown, for a
-   patient with no vessel or no deployed stent.
-2. Click **Start Monitoring**. This creates a vessel-linked
-   `MonitoringSession`, starts it (which starts the simulation session
-   server-side) and connects the live stream.
-3. The **Live Vessel Monitor** shows the patient vessel above the
-   **Healthy reference (simulated)** vessel at the same scale; the
+1. The page opens on the **Patients** list. Each card shows the vessel,
+   the lesion before the stent, the stent effectiveness, the narrowing left
+   after the stent (80% x (1 - effectiveness) for the seeded patients: 4%,
+   12%, 32%, 56%), the stent model and its deployment state.
+2. Click a patient card. This opens that patient's analysis view and starts
+   monitoring straight away: it creates a vessel-linked `MonitoringSession`,
+   starts it (which starts the simulation session server-side) and connects
+   the live stream. A patient with no vessel or no deployed stent opens with
+   the reason shown and **Start Monitoring** disabled.
+3. The analysis view shows the stented patient and the **Healthy reference
+   (simulated)** side by side: two equal columns, each with its live
+   readings (pressure, pressure drop, flow, velocity at the lesion) above its
+   vessel, both vessels at one shared scale. The
    **Comparison** panel shows the backend's comparison numbers, the
    overall status and a running elapsed-time clock; the pressure, flow
    and velocity-through-the-narrowing charts draw the patient (solid line)
@@ -237,9 +241,11 @@ started](#getting-started)), open `http://localhost:5173`:
    velocity, resistance). Flow rate is the model's imposed input, so it is
    the same for both; the stent result shows as pressure drop, resistance
    and velocity through the narrowing.
-4. Monitoring runs until you click **Stop** (or close the page — the
-   backend stops a session whose viewer disconnects). The linked
-   `MonitoringSession` is stopped too.
+4. Monitoring runs continuously, with no time limit, until you click
+   **Stop**, go back with **All patients**, or close the page (the backend
+   stops a session whose viewer disconnects). The linked
+   `MonitoringSession` is stopped too. After a Stop, **Start Monitoring**
+   starts the same patient again.
 
 New patients, vessels, lesions and stents can be created in the collapsed
 **Add patient** section at the bottom; they appear in the patient list.
@@ -293,8 +299,8 @@ npm run typecheck # tsc -b
 npm run build     # tsc -b && vite build
 ```
 
-As of 2026-10-09, `pytest` reports **1609 passed** and `npm test`
-(`frontend/`) reports **289 passed** — a snapshot at the time this document
+As of 2026-10-09, `pytest` reports **1612 passed** and `npm test`
+(`frontend/`) reports **291 passed** — a snapshot at the time this document
 was written, not a guaranteed count going forward.
 
 ## ML / evaluation artifacts

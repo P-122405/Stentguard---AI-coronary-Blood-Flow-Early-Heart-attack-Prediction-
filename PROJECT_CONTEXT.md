@@ -121,9 +121,9 @@ frontend/src/
   api/types.ts, coreTypes.ts  TypeScript mirrors of the Pydantic schemas, field-for-field
   api/wsUrl.ts                Resolves a (possibly relative) ws_url against VITE_API_BASE_URL
   hooks/useSimulationStream.ts  Raw WebSocket lifecycle + StreamFrame runtime validation
-  hooks/useSimulation.ts       Session state machine (idle/starting/connecting/running/paused/stopping/stopped/error) built on the stream hook
+  hooks/useSimulation.ts       Session state machine (idle/connecting/running/paused/stopping/stopped/error) that attaches to server-started sessions
   hooks/useMetricsHistory.ts   Accumulates bounded StreamFrame history (600 pts) + fetches GET /metrics once per session
-  components/SimulationPanel.tsx   The patient-first dashboard: patient list -> Start Monitoring -> live patient vs reference
+  components/SimulationPanel.tsx   Two views: patient list -> click a card -> per-patient analysis (auto-starts; stented patient and healthy reference side by side)
   components/PatientList.tsx       Patient list (vessel, lesion, stent model/effectiveness/deployment state, monitorability)
   components/ComparisonPanel.tsx   Backend comparison block, overall status (text + symbol), elapsed clock
   components/ClinicalContextPanel.tsx  Patient/procedure/vessel/lesion/stent creation forms (in the collapsed "Add patient" section)
@@ -302,8 +302,8 @@ npm install
 npm run dev        # Vite dev server at http://localhost:5173
 
 # Tests
-pytest                                 # backend + ml + simulation + datasets + integration (1609 passing as of 2026-10-09)
-cd frontend && npm test                # vitest run (289 passing as of 2026-10-09)
+pytest                                 # backend + ml + simulation + datasets + integration (1612 passing as of 2026-10-09)
+cd frontend && npm test                # vitest run (291 passing as of 2026-10-09)
 cd frontend && npm run typecheck       # tsc -b
 cd frontend && npm run build           # tsc -b && vite build
 ```

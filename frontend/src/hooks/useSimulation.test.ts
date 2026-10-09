@@ -1,6 +1,6 @@
 /**
  * Tests for `useSimulation` (Phase 6 Step 4). Mocks the REST client
- * functions it calls (`startSimulation`/`stopSimulation`) directly --
+ * function it calls (`stopSimulation`) directly --
  * matching `SimulationPanel`'s own established "mock at the module
  * boundary" convention -- and uses `MockWebSocket` as the global
  * `WebSocket` for the underlying Step 3 stream hook it composes.
@@ -9,7 +9,7 @@ import { act, renderHook, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import * as apiClient from "../api/client";
-import type { ApiResult, SimulationStartResponse, SimulationStopResponse, StreamFrame } from "../api/types";
+import type { ApiResult, SimulationStopResponse, StreamFrame } from "../api/types";
 import { MockWebSocket } from "../testUtils/mockWebSocket";
 import { useSimulation } from "./useSimulation";
 
@@ -17,12 +17,10 @@ vi.mock("../api/client", async () => {
   const actual = await vi.importActual<typeof import("../api/client")>("../api/client");
   return {
     ...actual,
-    startSimulation: vi.fn(),
     stopSimulation: vi.fn(),
   };
 });
 
-const startSimulationMock = vi.mocked(apiClient.startSimulation);
 const stopSimulationMock = vi.mocked(apiClient.stopSimulation);
 
 const VALID_FRAME: StreamFrame = {
@@ -33,24 +31,10 @@ const VALID_FRAME: StreamFrame = {
   ml_prediction: null,
 };
 
-function startResponse(overrides: Partial<SimulationStartResponse> = {}): ApiResult<SimulationStartResponse> {
-  return {
-    ok: true,
-    data: {
-      session_id: "session-1",
-      scenario_id: "severe",
-      status: "running",
-      ws_url: "/simulation/session-1/stream",
-      ...overrides,
-    },
-  };
-}
-
 describe("useSimulation", () => {
   beforeEach(() => {
     MockWebSocket.reset();
     vi.stubGlobal("WebSocket", MockWebSocket);
-    startSimulationMock.mockReset();
     stopSimulationMock.mockReset();
   });
 
@@ -79,7 +63,6 @@ describe("useSimulation", () => {
     expect(result.current.sessionId).toBe("mon-linked-1");
     expect(result.current.scenarioId).toBe("severe");
     expect(MockWebSocket.latest().url).toBe("ws://localhost:8000/simulation/mon-linked-1/stream");
-    expect(startSimulationMock).not.toHaveBeenCalled();
 
     act(() => {
       MockWebSocket.latest().emitOpen();
@@ -88,80 +71,24 @@ describe("useSimulation", () => {
   });
 
   it("startExisting is ignored while a session is already active", async () => {
-    startSimulationMock.mockResolvedValueOnce(startResponse());
     const { result } = renderHook(() => useSimulation());
 
     act(() => {
-      result.current.start("severe");
-    });
-    await waitFor(() => expect(result.current.status).toBe("connecting"));
-
-    act(() => {
-      result.current.startExisting("mon-linked-1", "healthy", "/simulation/mon-linked-1/stream");
+      result.current.startExisting("session-1", "severe", "/simulation/session-1/stream");
+      result.current.startExisting("mon-linked-1", "healthy", "/simulation/mon-linked-1/stream"); // synchronous duplicate
     });
 
-    // The original REST-started session is untouched.
+    // The first session is untouched and only one socket was opened.
     expect(result.current.sessionId).toBe("session-1");
     expect(result.current.scenarioId).toBe("severe");
-  });
-
-  it("moves idle -> starting -> connecting -> running, connecting the real WS stream", async () => {
-    startSimulationMock.mockResolvedValueOnce(startResponse());
-    const { result } = renderHook(() => useSimulation());
-
-    act(() => {
-      result.current.start("severe");
-    });
-    expect(result.current.status).toBe("starting");
-
-    await waitFor(() => expect(result.current.status).toBe("connecting"));
-    expect(result.current.sessionId).toBe("session-1");
-    expect(result.current.scenarioId).toBe("severe");
-    expect(MockWebSocket.latest().url).toBe("ws://localhost:8000/simulation/session-1/stream");
-
-    act(() => {
-      MockWebSocket.latest().emitOpen();
-    });
-    expect(result.current.status).toBe("running");
-  });
-
-  it("goes to error status with a safe message when the start REST call fails", async () => {
-    startSimulationMock.mockResolvedValueOnce({
-      ok: false,
-      error: { kind: "http", message: "unknown scenario id: 'nope'", status: 404 },
-    });
-    const { result } = renderHook(() => useSimulation());
-
-    act(() => {
-      result.current.start("nope");
-    });
-
-    await waitFor(() => expect(result.current.status).toBe("error"));
-    expect(result.current.error).toBe("unknown scenario id: 'nope'");
-    expect(result.current.sessionId).toBeNull();
-    expect(MockWebSocket.instances).toHaveLength(0);
-  });
-
-  it("ignores a second start() call while a session is already active", async () => {
-    startSimulationMock.mockResolvedValue(startResponse());
-    const { result } = renderHook(() => useSimulation());
-
-    act(() => {
-      result.current.start("severe");
-      result.current.start("severe"); // synchronous duplicate, before the first REST call resolves
-    });
-    await waitFor(() => expect(result.current.status).toBe("connecting"));
-
-    expect(startSimulationMock).toHaveBeenCalledTimes(1);
     expect(MockWebSocket.instances).toHaveLength(1);
   });
 
   it("exposes a received StreamFrame as latestFrame", async () => {
-    startSimulationMock.mockResolvedValueOnce(startResponse());
     const { result } = renderHook(() => useSimulation());
 
     act(() => {
-      result.current.start("severe");
+      result.current.startExisting("session-1", "severe", "/simulation/session-1/stream");
     });
     await waitFor(() => expect(result.current.status).toBe("connecting"));
     act(() => {
@@ -173,11 +100,10 @@ describe("useSimulation", () => {
   });
 
   it("pause() and resume() drive status between running and paused via the real WS control messages", async () => {
-    startSimulationMock.mockResolvedValueOnce(startResponse());
     const { result } = renderHook(() => useSimulation());
 
     act(() => {
-      result.current.start("severe");
+      result.current.startExisting("session-1", "severe", "/simulation/session-1/stream");
     });
     await waitFor(() => expect(result.current.status).toBe("connecting"));
     act(() => {
@@ -201,11 +127,10 @@ describe("useSimulation", () => {
   });
 
   it("pause() is a no-op before the stream is open", async () => {
-    startSimulationMock.mockResolvedValueOnce(startResponse());
     const { result } = renderHook(() => useSimulation());
 
     act(() => {
-      result.current.start("severe");
+      result.current.startExisting("session-1", "severe", "/simulation/session-1/stream");
     });
     await waitFor(() => expect(result.current.status).toBe("connecting"));
     act(() => {
@@ -217,12 +142,11 @@ describe("useSimulation", () => {
   });
 
   it("stop() calls the REST endpoint, disconnects the socket, and reaches stopped", async () => {
-    startSimulationMock.mockResolvedValueOnce(startResponse());
     stopSimulationMock.mockResolvedValueOnce({ ok: true, data: { session_id: "session-1", status: "stopped" } });
     const { result } = renderHook(() => useSimulation());
 
     act(() => {
-      result.current.start("severe");
+      result.current.startExisting("session-1", "severe", "/simulation/session-1/stream");
     });
     await waitFor(() => expect(result.current.status).toBe("connecting"));
     act(() => {
@@ -242,7 +166,6 @@ describe("useSimulation", () => {
   });
 
   it("ignores a second stop() call while one is already in flight", async () => {
-    startSimulationMock.mockResolvedValueOnce(startResponse());
     let resolveStop: (value: ApiResult<SimulationStopResponse>) => void = () => {};
     stopSimulationMock.mockReturnValueOnce(
       new Promise((resolve) => {
@@ -252,7 +175,7 @@ describe("useSimulation", () => {
     const { result } = renderHook(() => useSimulation());
 
     act(() => {
-      result.current.start("severe");
+      result.current.startExisting("session-1", "severe", "/simulation/session-1/stream");
     });
     await waitFor(() => expect(result.current.status).toBe("connecting"));
     act(() => {
@@ -283,11 +206,10 @@ describe("useSimulation", () => {
   });
 
   it("handles natural completion (server-initiated normal close) by reaching stopped without a stop() call", async () => {
-    startSimulationMock.mockResolvedValueOnce(startResponse());
     const { result } = renderHook(() => useSimulation());
 
     act(() => {
-      result.current.start("severe");
+      result.current.startExisting("session-1", "severe", "/simulation/session-1/stream");
     });
     await waitFor(() => expect(result.current.status).toBe("connecting"));
     act(() => {
@@ -304,11 +226,10 @@ describe("useSimulation", () => {
   });
 
   it("maps an unknown-session close (4404) to error, not a successful stop", async () => {
-    startSimulationMock.mockResolvedValueOnce(startResponse());
     const { result } = renderHook(() => useSimulation());
 
     act(() => {
-      result.current.start("severe");
+      result.current.startExisting("session-1", "severe", "/simulation/session-1/stream");
     });
     await waitFor(() => expect(result.current.status).toBe("connecting"));
 
@@ -322,11 +243,10 @@ describe("useSimulation", () => {
   });
 
   it("maps an already-stopped close (4409) to stopped, not error", async () => {
-    startSimulationMock.mockResolvedValueOnce(startResponse());
     const { result } = renderHook(() => useSimulation());
 
     act(() => {
-      result.current.start("severe");
+      result.current.startExisting("session-1", "severe", "/simulation/session-1/stream");
     });
     await waitFor(() => expect(result.current.status).toBe("connecting"));
 
@@ -338,11 +258,10 @@ describe("useSimulation", () => {
   });
 
   it("maps an abnormal close to error", async () => {
-    startSimulationMock.mockResolvedValueOnce(startResponse());
     const { result } = renderHook(() => useSimulation());
 
     act(() => {
-      result.current.start("severe");
+      result.current.startExisting("session-1", "severe", "/simulation/session-1/stream");
     });
     await waitFor(() => expect(result.current.status).toBe("connecting"));
     act(() => {
@@ -357,11 +276,10 @@ describe("useSimulation", () => {
   });
 
   it("allows starting a fresh session again after reaching stopped", async () => {
-    startSimulationMock.mockResolvedValueOnce(startResponse());
     const { result } = renderHook(() => useSimulation());
 
     act(() => {
-      result.current.start("severe");
+      result.current.startExisting("session-1", "severe", "/simulation/session-1/stream");
     });
     await waitFor(() => expect(result.current.status).toBe("connecting"));
     act(() => {
@@ -370,9 +288,8 @@ describe("useSimulation", () => {
     });
     expect(result.current.status).toBe("stopped");
 
-    startSimulationMock.mockResolvedValueOnce(startResponse({ session_id: "session-2" }));
     act(() => {
-      result.current.start("severe");
+      result.current.startExisting("session-2", "severe", "/simulation/session-2/stream");
     });
 
     await waitFor(() => expect(result.current.status).toBe("connecting"));
@@ -380,17 +297,20 @@ describe("useSimulation", () => {
     expect(MockWebSocket.instances).toHaveLength(2);
   });
 
-  it("does not update state after unmount", async () => {
-    startSimulationMock.mockImplementationOnce(
+  it("does not update state after unmount while a stop is in flight", async () => {
+    stopSimulationMock.mockImplementationOnce(
       () =>
         new Promise((resolve) => {
-          setTimeout(() => resolve(startResponse()), 10);
+          setTimeout(() => resolve({ ok: true, data: { session_id: "session-1", status: "stopped" } }), 10);
         })
     );
     const { result, unmount } = renderHook(() => useSimulation());
 
     act(() => {
-      result.current.start("severe");
+      result.current.startExisting("session-1", "severe", "/simulation/session-1/stream");
+    });
+    act(() => {
+      result.current.stop();
     });
     unmount();
 
@@ -398,13 +318,11 @@ describe("useSimulation", () => {
     // No assertion beyond "did not throw" -- React would warn/throw on a
     // state update against an unmounted hook if mountedRef weren't honored.
   });
-
   it("never fabricates a StreamFrame -- latestFrame stays null until the real backend sends one", async () => {
-    startSimulationMock.mockResolvedValueOnce(startResponse());
     const { result } = renderHook(() => useSimulation());
 
     act(() => {
-      result.current.start("severe");
+      result.current.startExisting("session-1", "severe", "/simulation/session-1/stream");
     });
     await waitFor(() => expect(result.current.status).toBe("connecting"));
     act(() => {

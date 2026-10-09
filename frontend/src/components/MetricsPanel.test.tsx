@@ -65,6 +65,23 @@ describe("scaleToPoints", () => {
     expect(x).toBeCloseTo(50, 0);
   });
 
+  it("places points by time when times are given, so an uneven frame gap does not squeeze a beat", () => {
+    // Frames at t = 0, 1, 4: by index the middle point would sit halfway;
+    // by time it sits a quarter of the way across.
+    const points = scaleToPoints([1, 2, 3], 100, 50, 0, 1, 3, [0, 1, 4]);
+    const xs = points.split(" ").map((p) => Number(p.split(",")[0]));
+    expect(xs).toEqual([0, 25, 100]);
+    const byIndex = scaleToPoints([1, 2, 3], 100, 50, 0, 1, 3).split(" ").map((p) => Number(p.split(",")[0]));
+    expect(byIndex).toEqual([0, 50, 100]);
+  });
+
+  it("falls back to index spacing when times are unusable (wrong length or no time span)", () => {
+    const xs = (times?: number[]) =>
+      scaleToPoints([1, 2, 3], 100, 50, 0, 1, 3, times).split(" ").map((p) => Number(p.split(",")[0]));
+    expect(xs([0, 1])).toEqual([0, 50, 100]);
+    expect(xs([2, 2, 2])).toEqual([0, 50, 100]);
+  });
+
   it("maps the minimum and maximum to the bottom and top of the drawable area", () => {
     const points = scaleToPoints([0, 10], 100, 100, 10, 0, 10);
     const [, firstY] = points.split(" ")[0].split(",").map(Number);

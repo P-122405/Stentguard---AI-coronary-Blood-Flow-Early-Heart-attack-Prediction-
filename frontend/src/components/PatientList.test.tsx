@@ -16,6 +16,7 @@ const ROW: PatientOverviewEntry = {
   stent_model: "DES 3.0x18mm (well deployed)",
   stent_effectiveness: 0.95,
   stent_deployment_state: "deployed",
+  residual_stenosis_pct: 4,
   monitorable: true,
   not_monitorable_reason: null,
 };
@@ -31,6 +32,7 @@ const NO_VESSEL: PatientOverviewEntry = {
   stent_model: null,
   stent_effectiveness: null,
   stent_deployment_state: null,
+  residual_stenosis_pct: null,
   monitorable: false,
   not_monitorable_reason: "No vessel recorded for this patient -- add one under Add patient.",
 };
@@ -60,6 +62,20 @@ describe("PatientList", () => {
     for (const text of ["Patient A - well-deployed stent", "LAD segment 1", "80%", "DES 3.0x18mm (well deployed)", "0.95", "deployed"]) {
       expect(row.textContent).toContain(text);
     }
+  });
+
+  it("shows the lesion before the stent next to the narrowing left after it", () => {
+    renderList();
+    const row = screen.getByTestId("patient-row-p1");
+    expect(row.textContent).toContain("Lesion before stent80%");
+    expect(row.textContent).toContain("Narrowing after stent4%");
+    expect(row.querySelector('[data-testid="patient-residual-stenosis"]')?.textContent).toBe("4%");
+  });
+
+  it("shows a placeholder for the narrowing after stent when the patient cannot be monitored", () => {
+    renderList();
+    const row = screen.getByTestId("patient-row-p2");
+    expect(row.querySelector('[data-testid="patient-residual-stenosis"]')?.textContent).toBe("--");
   });
 
   it("marks a patient that cannot be monitored, with the reason, and shows placeholders for missing facts", () => {

@@ -219,3 +219,54 @@ def test_seed_cli_reports_the_rename(tmp_path, capsys):
     out = capsys.readouterr().out
     assert out.count("Renamed earlier seeded patient to:") == 4
     assert "nothing created" in out
+
+
+# --------------------------------------------------------------------------
+# Narrowing after stent (residual_stenosis_pct) on the patient list.
+# --------------------------------------------------------------------------
+
+
+def test_overview_reports_the_narrowing_left_after_the_stent_for_each_seeded_patient(connection):
+    seed.seed_demo_patients(connection)
+    overview = build_patient_overview(PatientRepository(connection), VesselRepository(connection))
+    by_effectiveness = {e.stent_effectiveness: e.residual_stenosis_pct for e in overview}
+    assert by_effectiveness == {
+        0.95: pytest.approx(4.0),
+        0.85: pytest.approx(12.0),
+        0.60: pytest.approx(32.0),
+        0.30: pytest.approx(56.0),
+    }
+
+
+def test_overview_narrowing_after_stent_equals_what_monitoring_actually_simulates(connection):
+    from backend.app.services.clinical_scenario import build_clinical_scenario_config
+    from backend.app.services.simulation_session import _run_scenario
+
+    seed.seed_demo_patients(connection)
+    vessels = VesselRepository(connection)
+    for entry in build_patient_overview(PatientRepository(connection), vessels):
+        config = build_clinical_scenario_config(
+            vessel_id=entry.vessel_id, patient_id=entry.patient_id, procedure_id=entry.procedure_id, vessels=vessels
+        ).scenario_config
+        simulated = _run_scenario(config).summary_metrics["stenosis_percentage"]
+        assert entry.residual_stenosis_pct == pytest.approx(simulated), entry.label
+
+
+def test_overview_narrowing_uses_the_same_fallback_as_monitoring_and_is_null_when_not_monitorable(connection):
+    patients = PatientRepository(connection)
+    vessels = VesselRepository(connection)
+    no_effectiveness = patients.create(label="Stent without effectiveness", age_years=None, sex=None, notes=None)
+    vessel = vessels.create_vessel(no_effectiveness["patient_id"], None, "LCx", None, 2.0, 40.0)
+    vessels.add_lesion(vessel["vessel_id"], None, 80.0, 6.0)
+    vessels.add_stent(vessel["vessel_id"], "DES", None, "deployed", None)
+    planned = patients.create(label="Planned stent only", age_years=None, sex=None, notes=None)
+    planned_vessel = vessels.create_vessel(planned["patient_id"], None, "RCA", None, 2.0, 40.0)
+    vessels.add_lesion(planned_vessel["vessel_id"], None, 70.0, 6.0)
+    vessels.add_stent(planned_vessel["vessel_id"], "Planned DES", None, "planned", 0.9)
+    patients.create(label="No vessel", age_years=None, sex=None, notes=None)
+
+    by_label = {e.label: e for e in build_patient_overview(patients, vessels)}
+    # No recorded effectiveness -> the simulation's DEFAULT_STENT_EFFECTIVENESS (0.85): 80 * 0.15 = 12.
+    assert by_label["Stent without effectiveness"].residual_stenosis_pct == pytest.approx(12.0)
+    assert by_label["Planned stent only"].residual_stenosis_pct is None
+    assert by_label["No vessel"].residual_stenosis_pct is None

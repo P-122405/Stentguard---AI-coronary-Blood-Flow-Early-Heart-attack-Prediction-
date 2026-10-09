@@ -16,8 +16,6 @@ import {
   getHealth,
   getMetrics,
   getModels,
-  getScenario,
-  startSimulation,
   stopSimulation,
 } from "./client";
 
@@ -102,43 +100,6 @@ describe("API client", () => {
     if (result.ok) {
       expect(result.data.datasets[0].dataset_version).toBe("0.1.0");
     }
-  });
-
-  it("parses a GET /scenarios/{id} response correctly, including stent presence", async () => {
-    const scenarioConfig = {
-      id: "stented",
-      label: "Severe stenosis, post-stent",
-      vessel: { radius_mm: 2.0, length_mm: 40.0 },
-      stenosis: { severity_pct: 80.0, length_mm: 6.0 },
-      stent: { present: true, effectiveness: 0.85 },
-      heart_rate_bpm: 75.0,
-      duration_s: 10.0,
-      tags: ["stenosis", "stented", "severe"],
-    };
-    fetchMock.mockResolvedValueOnce(jsonResponse(scenarioConfig));
-
-    const result = await getScenario("stented");
-
-    expect(result).toEqual({ ok: true, data: scenarioConfig });
-    const [url] = fetchMock.mock.calls[0];
-    expect(url).toBe(`${getApiBaseUrl()}/scenarios/stented`);
-  });
-
-  it("sends the exact expected request body for simulation start", async () => {
-    fetchMock.mockResolvedValueOnce(
-      jsonResponse({
-        session_id: "abc-123",
-        scenario_id: "severe",
-        status: "running",
-        ws_url: "/simulation/abc-123/stream",
-      })
-    );
-
-    await startSimulation("severe");
-
-    const [, init] = fetchMock.mock.calls[0];
-    expect(init.method).toBe("POST");
-    expect(JSON.parse(init.body as string)).toEqual({ scenario_id: "severe" });
   });
 
   it("targets the correct session id for simulation stop", async () => {

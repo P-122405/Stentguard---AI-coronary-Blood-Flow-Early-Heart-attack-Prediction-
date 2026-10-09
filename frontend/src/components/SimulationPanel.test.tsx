@@ -3,18 +3,20 @@
  * (`SimulationPanel`, monitoring redesign), using a mocked `fetch` for
  * every REST call and `MockWebSocket` for the stream -- no real backend.
  *
- * These replace the pre-redesign suite, which drove a scenario dropdown
- * and a plain "Start" button that no longer exist. Every behaviour that
- * suite covered is still covered here, now reached the real way: pick a
- * patient from the list, then Start Monitoring (connect, running, frame
- * display, ML unavailable, STATUS band, header, pause/resume, stop,
- * stream end, 4404, restart, vessel canvas + stent status, metrics
- * charts + one metrics fetch, history across sessions, ML panel states,
- * one WebSocket, MonitoringSession reconciliation, start failure). New
- * tests cover the redesign itself: no scenario dropdown, the patient
- * list and its Start gating, vessel_id-only session creation, the
- * Comparison panel and clock, the reference vessel, patient/reference
- * chart series, and the Add patient section.
+ * Two views: the patient list, and a per-patient analysis view that
+ * clicking a card opens. Clicking a monitorable patient starts monitoring
+ * straight away (no separate Start click); a patient that cannot be
+ * monitored opens with the reason and Start disabled. Covered here: no
+ * scenario dropdown, list -> analysis -> back, auto-start with
+ * vessel_id-only session creation, continuous running past the old 10 s
+ * end, the side-by-side stented patient / healthy reference columns and
+ * their live readings, the Comparison panel and clock, patient/reference
+ * chart series, and everything the earlier suites covered (connect,
+ * running, frame display, ML unavailable, STATUS band, header,
+ * pause/resume, stop, stream end, 4404, restart, vessel canvas + stent
+ * status, metrics charts + one metrics fetch, history across sessions,
+ * ML panel states, one WebSocket, MonitoringSession reconciliation,
+ * start failure, Add patient section).
  */
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -45,6 +47,7 @@ const PATIENT_ROW = {
   stent_model: "DES 3.0x18mm (under-expanded)",
   stent_effectiveness: 0.6,
   stent_deployment_state: "deployed",
+  residual_stenosis_pct: 32,
   monitorable: true,
   not_monitorable_reason: null,
 };
@@ -55,6 +58,7 @@ const NOT_MONITORABLE_ROW = {
   label: "Planned stent only",
   vessel_id: "v2",
   stent_deployment_state: "planned",
+  residual_stenosis_pct: null,
   monitorable: false,
   not_monitorable_reason: "No deployed stent recorded for this vessel -- monitoring compares a stented vessel.",
 };
@@ -292,12 +296,9 @@ describe("SimulationPanel (patient-first monitoring dashboard)", () => {
     fireEvent.click(screen.getByTestId(`patient-row-${patientId}`));
   }
 
+  /** Clicking a monitorable card opens the analysis view and starts monitoring by itself. */
   async function startSession(expectedSessionId = "session-1") {
     await renderAndSelect();
-    await waitFor(() =>
-      expect((screen.getByRole("button", { name: "Start Monitoring" }) as HTMLButtonElement).disabled).toBe(false)
-    );
-    fireEvent.click(screen.getByRole("button", { name: "Start Monitoring" }));
     await waitFor(() => expect(screen.getByTestId("session-id").textContent).toBe(expectedSessionId));
   }
 
@@ -331,22 +332,43 @@ describe("SimulationPanel (patient-first monitoring dashboard)", () => {
     expect(row.textContent).toContain("deployed");
   });
 
-  it("disables Start Monitoring with a clear message until a patient is selected", async () => {
+  it("opens on the patient list: no analysis view and no Start button until a card is clicked", async () => {
     installFetch();
     render(<SimulationPanel />);
     await screen.findByTestId("patient-row-p1");
-    expect((screen.getByRole("button", { name: "Start Monitoring" }) as HTMLButtonElement).disabled).toBe(true);
-    expect(screen.getByTestId("start-blocked-reason").textContent).toMatch(/Select a patient/);
+    expect(screen.getByTestId("patients-view")).toBeTruthy();
+    expect(screen.queryByTestId("analysis-view")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Start Monitoring" })).toBeNull();
+    expect(screen.queryByTestId("side-by-side")).toBeNull();
+    expect(MockWebSocket.instances).toHaveLength(0);
   });
 
-  it("disables Start Monitoring with the backend's reason for a patient without a deployed stent", async () => {
-    installFetch();
+  it("clicking a monitorable card opens that patient's analysis view and starts monitoring without a Start click", async () => {
+    const log = installFetch();
+    await renderAndSelect();
+    expect(screen.getByTestId("analysis-view")).toBeTruthy();
+    expect(screen.queryByTestId("patients-view")).toBeNull();
+    expect(screen.getByTestId("monitor-header-patient-name").textContent).toBe("Patient C - under-expanded stent");
+    await waitFor(() => expect(screen.getByTestId("session-id").textContent).toBe("session-1"));
+    expect(log.createBodies).toEqual([{ patient_id: "p1", procedure_id: "proc-1", vessel_id: "v1" }]);
+    expect(MockWebSocket.instances).toHaveLength(1);
+  });
+  it("opens a patient without a deployed stent with the backend's reason and Start disabled, starting nothing", async () => {
+    const log = installFetch();
     await renderAndSelect("p2");
+    expect(screen.getByTestId("analysis-view")).toBeTruthy();
     expect((screen.getByRole("button", { name: "Start Monitoring" }) as HTMLButtonElement).disabled).toBe(true);
     expect(screen.getByTestId("start-blocked-reason").textContent).toMatch(/No deployed stent/);
-    expect(within(screen.getByTestId("patient-row-p2")).getByTestId("patient-not-monitorable")).toBeTruthy();
+    expect(log.createBodies).toEqual([]);
+    expect(MockWebSocket.instances).toHaveLength(0);
   });
 
+  it("marks a patient without a deployed stent on its card", async () => {
+    installFetch();
+    render(<SimulationPanel />);
+    await screen.findByTestId("patient-row-p2");
+    expect(within(screen.getByTestId("patient-row-p2")).getByTestId("patient-not-monitorable")).toBeTruthy();
+  });
   it("shows how to seed patients when the list is empty", async () => {
     installFetch({ patients: [] });
     render(<SimulationPanel />);
@@ -362,7 +384,7 @@ describe("SimulationPanel (patient-first monitoring dashboard)", () => {
     await waitFor(() => expect(within(clinicalStatus).getByTestId("vessel-name").textContent).toBe("LAD segment 1"));
   });
 
-  it("Start Monitoring creates a vessel-linked MonitoringSession (vessel_id, never scenario_id) and connects to its stream", async () => {
+  it("opening a patient creates a vessel-linked MonitoringSession (vessel_id, never scenario_id) and connects to its stream", async () => {
     const log = installFetch();
     await startSession();
     expect(log.createBodies).toEqual([{ patient_id: "p1", procedure_id: "proc-1", vessel_id: "v1" }]);
@@ -371,13 +393,41 @@ describe("SimulationPanel (patient-first monitoring dashboard)", () => {
     await waitFor(() => expect(screen.getByTestId("monitoring-session-id").textContent).toBe("mon-1"));
     expect(screen.getByTestId("monitor-header-monitoring-status").textContent).toBe("Monitoring: running");
   });
-
-  it("locks the patient list while a session is active", async () => {
+  it("All patients stops the running analysis, stops the MonitoringSession, and returns to the list", async () => {
     installFetch();
     await startSession();
-    expect((screen.getByTestId("patient-row-p2") as HTMLButtonElement).disabled).toBe(true);
+    act(() => MockWebSocket.latest().emitOpen());
+    const socket = MockWebSocket.latest();
+    fireEvent.click(screen.getByTestId("back-to-patients"));
+    expect(screen.getByTestId("patients-view")).toBeTruthy();
+    await waitFor(() => expect(socket.readyState).toBe(MockWebSocket.CLOSED));
+    expect(fetchCalls().some((u) => u.endsWith("/simulation/session-1/stop"))).toBe(true);
+    await waitFor(() => expect(fetchCalls().some((u) => u.endsWith("/monitoring/sessions/mon-1/stop"))).toBe(true));
+    expect(screen.getByTestId("monitor-header-no-patient")).toBeTruthy();
   });
 
+  it("can open another patient after going back", async () => {
+    installFetch();
+    await startSession();
+    act(() => MockWebSocket.latest().emitOpen());
+    fireEvent.click(screen.getByTestId("back-to-patients"));
+    await waitFor(() => expect((screen.getByTestId("patient-row-p2") as HTMLButtonElement).disabled).toBe(false));
+    fireEvent.click(screen.getByTestId("patient-row-p2"));
+    expect(screen.getByTestId("monitor-header-patient-name").textContent).toBe("Planned stent only");
+  });
+
+  it("runs continuously: keeps streaming far past the old 10-second end, with no stop issued", async () => {
+    installFetch();
+    await startSession();
+    openAndSend(frame(5.0));
+    for (const t of [9.98, 10.02, 12.0, 65.0, 130.4]) {
+      act(() => MockWebSocket.latest().emitMessage(frame(t)));
+    }
+    await waitFor(() => expect(screen.getByTestId("elapsed-clock").textContent).toBe("02:10"));
+    expect(screen.getByTestId("simulation-status").textContent).toBe("Status: running");
+    expect(MockWebSocket.latest().readyState).not.toBe(MockWebSocket.CLOSED);
+    expect(fetchCalls().some((u) => u.endsWith("/stop"))).toBe(false);
+  });
   it("shows the Comparison panel with backend comparison numbers, overall status and a running clock", async () => {
     installFetch();
     await startSession();
@@ -390,29 +440,50 @@ describe("SimulationPanel (patient-first monitoring dashboard)", () => {
     expect(screen.getByTestId("elapsed-clock").textContent).toBe("01:05");
   });
 
-  it("draws the patient vessel above the labelled healthy reference vessel", async () => {
+  it("shows the stented patient and the labelled healthy reference side by side, in two columns of one row", async () => {
     installFetch();
     await startSession();
     openAndSend(frame(1.0));
-    const patient = screen.getByTestId("vessel-canvas");
-    const reference = screen.getByTestId("reference-vessel-canvas");
-    expect(patient.compareDocumentPosition(reference) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    expect(screen.getByTestId("reference-vessel-canvas-title").textContent).toBe("Healthy reference (simulated)");
+    const sideBySide = screen.getByTestId("side-by-side");
+    const patientColumn = within(sideBySide).getByTestId("patient-column");
+    const referenceColumn = within(sideBySide).getByTestId("reference-column");
+    expect(patientColumn.parentElement).toBe(referenceColumn.parentElement);
+    expect(patientColumn.parentElement?.className).toBe("side-by-side");
+    expect(patientColumn.compareDocumentPosition(referenceColumn) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(within(patientColumn).getByTestId("vessel-canvas-title").textContent).toBe(
+      "Stented patient -- Patient C - under-expanded stent"
+    );
+    expect(within(referenceColumn).getByTestId("reference-vessel-canvas-title").textContent).toBe(
+      "Healthy reference (simulated)"
+    );
     await waitFor(() => expect(screen.getByTestId("reference-vessel-canvas-summary").textContent).toContain("60.3 mmHg"));
     expect(screen.getByTestId("reference-vessel-canvas-stent-status").textContent).toBe("Stent: not present");
+    expect(screen.getByTestId("stent-status").textContent).toBe("Stent: present");
+    // Each column: live readings first, then the vessel, so the two rows of numbers line up.
+    for (const [column, readings, canvas] of [
+      [patientColumn, "patient-readings", "vessel-canvas"],
+      [referenceColumn, "reference-readings", "reference-vessel-canvas"],
+    ] as const) {
+      const r = within(column).getByTestId(readings);
+      const c = within(column).getByTestId(canvas);
+      expect(r.compareDocumentPosition(c) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    }
   });
 
-  it("shows patient and reference readouts side by side", async () => {
+  it("shows each column's live readings from the stream: patient values left, reference values right", async () => {
     installFetch();
     await startSession();
+    expect(screen.getByTestId("patient-readings-pressure").textContent).toBe("-- mmHg");
     openAndSend(frame(1.0));
-    const table = await screen.findByTestId("readout-table");
-    expect(table.textContent).toContain("Healthy reference (simulated)");
-    expect(table.textContent).toContain("60.52");
-    expect(table.textContent).toContain("60.34");
-    expect(table.textContent).toContain("0.482");
+    await waitFor(() => expect(screen.getByTestId("patient-readings-pressure").textContent).toBe("60.52 mmHg"));
+    expect(screen.getByTestId("reference-readings-pressure").textContent).toBe("60.34 mmHg");
+    expect(screen.getByTestId("patient-readings-pressure-drop").textContent).toBe("0.524 mmHg");
+    expect(screen.getByTestId("reference-readings-pressure-drop").textContent).toBe("0.338 mmHg");
+    expect(screen.getByTestId("patient-readings-flow").textContent).toBe("2.80 mL/s");
+    expect(screen.getByTestId("reference-readings-flow").textContent).toBe("2.80 mL/s");
+    expect(screen.getByTestId("patient-readings-velocity").textContent).toBe("0.482 m/s");
+    expect(screen.getByTestId("reference-readings-velocity").textContent).toBe("0.223 m/s");
   });
-
   it("plots patient (solid) and healthy reference (dashed) on the same pressure and flow charts", async () => {
     installFetch();
     await startSession();
@@ -463,9 +534,10 @@ describe("SimulationPanel (patient-first monitoring dashboard)", () => {
 
   it("the STATUS band appears once a session starts and ML reflects a real prediction once available", async () => {
     installFetch();
-    await renderAndSelect();
+    render(<SimulationPanel />);
+    await screen.findByTestId("patient-row-p1");
     expect(screen.queryByTestId("monitor-status-band")).toBeNull();
-    fireEvent.click(screen.getByRole("button", { name: "Start Monitoring" }));
+    fireEvent.click(screen.getByTestId("patient-row-p1"));
     await waitFor(() => expect(screen.getByTestId("session-id").textContent).toBe("session-1"));
     act(() => MockWebSocket.latest().emitOpen());
     expect(screen.getByTestId("ml-status-chip").textContent).toBe("ML: warming up");
@@ -476,7 +548,6 @@ describe("SimulationPanel (patient-first monitoring dashboard)", () => {
     );
     await waitFor(() => expect(screen.getByTestId("ml-status-chip").textContent).toBe("ML: mild"));
   });
-
   it("HEADER prompts for a patient before one is selected", async () => {
     installFetch();
     render(<SimulationPanel />);
@@ -546,11 +617,10 @@ describe("SimulationPanel (patient-first monitoring dashboard)", () => {
   it("surfaces an alert and never fabricates a session if starting the MonitoringSession fails", async () => {
     installFetch({ failStart: true });
     await renderAndSelect();
-    fireEvent.click(screen.getByRole("button", { name: "Start Monitoring" }));
     await waitFor(() => expect(screen.getByRole("alert").textContent).toMatch(/not 'created'/));
     expect(MockWebSocket.instances).toHaveLength(0);
+    expect((screen.getByRole("button", { name: "Start Monitoring" }) as HTMLButtonElement).disabled).toBe(false);
   });
-
   it("allows monitoring again after the previous session stopped, with fresh chart history", async () => {
     installFetch();
     await startSession();
@@ -567,14 +637,12 @@ describe("SimulationPanel (patient-first monitoring dashboard)", () => {
     expect(screen.getByTestId("metrics-empty")).toBeTruthy();
   });
 
-  it("shows the idle vessel visualizations before any session has started", async () => {
+  it("shows the idle vessel visualizations for a patient whose analysis has not started", async () => {
     installFetch();
-    render(<SimulationPanel />);
-    await screen.findByTestId("patient-row-p1");
+    await renderAndSelect("p2");
     expect(screen.getByTestId("vessel-summary").textContent).toMatch(/No simulation data yet/);
     expect(screen.getByTestId("reference-vessel-canvas-summary").textContent).toMatch(/No simulation data yet/);
   });
-
   it("passes the real frame to the patient VesselCanvas, including the canonical stent status", async () => {
     installFetch();
     await startSession();
@@ -597,11 +665,9 @@ describe("SimulationPanel (patient-first monitoring dashboard)", () => {
 
   it("shows the empty metrics state before monitoring starts", async () => {
     installFetch();
-    render(<SimulationPanel />);
-    await screen.findByTestId("patient-row-p1");
+    await renderAndSelect("p2");
     expect(screen.getByTestId("metrics-empty").textContent).toMatch(/No simulation data yet/);
   });
-
   it("appends received frames to the charts and fetches GET /metrics/{session_id} once", async () => {
     installFetch();
     await startSession();
@@ -616,11 +682,9 @@ describe("SimulationPanel (patient-first monitoring dashboard)", () => {
 
   it("shows the ML panel idle before monitoring starts", async () => {
     installFetch();
-    render(<SimulationPanel />);
-    await screen.findByTestId("patient-row-p1");
+    await renderAndSelect("p2");
     expect(screen.getByTestId("ml-idle")).toBeTruthy();
   });
-
   it("shows warmup, then the real ml_prediction from the stream, then the real model version", async () => {
     installFetch();
     await startSession();

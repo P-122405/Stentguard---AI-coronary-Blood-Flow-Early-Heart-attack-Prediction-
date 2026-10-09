@@ -45,17 +45,20 @@ status change 1:40–3:00, continuous run past 60 s 3:00–4:20, closing
 
 **3. Read the patient list.**
 - **Do:** Point to the four rows.
-- **Screen:** Each row shows the vessel (`LAD segment 1`), lesion `80%`,
-  the stent model, effectiveness (0.95, 0.85, 0.60, 0.30) and deployment
-  state `deployed`. **Start Monitoring** is disabled with "Select a patient
-  from the list to start monitoring."
-- **Say:** "The patient is the entry point. A patient with no vessel or no
-  deployed stent can't be monitored, and the dashboard says why."
+- **Screen:** Each row shows the vessel (`LAD segment 1`), **Lesion before
+  stent** `80%`, effectiveness (0.95, 0.85, 0.60, 0.30), **Narrowing after
+  stent** (4%, 12%, 32%, 56%), the stent model and deployment state
+  `deployed`.
+- **Say:** "The patient is the entry point. Clicking one opens their
+  analysis and starts monitoring. A patient with no vessel or no deployed
+  stent can't be monitored, and the analysis view says why."
 
 **4. Monitor the well-deployed patient.**
-- **Do:** Click **Patient A - well-deployed stent**, then **Start Monitoring**.
-- **Screen:** The patient vessel is drawn above the **Healthy reference
-  (simulated)** vessel at the same scale; with 0.95 effectiveness only a
+- **Do:** Click the **Patient A - well-deployed stent** card.
+- **Screen:** The analysis view opens and starts by itself: the stented
+  patient on the left and the **Healthy reference (simulated)** on the
+  right, each with live readings above its vessel, both vessels at the same
+  scale; with 0.95 effectiveness only a
   4% narrowing remains, so the two look almost identical. On the pressure
   and flow charts the solid patient line and the dashed reference line lie
   on top of each other. The **Comparison** panel shows **✓ within healthy
@@ -68,9 +71,9 @@ status change 1:40–3:00, continuous run past 60 s 3:00–4:20, closing
 ## Part 3 — The gap and the status change (1:40–3:00)
 
 **5. Switch to the under-expanded stent.**
-- **Do:** Click **Stop**, select **Patient C - under-expanded stent**, and
-  click **Start Monitoring**.
-- **Screen:** A clearly narrower patient vessel above the unchanged
+- **Do:** Click **All patients** (this stops Patient A), then the
+  **Patient C - under-expanded stent** card.
+- **Screen:** A clearly narrower patient vessel beside the unchanged
   reference. The dashed reference line now sits below the solid patient
   pressure line. **Comparison**: **! deviating**, ratio **1.55x**; ML class
   **mild** (0.98). The **Events** list gains a `comparison_status_changed`
@@ -80,8 +83,8 @@ status change 1:40–3:00, continuous run past 60 s 3:00–4:20, closing
   status changes level."
 
 **6. Switch to the failing stent.**
-- **Do:** Click **Stop**, select **Patient D - failing stent**, and click
-  **Start Monitoring**.
+- **Do:** Click **All patients**, then the **Patient D - failing stent**
+  card.
 - **Screen:** A marked narrowing. **Comparison**: **!! significantly
   deviating**, ratio **4.85x**, pressure difference up to about +1.8 mmHg
   at peak flow; ML class **moderate** (1.00). A
@@ -96,7 +99,7 @@ status change 1:40–3:00, continuous run past 60 s 3:00–4:20, closing
   The thresholds are synthetic labels, not clinical cut-offs."
 
 **7. (Optional) The boundary case.**
-- **Do:** Monitor **Patient B - typical stent result** (0.85).
+- **Do:** Open **Patient B - typical stent result** (0.85) from the list.
 - **Screen:** ML says **healthy** at about 0.68; Comparison says **!
   deviating** at ratio **1.10x**.
 - **Say:** "12% residual sits just above the 10% healthy/mild line. The

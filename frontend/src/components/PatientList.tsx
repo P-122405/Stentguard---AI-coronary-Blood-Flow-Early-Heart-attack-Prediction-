@@ -1,8 +1,10 @@
 /**
  * Monitoring redesign: the dashboard's entry point. Lists every patient
  * from `GET /monitoring/patient-overview` with the facts a clinician-
- * style operator needs to pick one -- label, vessel, lesion severity,
- * stent model, stent effectiveness and deployment state -- and lets
+ * style operator needs to pick one -- label, vessel, lesion severity
+ * before the stent, stent effectiveness, the narrowing left after the
+ * stent (computed by the backend, never here), stent model and
+ * deployment state -- and lets
  * exactly one be selected. Purely presentational: the parent owns the
  * fetch and the selection.
  *
@@ -37,7 +39,8 @@ export function PatientList({ patients, loading, error, selectedPatientId, onSel
         <h2>Patients</h2>
       </div>
       <p className="card-note">
-        Pick a stented patient to monitor. Every record here is synthetic (simulated) data, not a real patient.
+        Click a patient to open their analysis -- monitoring starts straight away. Every record here is synthetic
+        (simulated) data, not a real patient.
       </p>
 
       {error && (
@@ -76,16 +79,20 @@ export function PatientList({ patients, loading, error, selectedPatientId, onSel
                       <dd>{patient.vessel_name ?? "--"}</dd>
                     </div>
                     <div>
-                      <dt>Lesion</dt>
+                      <dt>Lesion before stent</dt>
                       <dd>{formatPct(patient.lesion_severity_pct)}</dd>
-                    </div>
-                    <div>
-                      <dt>Stent</dt>
-                      <dd>{patient.stent_model ?? "--"}</dd>
                     </div>
                     <div>
                       <dt>Effectiveness</dt>
                       <dd>{formatEffectiveness(patient.stent_effectiveness)}</dd>
+                    </div>
+                    <div className="patient-row-residual">
+                      <dt>Narrowing after stent</dt>
+                      <dd data-testid="patient-residual-stenosis">{formatPct(patient.residual_stenosis_pct)}</dd>
+                    </div>
+                    <div>
+                      <dt>Stent</dt>
+                      <dd>{patient.stent_model ?? "--"}</dd>
                     </div>
                     <div>
                       <dt>Deployment</dt>

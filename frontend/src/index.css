@@ -327,24 +327,75 @@ svg {
   margin: 0;
 }
 
-/* MAIN + SIDE: the vessel visualization is the dominant element; the
-   side column (hemodynamics + ML) is narrower, matching the same
-   proportions the previous two-column dashboard already used. */
-.monitor-layout {
+/* ANALYSIS VIEW: back button, then the stented patient and the healthy
+   reference side by side -- two equal columns, so both vessel canvases
+   get the same size and therefore one shared mm->px scale -- then the
+   comparison and ML panels as a second row. */
+.analysis-toolbar {
+  display: flex;
+  align-items: center;
+}
+
+.analysis-run-note {
+  align-self: center;
+  font-size: 0.78rem;
+  color: var(--text-muted);
+}
+
+.side-by-side {
   display: grid;
-  grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr);
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 1.25rem;
+  margin-top: 0.75rem;
+}
+
+.side-column {
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+  min-width: 0;
+}
+
+.side-column .vessel-frame {
+  height: 260px;
+}
+
+.live-readings {
+  margin: 0;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.5rem 1rem;
+  padding: 0.7rem 0.85rem;
+  background: var(--surface-sunken);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+}
+
+.live-readings dt {
+  font-size: 0.66rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--text-faint);
+}
+
+.live-readings dd {
+  margin: 0.15rem 0 0;
+  font-family: var(--font-mono);
+  font-size: 0.95rem;
+  color: var(--text);
+}
+
+.analysis-row {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 1.25rem;
   align-items: start;
 }
 
-.monitor-side {
-  display: flex;
-  flex-direction: column;
-  gap: 1.25rem;
-}
-
-@media (max-width: 940px) {
-  .monitor-layout {
+@media (max-width: 900px) {
+  .side-by-side,
+  .analysis-row {
     grid-template-columns: 1fr;
   }
 }
@@ -614,18 +665,6 @@ svg {
   border: 1px solid var(--border);
   border-radius: var(--radius-sm);
   overflow: hidden;
-}
-
-/* MAIN dashboard area: the vessel visualization is the dominant visual
-   element, so it gets materially more height than the default. */
-.monitor-main .vessel-frame {
-  height: 420px;
-}
-
-@media (max-width: 720px) {
-  .monitor-main .vessel-frame {
-    height: 300px;
-  }
 }
 
 .vessel-status-row {
@@ -1009,6 +1048,11 @@ svg {
   overflow-wrap: anywhere;
 }
 
+.patient-row-residual dd {
+  color: var(--text);
+  font-weight: 700;
+}
+
 .patient-row-warning {
   font-size: 0.76rem;
   color: var(--warn);
@@ -1089,46 +1133,11 @@ svg {
 
 /* ---------- Monitoring redesign: readouts, vessels, charts ---------- */
 
-.readout-table {
-  width: 100%;
-  border-collapse: collapse;
-  font-size: 0.82rem;
-}
-
-.readout-table th,
-.readout-table td {
-  padding: 0.35rem 0.4rem;
-  border-bottom: 1px solid var(--border);
-  text-align: right;
-}
-
-.readout-table th[scope="row"],
-.readout-table thead th:first-child {
-  text-align: left;
-  font-weight: 500;
-  color: var(--text-muted);
-}
-
-.readout-table td {
-  font-family: var(--font-mono);
-}
-
-.vessel-pair {
-  display: flex;
-  flex-direction: column;
-  gap: 1rem;
-  margin-top: 0.75rem;
-}
-
 .vessel-title {
   font-size: 0.8rem;
   font-weight: 600;
   color: var(--text-muted);
   margin-bottom: 0.35rem;
-}
-
-.monitor-main .vessel-pair .vessel-frame {
-  height: 220px;
 }
 
 .legend-line {

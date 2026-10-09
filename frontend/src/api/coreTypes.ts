@@ -178,8 +178,8 @@ export interface MonitoringSession {
   /** Sprint fix: populated once simulation_session_id is set (starting a
    * scenario-bearing session now links a real simulation session -- see
    * backend/app/schemas/monitoring.py's module docstring). Resolve
-   * against the same API base URL api/wsUrl.ts already uses for the MVP
-   * SimulationStartResponse.ws_url field. */
+   * against the same API base URL api/wsUrl.ts uses for every stream
+   * URL. */
   ws_url: string | null;
 }
 
@@ -260,6 +260,10 @@ export interface PatientOverviewEntry {
   stent_model: string | null;
   stent_effectiveness: number | null;
   stent_deployment_state: string | null;
+  /** Narrowing left after the stent -- the stenosis % monitoring will
+   * simulate (backend: clinical scenario + the simulator's apply_stent).
+   * null when the patient cannot be monitored. */
+  residual_stenosis_pct: number | null;
   monitorable: boolean;
   not_monitorable_reason: string | null;
 }

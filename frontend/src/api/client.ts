@@ -19,10 +19,7 @@ import type {
   DatasetsResponse,
   HealthResponse,
   ModelsResponse,
-  ScenarioConfig,
-  ScenarioListResponse,
   SessionMetrics,
-  SimulationStartResponse,
   SimulationStopResponse,
 } from "./types";
 
@@ -131,29 +128,6 @@ export function getModels(): Promise<ApiResult<ModelsResponse>> {
 /** GET /datasets (Section 26: "Dataset metadata (version, size, class balance)"). */
 export function getDatasets(): Promise<ApiResult<DatasetsResponse>> {
   return request<DatasetsResponse>("/datasets");
-}
-
-/** GET /scenarios (Section 26: "List available scenario configs"). */
-export function getScenarios(): Promise<ApiResult<ScenarioListResponse>> {
-  return request<ScenarioListResponse>("/scenarios");
-}
-
-/** GET /scenarios/{id} (Section 26: "Fetch one scenario's full config").
- * Phase 6 Step 5 wires this already-implemented Phase 5 endpoint in --
- * it is not a new backend route -- so the Canvas visualization can
- * learn whether the active scenario is a stented configuration
- * (`ScenarioConfig.stent.present`), which `StreamFrame` itself does
- * not carry. */
-export function getScenario(scenarioId: string): Promise<ApiResult<ScenarioConfig>> {
-  return request<ScenarioConfig>(`/scenarios/${encodeURIComponent(scenarioId)}`);
-}
-
-/** POST /simulation/start (Section 26: "Begin a session, returns session_id + ws_url"). */
-export function startSimulation(scenarioId: string): Promise<ApiResult<SimulationStartResponse>> {
-  return request<SimulationStartResponse>("/simulation/start", {
-    method: "POST",
-    body: JSON.stringify({ scenario_id: scenarioId }),
-  });
 }
 
 /** POST /simulation/{session_id}/stop (Section 26: "End a session"). */

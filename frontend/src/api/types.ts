@@ -7,8 +7,7 @@
  *   - HealthResponse            <- backend/app/schemas/health.py
  *   - ModelInfo/ModelsResponse  <- backend/app/schemas/model.py
  *   - DatasetInfo/DatasetsResponse <- backend/app/schemas/dataset.py
- *   - ScenarioSummary/ScenarioListResponse <- backend/app/schemas/scenario.py
- *   - SimulationStartResponse/SimulationStopResponse/SessionStatus
+ *   - SimulationStopResponse/SessionStatus
  *                               <- backend/app/schemas/simulation.py
  *   - SessionMetrics            <- backend/app/schemas/metrics.py
  *
@@ -59,69 +58,10 @@ export interface DatasetsResponse {
   datasets: DatasetInfo[];
 }
 
-export interface ScenarioSummary {
-  id: string;
-  label: string;
-  tags: string[];
-}
-
-export interface ScenarioListResponse {
-  scenarios: ScenarioSummary[];
-}
-
-/**
- * Full scenario configuration, `GET /scenarios/{id}` (Phase 6 Step 5
- * adds this -- Steps 1-4 only ever needed the lean `ScenarioSummary`
- * from `GET /scenarios`). Mirrors `backend/app/schemas/scenario.py`
- * field-for-field. Notably absent, deliberately, per that module's own
- * docstring: a stenosis *location* -- the real Phase 2 model has no
- * position-along-vessel concept (a single lumped narrowed region, not
- * a spatially resolved geometry), so Section 12's illustrative
- * `location_frac` field was never implemented and has no analog here.
- */
-export interface VesselConfig {
-  radius_mm: number;
-  length_mm: number;
-}
-
-export interface StenosisConfig {
-  severity_pct: number;
-  length_mm: number;
-}
-
-/** `effectiveness` is present only when `present` is `true` (backend
- * validates the converse: it is rejected when `present` is `false`). */
-export interface StentConfig {
-  present: boolean;
-  effectiveness: number | null;
-}
-
-export interface ScenarioConfig {
-  id: string;
-  label: string;
-  vessel: VesselConfig;
-  stenosis: StenosisConfig;
-  stent: StentConfig;
-  heart_rate_bpm: number;
-  duration_s: number;
-  tags: string[];
-}
-
 /** Matches backend.app.schemas.simulation.SessionStatus exactly --
  * only these two values exist on the REST-visible session lifecycle
  * (pause/resume is a WS-runtime-only concept, Phase 6 Step 3's concern). */
 export type SessionStatus = "running" | "stopped";
-
-export interface SimulationStartRequest {
-  scenario_id: string;
-}
-
-export interface SimulationStartResponse {
-  session_id: string;
-  scenario_id: string;
-  status: SessionStatus;
-  ws_url: string;
-}
 
 export interface SimulationStopResponse {
   session_id: string;

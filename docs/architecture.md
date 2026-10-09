@@ -125,14 +125,18 @@ technology, was never installed; see §16). No chart library either
   response returns into an absolute `ws://`/`wss://` URL against the same
   base URL the REST client uses.
 - **`hooks/useSimulationStream`** — the WebSocket connection/message hook.
-- **`hooks/useSimulation`** — composes the stream hook with the REST
-  start/stop calls into one session state machine; this is the "small local
+- **`hooks/useSimulation`** — composes the stream hook with the REST stop
+  call into one session state machine that attaches to sessions started
+  server-side (`startExisting`; the preset-scenario start path the removed
+  dropdown used is gone); this is the "small local
   store" the architecture draft's Section 27 describes, implemented as a
   plain hook rather than a global store.
 - **`hooks/useMetricsHistory`** — accumulates the live `StreamFrame` history
   for charting and fetches `GET /metrics/{session_id}` once per session.
 - **Components** — `SimulationPanel` (owns `useSimulation()`, the shared
-  session state every child reads), `VesselCanvas` (Canvas 2D rendering of
+  session state every child reads; two views — the patient list, and the
+  per-patient analysis view a card click opens, which starts monitoring and
+  shows the stented patient and the healthy reference side by side), `VesselCanvas` (Canvas 2D rendering of
   the lumped geometry + a stent overlay when applicable), `MetricsPanel`
   (SVG pressure/flow/velocity charts, patient solid vs reference dashed, and
   a patient / healthy reference / difference session-metrics table),

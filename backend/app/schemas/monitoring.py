@@ -204,6 +204,12 @@ class PatientOverviewEntry(BaseModel):
     stent_model: str | None = None
     stent_effectiveness: float | None = None
     stent_deployment_state: str | None = None
+    residual_stenosis_pct: float | None = None
+    """Narrowing left after the stent: the stenosis percentage Start
+    Monitoring will actually simulate (the clinical scenario's own
+    lesion severity and stent effectiveness, run through the
+    simulator's `apply_stent`). `null` when the patient cannot be
+    monitored."""
     monitorable: bool
     not_monitorable_reason: str | None = None
 

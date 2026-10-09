@@ -3,34 +3,35 @@
  * for stented patients, compared live against a healthy reference of the
  * same vessel.
  *
- * FLOW: the entry point is the patient list (`PatientList`, fed by
- * `GET /monitoring/patient-overview`). Selecting a patient loads their
- * vessel, procedure and record; Start Monitoring is enabled only when
- * the patient has a vessel with a deployed stent (otherwise the backend's
- * reason is shown). Start creates a `MonitoringSession` for that vessel
- * (`vessel_id`, never a scenario id), starts it -- which starts the
- * linked simulation session server-side -- and attaches to its
- * WebSocket stream via `useSimulation().startExisting`. The stream runs
- * until Stop (or until the page/socket goes away, which the backend also
- * treats as stop).
+ * TWO VIEWS. The patient list view (`PatientList`, fed by
+ * `GET /monitoring/patient-overview`, plus the collapsed "Add patient"
+ * section with the unchanged `ClinicalContextPanel` forms) is the entry
+ * point. Clicking a patient card opens that patient's analysis view and,
+ * when the patient has a vessel with a deployed stent, starts monitoring
+ * immediately: a `MonitoringSession` is created for the vessel
+ * (`vessel_id`, never a scenario id) and started -- which starts the
+ * linked simulation session server-side -- and the view attaches to its
+ * WebSocket stream via `useSimulation().startExisting`. A patient that
+ * cannot be monitored opens with the backend's reason and Start disabled.
+ * The analysis runs continuously until Stop (or until the page/socket
+ * goes away, which the backend also treats as stop); "All patients"
+ * stops it and returns to the list.
  *
- * WHAT IS SHOWN: the patient vessel above the "Healthy reference
- * (simulated)" vessel at one shared scale (`VesselCanvas` x2), a
- * Comparison panel with the backend-computed `frame.comparison` block
- * and a running elapsed-time clock, patient-vs-reference readouts, the
- * ML panel, and pressure/flow charts with patient (solid) and reference
- * (dashed) lines over a rolling `MAX_HISTORY_POINTS` window. The
- * reference is a simulated comparator -- the same vessel with 0%
- * stenosis and no stent -- never a real patient, and is labelled that
- * way everywhere.
+ * WHAT THE ANALYSIS VIEW SHOWS: the stented patient and the "Healthy
+ * reference (simulated)" side by side -- two equal columns, each with its
+ * vessel (`VesselCanvas` x2 at one shared scale) and its live readings --
+ * then the Comparison panel (backend `frame.comparison` block, status,
+ * running clock) beside the ML panel, and the metrics charts with patient
+ * (solid) and reference (dashed) lines on the same axes, over a rolling
+ * `MAX_HISTORY_POINTS` window, plus the patient / reference / difference
+ * session-metrics table. The reference is a simulated comparator -- the
+ * same vessel with 0% stenosis and no stent -- never a real patient, and
+ * is labelled that way everywhere.
  *
- * The scenario dropdown is gone from the dashboard. The backend's preset
- * scenarios, `/scenarios` routes and registry still exist (dataset
- * generation and tests depend on them); only the UI control was removed.
- * The patient/procedure/vessel/lesion/stent creation forms
- * (`ClinicalContextPanel`, unchanged) live in a secondary, collapsed
- * "Add patient" section at the bottom; anything created there appears in
- * the patient list.
+ * There is no scenario dropdown, and the frontend no longer has the
+ * preset-scenario start path it used. The backend's preset scenarios,
+ * `/scenarios` routes and registry still exist (dataset generation,
+ * backend tests and the documented curl flow depend on them).
  *
  * Every hemodynamic or comparison value rendered here is read from the
  * stream as-is -- this component computes no physics and no comparison
@@ -75,13 +76,13 @@ import { VesselCanvas } from "./VesselCanvas";
 
 export const REFERENCE_LABEL = "Healthy reference (simulated)";
 
-const ACTIVE_STATUSES = new Set(["starting", "connecting", "running", "paused", "stopping"]);
+const ACTIVE_STATUSES = new Set(["connecting", "running", "paused", "stopping"]);
 
 /** Presentational-only mapping from the `useSimulation()` status to a
  * "connection" label for the STATUS band. */
 function connectionLabel(status: string): string {
   if (status === "running" || status === "paused") return "connected";
-  if (status === "starting" || status === "connecting" || status === "stopping") return "connecting";
+  if (status === "connecting" || status === "stopping") return "connecting";
   if (status === "error") return "error";
   return "disconnected";
 }
@@ -118,12 +119,14 @@ export function SimulationPanel() {
   const [monitoringSession, setMonitoringSession] = useState<MonitoringSession | null>(null);
   const [startError, setStartError] = useState<string | null>(null);
   const [starting, setStarting] = useState(false);
+  const [analysisOpen, setAnalysisOpen] = useState(false);
   const [modelVersion, setModelVersion] = useState<string | null>(null);
 
   const simulation = useSimulation();
   const { history, metrics, metricsError } = useMetricsHistory(simulation.sessionId, simulation.latestFrame);
 
   const sessionActive = ACTIVE_STATUSES.has(simulation.status);
+  const busy = sessionActive || starting;
   const frame = simulation.latestFrame;
   const referenceFrame = useMemo(() => referenceAsFrame(frame), [frame]);
   const sharedViewPoints = useMemo(
@@ -211,27 +214,46 @@ export function SimulationPanel() {
     };
   }, [monitoringSession, comparisonStatus, mlFlowState]);
 
+  // Clicking a card opens that patient's analysis view and, when the
+  // patient can be monitored, starts monitoring straight away. Ignored
+  // while a session is starting, running or stopping.
   function handleSelect(entry: PatientOverviewEntry) {
-    if (sessionActive) return;
+    if (busy) return;
     setStartError(null);
     setMonitoringSession(null);
     setSelectedEntry(entry);
+    setAnalysisOpen(true);
+    if (entry.monitorable && entry.vessel_id) void startMonitoringFor(entry);
+  }
+
+  // Back to the patient list: stops a running analysis first (the
+  // reconciliation effect below then stops the MonitoringSession too).
+  function handleBack() {
+    if (starting) return;
+    if (sessionActive) simulation.stop();
+    setAnalysisOpen(false);
+    setSelectedEntry(null);
+    setStartError(null);
   }
 
   let startBlockedReason: string | null = null;
   if (!selectedEntry) startBlockedReason = "Select a patient from the list to start monitoring.";
   else if (!selectedEntry.monitorable) startBlockedReason = selectedEntry.not_monitorable_reason;
 
-  async function handleStart() {
-    if (!selectedEntry || !selectedEntry.monitorable || !selectedEntry.vessel_id || sessionActive || starting) return;
+  function handleStart() {
+    if (selectedEntry) void startMonitoringFor(selectedEntry);
+  }
+
+  async function startMonitoringFor(entry: PatientOverviewEntry) {
+    if (!entry.monitorable || !entry.vessel_id || sessionActive || starting) return;
     setStartError(null);
     setMonitoringSession(null);
     setStarting(true);
 
     const created = await createMonitoringSession({
-      patient_id: selectedEntry.patient_id,
-      procedure_id: selectedEntry.procedure_id,
-      vessel_id: selectedEntry.vessel_id,
+      patient_id: entry.patient_id,
+      procedure_id: entry.procedure_id,
+      vessel_id: entry.vessel_id,
     });
     if (!created.ok) {
       setStarting(false);
@@ -251,7 +273,7 @@ export function SimulationPanel() {
     setMonitoringSession(started.data);
     simulation.startExisting(
       started.data.simulation_session_id,
-      `Clinical: ${selectedEntry.vessel_name ?? "vessel"}`,
+      `Clinical: ${entry.vessel_name ?? "vessel"}`,
       started.data.ws_url
     );
   }
@@ -276,102 +298,153 @@ export function SimulationPanel() {
   }, [simulation.status, monitoringSession]);
 
   const ref = frame?.reference ?? null;
+  const comparison = frame?.comparison ?? null;
+  const view = analysisOpen && selectedEntry ? "analysis" : "patients";
 
-  return (
-    <div className="monitor-shell">
-      <header className="monitor-header card" aria-label="Currently monitoring" data-testid="monitor-header">
-        <div className="monitor-header-identity">
-          {selectedEntry ? (
-            <>
-              <span className="monitor-header-eyebrow">{sessionActive ? "Currently monitoring" : "Selected patient"}</span>
-              <span className="monitor-header-patient" data-testid="monitor-header-patient-name">
-                {selectedEntry.label}
-              </span>
-              <span className="monitor-header-procedure" data-testid="monitor-header-procedure">
-                {selectedEntry.vessel_name ?? "No vessel"} &middot; compared with: {REFERENCE_LABEL}
-              </span>
-            </>
-          ) : (
-            <span className="monitor-header-eyebrow" data-testid="monitor-header-no-patient">
-              No patient selected -- choose one from the patient list
+  const header = (
+    <header className="monitor-header card" aria-label="Currently monitoring" data-testid="monitor-header">
+      <div className="monitor-header-identity">
+        {selectedEntry ? (
+          <>
+            <span className="monitor-header-eyebrow">{sessionActive ? "Currently monitoring" : "Selected patient"}</span>
+            <span className="monitor-header-patient" data-testid="monitor-header-patient-name">
+              {selectedEntry.label}
             </span>
-          )}
-        </div>
-        {monitoringSession && (
-          <span className="status-badge" data-status={monitoringSession.status} data-testid="monitor-header-monitoring-status">
-            <span className="chip-dot" />
-            {`Monitoring: ${monitoringSession.status}`}
+            <span className="monitor-header-procedure" data-testid="monitor-header-procedure">
+              {selectedEntry.vessel_name ?? "No vessel"} &middot; compared with: {REFERENCE_LABEL}
+            </span>
+          </>
+        ) : (
+          <span className="monitor-header-eyebrow" data-testid="monitor-header-no-patient">
+            No patient selected -- click a patient below to open their analysis
           </span>
         )}
-      </header>
+      </div>
+      {monitoringSession && (
+        <span className="status-badge" data-status={monitoringSession.status} data-testid="monitor-header-monitoring-status">
+          <span className="chip-dot" />
+          {`Monitoring: ${monitoringSession.status}`}
+        </span>
+      )}
+    </header>
+  );
 
-      <PatientList
-        patients={patients}
-        loading={patientsLoading}
-        error={patientsError}
-        selectedPatientId={selectedEntry?.patient_id ?? null}
-        onSelect={handleSelect}
-        disabled={sessionActive}
-      />
+  if (view === "patients") {
+    return (
+      <div className="monitor-shell" data-testid="patients-view">
+        {header}
 
-      <div className="monitor-layout">
-        <section className="monitor-main card" aria-label="Live vessel monitor">
-          <div className="card-header">
-            <h2>Live Vessel Monitor</h2>
-          </div>
+        <PatientList
+          patients={patients}
+          loading={patientsLoading}
+          error={patientsError}
+          selectedPatientId={selectedEntry?.patient_id ?? null}
+          onSelect={handleSelect}
+          disabled={busy}
+        />
 
-          <div className="btn-row">
-            <button
-              type="button"
-              className="btn btn-primary"
-              onClick={handleStart}
-              disabled={startBlockedReason !== null || sessionActive || starting}
-            >
-              Start Monitoring
-            </button>
-            <button
-              type="button"
-              className="btn btn-danger"
-              onClick={simulation.stop}
-              disabled={simulation.sessionId === null || simulation.status === "stopping"}
-            >
-              Stop
-            </button>
-            <button type="button" className="btn" onClick={simulation.pause} disabled={simulation.status !== "running"}>
-              Pause
-            </button>
-            <button type="button" className="btn" onClick={simulation.resume} disabled={simulation.status !== "paused"}>
-              Resume
-            </button>
-          </div>
+        <details className="card add-patient" data-testid="add-patient-section">
+          <summary>Add patient</summary>
+          <p className="card-note">
+            Create a patient, procedure, vessel, lesion and stent. New records appear in the patient list above.
+          </p>
+          <ClinicalContextPanel onContextChange={refreshPatientList} monitoringSession={null} disabled={busy} />
+        </details>
+      </div>
+    );
+  }
 
-          {startBlockedReason && !sessionActive && (
-            <p className="start-blocked" data-testid="start-blocked-reason">
-              {startBlockedReason}
-            </p>
-          )}
-          {simulation.error && <p role="alert" className="alert">{simulation.error}</p>}
-          {startError && <p role="alert" className="alert">{startError}</p>}
+  return (
+    <div className="monitor-shell" data-testid="analysis-view">
+      <div className="analysis-toolbar">
+        <button type="button" className="btn" onClick={handleBack} disabled={starting} data-testid="back-to-patients">
+          &larr; All patients
+        </button>
+      </div>
 
-          {simulation.sessionId && (
-            <dl className="session-meta">
-              <div className="session-meta-item">
-                <dt>Session ID</dt>
-                <dd data-testid="session-id">{simulation.sessionId}</dd>
-              </div>
-              <div className="session-meta-item">
-                <dt>Monitoring</dt>
-                <dd>{simulation.scenarioId}</dd>
-              </div>
-            </dl>
-          )}
+      {header}
 
-          <div className="vessel-pair">
+      <section className="card" aria-label="Analysis controls" data-testid="analysis-controls">
+        <div className="btn-row">
+          <button
+            type="button"
+            className="btn btn-primary"
+            onClick={handleStart}
+            disabled={startBlockedReason !== null || sessionActive || starting}
+          >
+            Start Monitoring
+          </button>
+          <button
+            type="button"
+            className="btn btn-danger"
+            onClick={simulation.stop}
+            disabled={simulation.sessionId === null || simulation.status === "stopping"}
+          >
+            Stop
+          </button>
+          <button type="button" className="btn" onClick={simulation.pause} disabled={simulation.status !== "running"}>
+            Pause
+          </button>
+          <button type="button" className="btn" onClick={simulation.resume} disabled={simulation.status !== "paused"}>
+            Resume
+          </button>
+          <span className="analysis-run-note">Runs continuously until you stop it -- no time limit.</span>
+        </div>
+
+        {startBlockedReason && !sessionActive && (
+          <p className="start-blocked" data-testid="start-blocked-reason">
+            {startBlockedReason}
+          </p>
+        )}
+        {simulation.error && <p role="alert" className="alert">{simulation.error}</p>}
+        {startError && <p role="alert" className="alert">{startError}</p>}
+
+        {simulation.sessionId && (
+          <dl className="session-meta">
+            <div className="session-meta-item">
+              <dt>Session ID</dt>
+              <dd data-testid="session-id">{simulation.sessionId}</dd>
+            </div>
+            <div className="session-meta-item">
+              <dt>Monitoring</dt>
+              <dd>{simulation.scenarioId}</dd>
+            </div>
+          </dl>
+        )}
+      </section>
+
+      <section className="card" aria-label="Stented patient vs healthy reference" data-testid="side-by-side">
+        <div className="card-header">
+          <h2>Stented patient vs healthy reference</h2>
+        </div>
+        <p className="card-note">
+          The same vessel twice, drawn at one shared scale: on the left with this patient&apos;s stent result, on the
+          right with no narrowing and no stent. Live readings sit above each vessel; the charts below plot both on
+          the same axes.
+        </p>
+        <div className="side-by-side">
+          <div className="side-column" data-testid="patient-column">
+            <LiveReadings
+              testId="patient-readings"
+              pressure={frame?.pressure.proximal ?? null}
+              pressureDrop={comparison?.patient_pressure_drop_mmhg ?? null}
+              flow={frame?.flow.proximal ?? null}
+              velocity={frame?.velocity?.stenosis_m_s ?? null}
+            />
             <VesselCanvas
               frame={frame}
               stentPresent={frame?.vessel_geometry?.stent_present ?? null}
-              title={selectedEntry ? `Patient vessel -- ${selectedEntry.label}` : "Patient vessel"}
+              title={`Stented patient -- ${selectedEntry?.label ?? ""}`}
               viewPoints={sharedViewPoints}
+            />
+          </div>
+          <div className="side-column" data-testid="reference-column">
+            <LiveReadings
+              testId="reference-readings"
+              pressure={ref?.pressure.proximal ?? null}
+              pressureDrop={comparison?.reference_pressure_drop_mmhg ?? null}
+              flow={ref?.flow.proximal ?? null}
+              velocity={ref?.velocity.stenosis_m_s ?? null}
             />
             <VesselCanvas
               frame={referenceFrame}
@@ -382,86 +455,46 @@ export function SimulationPanel() {
               showFlowStateIndicator={false}
             />
           </div>
-        </section>
+        </div>
 
-        <aside className="monitor-side">
-          <ComparisonPanel comparison={frame?.comparison ?? null} elapsedSeconds={frame?.t ?? null} active={sessionActive} />
-
-          <section aria-label="Live readouts" className="card">
-            <h2>Hemodynamics</h2>
-            {simulation.status !== "idle" && (
-              <div aria-label="Live stream" data-testid="stream-status">
-                {frame ? (
-                  <>
-                    <table className="readout-table" data-testid="readout-table">
-                      <thead>
-                        <tr>
-                          <th scope="col">Now</th>
-                          <th scope="col">Patient</th>
-                          <th scope="col">{REFERENCE_LABEL}</th>
-                        </tr>
-                      </thead>
-                      <tbody>
-                        <tr>
-                          <th scope="row">Pressure, proximal (mmHg)</th>
-                          <td>{frame.pressure.proximal.toFixed(2)}</td>
-                          <td>{ref ? ref.pressure.proximal.toFixed(2) : "--"}</td>
-                        </tr>
-                        <tr>
-                          <th scope="row">Pressure, distal (mmHg)</th>
-                          <td>{frame.pressure.distal.toFixed(1)}</td>
-                          <td>{ref ? ref.pressure.distal.toFixed(1) : "--"}</td>
-                        </tr>
-                        <tr>
-                          <th scope="row">Flow (mL/s)</th>
-                          <td>{frame.flow.proximal.toFixed(2)}</td>
-                          <td>{ref ? ref.flow.proximal.toFixed(2) : "--"}</td>
-                        </tr>
-                        <tr>
-                          <th scope="row">Velocity at lesion (m/s)</th>
-                          <td>{frame.velocity ? frame.velocity.stenosis_m_s.toFixed(3) : "--"}</td>
-                          <td>{ref ? ref.velocity.stenosis_m_s.toFixed(3) : "--"}</td>
-                        </tr>
-                      </tbody>
-                    </table>
-                    {/* Historical machine-readable testid/format -- visually hidden. */}
-                    <dl data-testid="latest-frame" className="visually-hidden">
-                      <dt>Simulation time (s)</dt>
-                      <dd>{frame.t.toFixed(3)}</dd>
-                      <dt>Pressure, proximal / distal (mmHg)</dt>
-                      <dd>
-                        {frame.pressure.proximal.toFixed(1)} / {frame.pressure.distal.toFixed(1)}
-                      </dd>
-                      <dt>Flow, proximal / distal (mL/s)</dt>
-                      <dd>
-                        {frame.flow.proximal.toFixed(2)} / {frame.flow.distal.toFixed(2)}
-                      </dd>
-                      <dt>ML prediction</dt>
-                      <dd data-testid="ml-prediction">
-                        {frame.ml_prediction
-                          ? `${frame.ml_prediction.flow_state} (confidence ${frame.ml_prediction.confidence.toFixed(2)})`
-                          : "not yet available"}
-                      </dd>
-                    </dl>
-                  </>
-                ) : (
-                  <p className="ml-placeholder">Waiting for the first frame...</p>
-                )}
-              </div>
+        {simulation.status !== "idle" && (
+          <div aria-label="Live stream" data-testid="stream-status">
+            {frame ? (
+              /* Historical machine-readable testid/format -- visually hidden. */
+              <dl data-testid="latest-frame" className="visually-hidden">
+                <dt>Simulation time (s)</dt>
+                <dd>{frame.t.toFixed(3)}</dd>
+                <dt>Pressure, proximal / distal (mmHg)</dt>
+                <dd>
+                  {frame.pressure.proximal.toFixed(1)} / {frame.pressure.distal.toFixed(1)}
+                </dd>
+                <dt>Flow, proximal / distal (mL/s)</dt>
+                <dd>
+                  {frame.flow.proximal.toFixed(2)} / {frame.flow.distal.toFixed(2)}
+                </dd>
+                <dt>ML prediction</dt>
+                <dd data-testid="ml-prediction">
+                  {frame.ml_prediction
+                    ? `${frame.ml_prediction.flow_state} (confidence ${frame.ml_prediction.confidence.toFixed(2)})`
+                    : "not yet available"}
+                </dd>
+              </dl>
+            ) : (
+              <p className="ml-placeholder">Waiting for the first frame...</p>
             )}
-            {simulation.status === "idle" && (
-              <p className="ml-placeholder">Start monitoring to see live patient and reference readouts.</p>
-            )}
-          </section>
+          </div>
+        )}
+      </section>
 
-          <MLPredictionPanel
-            status={simulation.status}
-            prediction={frame?.ml_prediction ?? null}
-            error={simulation.error}
-            modelVersion={modelVersion}
-            mlAvailable={frame?.ml_available ?? true}
-          />
-        </aside>
+      <div className="analysis-row">
+        <ComparisonPanel comparison={comparison} elapsedSeconds={frame?.t ?? null} active={sessionActive} />
+        <MLPredictionPanel
+          status={simulation.status}
+          prediction={frame?.ml_prediction ?? null}
+          error={simulation.error}
+          modelVersion={modelVersion}
+          mlAvailable={frame?.ml_available ?? true}
+        />
       </div>
 
       {simulation.status !== "idle" && (
@@ -499,14 +532,45 @@ export function SimulationPanel() {
         <MonitoringSessionSummary session={monitoringSession} />
         <EventTimeline events={events} />
       </section>
-
-      <details className="card add-patient" data-testid="add-patient-section">
-        <summary>Add patient</summary>
-        <p className="card-note">
-          Create a patient, procedure, vessel, lesion and stent. New records appear in the patient list above.
-        </p>
-        <ClinicalContextPanel onContextChange={refreshPatientList} monitoringSession={null} disabled={sessionActive} />
-      </details>
     </div>
+  );
+}
+
+/** One column's live numbers, read straight from the stream (patient
+ * values, or the reference block / comparison block for the reference).
+ * "--" until a frame arrives. */
+function LiveReadings({
+  testId,
+  pressure,
+  pressureDrop,
+  flow,
+  velocity,
+}: {
+  testId: string;
+  pressure: number | null;
+  pressureDrop: number | null;
+  flow: number | null;
+  velocity: number | null;
+}) {
+  const fmt = (value: number | null, digits: number) => (value === null ? "--" : value.toFixed(digits));
+  return (
+    <dl className="live-readings" data-testid={testId}>
+      <div>
+        <dt>Pressure, proximal</dt>
+        <dd data-testid={`${testId}-pressure`}>{fmt(pressure, 2)} mmHg</dd>
+      </div>
+      <div>
+        <dt>Pressure drop across vessel</dt>
+        <dd data-testid={`${testId}-pressure-drop`}>{fmt(pressureDrop, 3)} mmHg</dd>
+      </div>
+      <div>
+        <dt>Flow</dt>
+        <dd data-testid={`${testId}-flow`}>{fmt(flow, 2)} mL/s</dd>
+      </div>
+      <div>
+        <dt>Velocity at lesion</dt>
+        <dd data-testid={`${testId}-velocity`}>{fmt(velocity, 3)} m/s</dd>
+      </div>
+    </dl>
   );
 }

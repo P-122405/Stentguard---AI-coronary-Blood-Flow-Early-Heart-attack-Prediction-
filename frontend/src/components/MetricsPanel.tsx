@@ -71,22 +71,34 @@ export const REFERENCE_COLOR = "#2563eb";
 const REFERENCE_DASH = "7 5";
 
 /** Scales `values` into an SVG `points` string within `[padding, width-padding] x [padding, height-padding]`,
- * using the caller-supplied `min`/`max` (shared across a chart's series so they render on one comparable scale). */
+ * using the caller-supplied `min`/`max` (shared across a chart's series so they render on one comparable scale).
+ *
+ * `times` (same length as `values`), when given, places each point by its
+ * time rather than its index. Frames do not arrive at a perfectly steady
+ * rate -- the backend skips ahead after a slow tick, e.g. while the first
+ * ML prediction is computed -- so index spacing would squeeze the beat
+ * that contains a gap into a narrow false peak. */
 export function scaleToPoints(
   values: number[],
   width: number,
   height: number,
   padding: number,
   min: number,
-  max: number
+  max: number,
+  times?: number[]
 ): string {
   const span = max - min || 1; // guard against a perfectly flat series (e.g. a constant distal pressure)
   const innerWidth = width - padding * 2;
   const innerHeight = height - padding * 2;
   const n = values.length;
+  const byTime = times !== undefined && times.length === n && n > 1 && times[n - 1] > times[0];
+  const t0 = byTime ? times[0] : 0;
+  const tSpan = byTime ? times[n - 1] - times[0] : 1;
   return values
     .map((v, i) => {
-      const x = padding + (n > 1 ? (i / (n - 1)) * innerWidth : innerWidth / 2);
+      const x = byTime
+        ? padding + ((times[i] - t0) / tSpan) * innerWidth
+        : padding + (n > 1 ? (i / (n - 1)) * innerWidth : innerWidth / 2);
       const y = padding + innerHeight - ((v - min) / span) * innerHeight;
       return `${x.toFixed(1)},${y.toFixed(1)}`;
     })
@@ -98,12 +110,15 @@ function LineChart({
   title,
   unit,
   series,
+  times,
   note,
 }: {
   testId: string;
   title: string;
   unit: string;
   series: ChartSeries[];
+  /** Frame times shared by every series, for time-based x positions. */
+  times: number[];
   note?: string;
 }) {
   const allValues = series.flatMap((s) => s.values);
@@ -161,7 +176,7 @@ function LineChart({
             strokeLinejoin="round"
             strokeLinecap="round"
             strokeDasharray={s.dash}
-            points={scaleToPoints(s.values, CHART_WIDTH, CHART_HEIGHT, CHART_PADDING, min, max)}
+            points={scaleToPoints(s.values, CHART_WIDTH, CHART_HEIGHT, CHART_PADDING, min, max, times)}
           />
         ))}
       </svg>
@@ -286,6 +301,7 @@ export function MetricsPanel({ history, sessionMetrics, metricsError }: MetricsP
     );
   }
 
+  const times = history.map((f) => f.t);
   const pressurePatient = history.map((f) => f.pressure.proximal);
   const flowPatient = history.map((f) => f.flow.proximal);
   // The reference series is only drawn when every frame in the window
@@ -323,6 +339,7 @@ export function MetricsPanel({ history, sessionMetrics, metricsError }: MetricsP
       <LineChart
         testId="pressure-chart"
         title="Pressure"
+        times={times}
         unit="mmHg"
         series={[
           { id: "patient", label: "Patient", values: pressurePatient, color: PATIENT_COLOR, width: 2.25 },
@@ -334,6 +351,7 @@ export function MetricsPanel({ history, sessionMetrics, metricsError }: MetricsP
       <LineChart
         testId="flow-chart"
         title="Flow"
+        times={times}
         unit="mL/s"
         series={[
           { id: "patient", label: "Patient", values: flowPatient, color: PATIENT_COLOR, width: 2.25 },
@@ -346,6 +364,7 @@ export function MetricsPanel({ history, sessionMetrics, metricsError }: MetricsP
         <LineChart
           testId="velocity-chart"
           title="Velocity through the narrowing"
+          times={times}
           unit="m/s"
           series={[
             { id: "patient", label: "Patient", values: velocityPatient, color: PATIENT_COLOR, width: 2.25 },

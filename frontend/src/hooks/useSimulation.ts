@@ -28,14 +28,18 @@
  * own docstring: pause/resume is stream-runtime-only and never
  * widens the REST-visible session lifecycle):
  *
- *   idle --start()--> starting --(REST ok)--> connecting --(WS open)--> running
+ *   idle --startExisting()--> connecting --(WS open)--> running
  *   running <--pause()/resume()--> paused
  *   {running,paused,connecting} --stop()--> stopping --(REST ok)--> stopped
  *   {connecting,running,paused} --(WS closes normally / already-stopped)--> stopped
  *   {connecting,running,paused} --(WS closes abnormally / unknown session)--> error
- *   starting --(REST fails)--> error
  *   stopping --(REST fails)--> error
- *   {stopped,error} --start()--> starting  (starting a new session is always allowed)
+ *   {stopped,error} --startExisting()--> connecting  (a new session is always allowed)
+ *
+ * Sessions are created server-side (`POST /monitoring/sessions/{id}/start`
+ * starts the linked simulation session); this hook only attaches to them.
+ * The preset-scenario `start(scenarioId)` path, used only by the removed
+ * scenario dropdown, no longer exists.
  *
  * "stopped" deliberately covers both "the user stopped it" and "the
  * trajectory finished on its own" -- the backend does not distinguish
@@ -45,13 +49,12 @@
  */
 import { useCallback, useEffect, useRef, useState } from "react";
 
-import { startSimulation, stopSimulation } from "../api/client";
+import { stopSimulation } from "../api/client";
 import type { StreamFrame } from "../api/types";
 import { useSimulationStream } from "./useSimulationStream";
 
 export type SimulationStatus =
   | "idle"
-  | "starting"
   | "connecting"
   | "running"
   | "paused"
@@ -68,16 +71,12 @@ export interface UseSimulationResult {
   latestFrame: StreamFrame | null;
   /** User-safe error message, or `null`. Never a stack trace or filesystem path. */
   error: string | null;
-  /** Begins a new session for `scenarioId`. Ignored (no-op) if a session is already active. */
-  start: (scenarioId: string) => void;
-  /** Sprint fix (clinical/simulation integration): attaches to an
-   * ALREADY-STARTED session -- e.g. the simulation_session_id/ws_url a
+  /** Attaches to an ALREADY-STARTED session -- e.g. the simulation_session_id/ws_url a
    * `POST /monitoring/sessions/{id}/start` response now carries (see
-   * `backend/app/api/monitoring.py`). Skips `POST /simulation/start`
-   * entirely (that REST call already happened, server-side, as part of
-   * starting the monitoring session) and reuses the exact same
-   * connecting/running/pause/stop machinery `start()` uses from that
-   * point on. Ignored (no-op) if a session is already active. */
+   * `backend/app/api/monitoring.py`) -- and drives the
+   * connecting/running/pause/stop machinery from there. The session was
+   * already created server-side when the monitoring session started.
+   * Ignored (no-op) if a session is already active. */
   startExisting: (sessionId: string, scenarioId: string, wsUrl: string) => void;
   /** Sends the WS "pause" control. Ignored if not currently running. */
   pause: () => void;
@@ -95,7 +94,7 @@ export function useSimulation(): UseSimulationResult {
 
   const stream = useSimulationStream();
 
-  // Guards against re-entrant/duplicate start() or stop() calls made
+  // Guards against re-entrant/duplicate startExisting() or stop() calls made
   // synchronously (before React has re-rendered with the new status) --
   // `status` alone isn't reliable for that within the same tick.
   const sessionActiveRef = useRef(false);
@@ -151,30 +150,6 @@ export function useSimulation(): UseSimulationResult {
     setSessionId(null);
     setScenarioId(null);
   }, [stream.connectionState, stream.closeInfo, stream.error]);
-
-  const start = useCallback(
-    (newScenarioId: string) => {
-      if (sessionActiveRef.current) return; // a session is already starting/active
-      sessionActiveRef.current = true;
-      setError(null);
-      setStatus("starting");
-
-      startSimulation(newScenarioId).then((result) => {
-        if (!mountedRef.current) return;
-        if (result.ok) {
-          setSessionId(result.data.session_id);
-          setScenarioId(result.data.scenario_id);
-          setStatus("connecting");
-          stream.connect(result.data.ws_url);
-        } else {
-          sessionActiveRef.current = false;
-          setError(result.error.message);
-          setStatus("error");
-        }
-      });
-    },
-    [stream]
-  );
 
   const startExisting = useCallback(
     (newSessionId: string, newScenarioId: string, wsUrl: string) => {
@@ -233,7 +208,6 @@ export function useSimulation(): UseSimulationResult {
     scenarioId,
     latestFrame: stream.latestFrame,
     error,
-    start,
     startExisting,
     pause,
     resume,
