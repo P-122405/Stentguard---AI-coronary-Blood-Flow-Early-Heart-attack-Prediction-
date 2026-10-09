@@ -250,14 +250,14 @@ def write_experiment_record(model_version: str = DEFAULT_MODEL_VERSION) -> tuple
         ),
         dataset_experiment_ref={
             "experiment_id": dataset_experiment_id,
-            "manifest_path": str(dataset_experiment_manifest_path.relative_to(_REPO_ROOT)),
+            "manifest_path": dataset_experiment_manifest_path.relative_to(_REPO_ROOT).as_posix(),
             "manifest_sha256": _sha256_of(dataset_experiment_manifest_path),
         },
         model_artifact_ref={
             "model_version": model_version,
-            "model_path": str(model_path.relative_to(_REPO_ROOT)),
+            "model_path": model_path.relative_to(_REPO_ROOT).as_posix(),
             "model_sha256": _sha256_of(model_path),
-            "model_manifest_path": str(model_manifest_path.relative_to(_REPO_ROOT)),
+            "model_manifest_path": model_manifest_path.relative_to(_REPO_ROOT).as_posix(),
             "model_manifest_sha256": _sha256_of(model_manifest_path),
         },
         dataset_version=model_manifest.dataset_provenance["dataset_version"],

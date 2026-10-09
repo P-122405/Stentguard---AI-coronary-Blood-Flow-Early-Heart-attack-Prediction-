@@ -116,7 +116,7 @@ as of this writing — see [Testing](#testing)):
 
 ## Getting started
 
-Prerequisites: Ubuntu Linux, Python 3.12.3, Node.js 24.18.0 / npm 11.16.0.
+Prerequisites: Ubuntu Linux, Python 3.11 or newer (developed and tested on 3.11.9), Node.js 24.18.0 / npm 11.16.0.
 
 **Backend** (all commands from the repository root):
 

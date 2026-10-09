@@ -3,7 +3,7 @@ name = "stentguard"
 version = "0.1.0"
 description = "StentGuard - Intelligent Monitoring of Coronary Blood Flow (academic research prototype, not a medical device)"
 readme = "README.md"
-requires-python = ">=3.12"
+requires-python = ">=3.11"
 
 dependencies = [
     "numpy>=1.26",
@@ -43,12 +43,12 @@ pythonpath = ["."]
 
 [tool.ruff]
 line-length = 100
-target-version = "py312"
+target-version = "py311"
 
 [tool.black]
 line-length = 100
-target-version = ["py312"]
+target-version = ["py311"]
 
 [tool.mypy]
-python_version = "3.12"
+python_version = "3.11"
 ignore_missing_imports = true

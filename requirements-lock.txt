@@ -1,0 +1,19 @@
+# Exact-reproduction pins for the committed StentGuard artifacts.
+#
+# These are the library versions recorded in the committed experiment record
+# experiments/exp_0.1.0_random_forest_v1/manifest.json ("software_versions"),
+# i.e. the environment that produced the committed model_sha256
+# (24f73474f71afc8187b67a19b96b5c04a0c155441bbde2636ea137f0aa96a173).
+# That environment ran Python 3.12.3. numpy 2.5.2 publishes no Python 3.11
+# wheels, so this file needs Python 3.12.
+#
+# This is NOT a full `pip freeze`: no environment available while preparing
+# this file reproduced the committed hashes (Python 3.11.9 with numpy 2.4.6 /
+# scikit-learn 1.9.1 / joblib 1.6.0 produces a model with the same metrics but
+# a different hash), and the committed manifest records only these four
+# versions. Install the remaining dependencies from pyproject.toml / README.
+#
+#   pip install -r requirements-lock.txt
+numpy==2.5.2
+scikit-learn==1.9.0
+joblib==1.5.3

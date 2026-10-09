@@ -302,8 +302,8 @@ def _dataset_provenance() -> dict[str, Any]:
         "generator_version": generator_versions.pop(),
         "sim_engine_version": sim_engine_versions.pop(),
         "seed": seeds.pop(),
-        "features_parquet_path": str(DEFAULT_FEATURES_PARQUET.relative_to(_REPO_ROOT)),
-        "metadata_json_path": str(DEFAULT_METADATA_JSON.relative_to(_REPO_ROOT)),
+        "features_parquet_path": DEFAULT_FEATURES_PARQUET.relative_to(_REPO_ROOT).as_posix(),
+        "metadata_json_path": DEFAULT_METADATA_JSON.relative_to(_REPO_ROOT).as_posix(),
         "features_parquet_sha256": _sha256_of(DEFAULT_FEATURES_PARQUET),
         "metadata_json_sha256": _sha256_of(DEFAULT_METADATA_JSON),
     }

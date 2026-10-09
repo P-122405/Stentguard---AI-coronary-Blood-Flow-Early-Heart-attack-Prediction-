@@ -228,6 +228,21 @@ def test_manifest_model_artifact_ref_points_to_the_real_persisted_model(experime
     assert ref["model_manifest_sha256"] == _sha256_of(model_manifest_path)
 
 
+def test_manifest_path_strings_are_posix_style(experiment_id):
+    """Every path string in the experiment manifest must be reproducible
+    byte-for-byte across platforms -- a backslash here would mean the
+    same training run produces a different committed manifest depending
+    on whether it was regenerated on Windows or Linux/macOS."""
+    manifest = load_experiment_manifest(experiment_id)
+    path_values = [
+        manifest["dataset_experiment_ref"]["manifest_path"],
+        manifest["model_artifact_ref"]["model_path"],
+        manifest["model_artifact_ref"]["model_manifest_path"],
+    ]
+    for value in path_values:
+        assert "\\" not in value, f"path string contains a backslash: {value!r}"
+
+
 def test_manifest_software_versions_are_recorded(experiment_id):
     manifest = load_experiment_manifest(experiment_id)
     versions = manifest["software_versions"]

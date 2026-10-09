@@ -374,6 +374,13 @@ def test_write_dataset_output_matches_in_memory_dataset(tmp_path):
     assert manifest["counts"]["raw_rows"] == len(dataset.raw)
     assert manifest["counts"]["feature_rows"] == len(dataset.features)
 
+    # Path strings must be reproducible byte-for-byte across platforms --
+    # a backslash here would mean the same generation run produces a
+    # different committed manifest depending on whether it ran on
+    # Windows or Linux/macOS.
+    for value in manifest["artifacts"].values():
+        assert "\\" not in value, f"artifact path contains a backslash: {value!r}"
+
 
 def test_write_dataset_never_writes_to_data_raw(tmp_path):
     pytest.importorskip("pyarrow")

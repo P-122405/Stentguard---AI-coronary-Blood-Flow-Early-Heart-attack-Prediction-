@@ -582,9 +582,9 @@ def write_dataset(dataset: GeneratedDataset, output_root: Path) -> dict[str, Pat
         "severity_distribution": dict(Counter(r["severity_class"] for r in dataset.metadata)),
         "split_case_counts": dict(Counter(dataset.case_splits.values())),
         "artifacts": {
-            "raw_parquet": str(raw_path),
-            "features_parquet": str(features_path),
-            "metadata_json": str(metadata_path),
+            "raw_parquet": raw_path.as_posix(),
+            "features_parquet": features_path.as_posix(),
+            "metadata_json": metadata_path.as_posix(),
         },
     }
     with manifest_path.open("w") as f:

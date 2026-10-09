@@ -226,12 +226,27 @@ def test_manifest_dataset_provenance_matches_the_real_persisted_dataset(persiste
     _, manifest = load_model(DEFAULT_MODEL_VERSION)
     provenance = manifest.dataset_provenance
     assert provenance["dataset_version"] == "0.1.0"
-    assert provenance["features_parquet_path"] == str(
-        DEFAULT_FEATURES_PARQUET.relative_to(_REPO_ROOT)
-    )
-    assert provenance["metadata_json_path"] == str(DEFAULT_METADATA_JSON.relative_to(_REPO_ROOT))
+    # POSIX-style (forward-slash) regardless of host OS -- see
+    # test_dataset_provenance_paths_are_posix_style below for the
+    # dedicated cross-platform-reproducibility assertion.
+    assert provenance["features_parquet_path"] == DEFAULT_FEATURES_PARQUET.relative_to(
+        _REPO_ROOT
+    ).as_posix()
+    assert provenance["metadata_json_path"] == DEFAULT_METADATA_JSON.relative_to(_REPO_ROOT).as_posix()
     assert len(provenance["features_parquet_sha256"]) == 64
     assert len(provenance["metadata_json_sha256"]) == 64
+
+
+def test_dataset_provenance_paths_are_posix_style(persisted_artifact):
+    """Manifest path strings must be reproducible byte-for-byte across
+    platforms (Windows/Linux/macOS) -- a backslash here would mean a
+    model persisted on Windows produces a different manifest than the
+    same model persisted on Linux, for no reason other than which OS
+    happened to run the training script."""
+    _, manifest = load_model(DEFAULT_MODEL_VERSION)
+    for key in ("features_parquet_path", "metadata_json_path"):
+        value = manifest.dataset_provenance[key]
+        assert "\\" not in value, f"{key} contains a backslash: {value!r}"
 
 
 def test_manifest_split_counts_match_the_loaded_dataset(persisted_artifact, medium_dataset):
