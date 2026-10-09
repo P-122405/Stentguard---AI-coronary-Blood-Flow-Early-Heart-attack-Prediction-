@@ -58,7 +58,7 @@ design-rationale context.
 
 ## Current capabilities
 
-Every item below is exercised by an automated test (`tests/`, 1605 passing
+Every item below is exercised by an automated test (`tests/`, 1609 passing
 as of 2026-10-09 — see [Testing](#testing)):
 
 - **Clinical record-keeping** — create/retrieve patients, procedures, and
@@ -96,11 +96,13 @@ as of 2026-10-09 — see [Testing](#testing)):
   non-clinical thresholds (`backend/app/services/comparison.py`). A
   `comparison_status_changed` event is recorded when the status level
   changes.
-- **Patient overview + demo patients** — `GET /monitoring/patient-overview`
+- **Patient overview + seeded patients** — `GET /monitoring/patient-overview`
   feeds the dashboard's patient list; `scripts/seed_demo_patients.py`
-  creates four synthetic stented demo patients.
+  creates four synthetic stented patients, Patient A to Patient D.
 - **Derived metrics** — `GET /metrics/{session_id}` reports pressure/flow/
-  velocity/resistance summary statistics for a session.
+  velocity/resistance summary statistics for a session, plus the same
+  summary for its healthy reference (`reference`); the dashboard shows the
+  two side by side with a difference column.
 - **ML model serving** — `POST /ml/predict` and the live WebSocket stream
   both score windows against the same frozen, singleton-loaded Random
   Forest; `GET /ml/models` reports its manifest.
@@ -194,23 +196,26 @@ tooling; none ship in the production bundle, and fixing them needs
 major-version upgrades (vite 8, vitest 5) that were deliberately deferred
 (see `docs/limitations.md`).
 
-## Monitoring demo walkthrough
+## Monitoring walkthrough
 
 The dashboard is a continuous monitor for stented patients, compared live
 against a healthy reference of the same vessel.
 
-**1. Seed the demo patients** (from the repository root, venv active):
+**1. Seed the patients** (from the repository root, venv active):
 
 ```bash
 python scripts/seed_demo_patients.py           # idempotent: running it twice creates nothing new
-python scripts/seed_demo_patients.py --reset   # removes only the demo patients and their records
+python scripts/seed_demo_patients.py --reset   # removes only the seeded patients and their records
 ```
 
 This creates four synthetic patients, each with a procedure, a 2.0 mm x
 40 mm LAD vessel, an 80% / 6 mm lesion and a **deployed** stent, differing
 only in stent effectiveness: 0.95 (well deployed, 4% residual), 0.85
 (12%), 0.60 (under-expanded, 32%) and 0.30 (failing, 56%). They are marked
-in `patients.notes` so `--reset` never touches any other patient.
+in `patients.notes` so `--reset` never touches any other patient. They
+are named **Patient A** to **Patient D**; a database seeded by an earlier
+version under the names "Demo A" to "Demo D" is renamed in place on the
+next run (same ids, so history stays attached) rather than duplicated.
 
 **2. In the UI** (after starting both servers as in [Getting
 started](#getting-started)), open `http://localhost:5173`:
@@ -225,8 +230,13 @@ started](#getting-started)), open `http://localhost:5173`:
 3. The **Live Vessel Monitor** shows the patient vessel above the
    **Healthy reference (simulated)** vessel at the same scale; the
    **Comparison** panel shows the backend's comparison numbers, the
-   overall status and a running elapsed-time clock; the charts draw the
-   patient (solid line) against the reference (dashed line).
+   overall status and a running elapsed-time clock; the pressure, flow
+   and velocity-through-the-narrowing charts draw the patient (solid line)
+   against the reference (dashed line), and the session-metrics table lists
+   patient, healthy reference and difference side by side (pressure, flow,
+   velocity, resistance). Flow rate is the model's imposed input, so it is
+   the same for both; the stent result shows as pressure drop, resistance
+   and velocity through the narrowing.
 4. Monitoring runs until you click **Stop** (or close the page — the
    backend stops a session whose viewer disconnects). The linked
    `MonitoringSession` is stopped too.
@@ -283,8 +293,8 @@ npm run typecheck # tsc -b
 npm run build     # tsc -b && vite build
 ```
 
-As of 2026-10-09, `pytest` reports **1605 passed** and `npm test`
-(`frontend/`) reports **282 passed** — a snapshot at the time this document
+As of 2026-10-09, `pytest` reports **1609 passed** and `npm test`
+(`frontend/`) reports **289 passed** — a snapshot at the time this document
 was written, not a guaranteed count going forward.
 
 ## ML / evaluation artifacts

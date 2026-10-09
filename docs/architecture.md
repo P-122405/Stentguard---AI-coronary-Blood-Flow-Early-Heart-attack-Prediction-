@@ -134,7 +134,9 @@ technology, was never installed; see §16). No chart library either
 - **Components** — `SimulationPanel` (owns `useSimulation()`, the shared
   session state every child reads), `VesselCanvas` (Canvas 2D rendering of
   the lumped geometry + a stent overlay when applicable), `MetricsPanel`
-  (SVG charts + the session summary), `MLPredictionPanel` (displays
+  (SVG pressure/flow/velocity charts, patient solid vs reference dashed, and
+  a patient / healthy reference / difference session-metrics table),
+  `MLPredictionPanel` (displays
   `latestFrame.ml_prediction` — it never calls `POST /ml/predict` itself,
   see §6), `DisclaimerBanner` (always rendered, independent of state),
   `StatusOverview` (health/model/dataset check).
@@ -519,7 +521,9 @@ post-warmup window exists.
 
 **Metrics**: `GET /metrics/{session_id}` reads
 `SimulationSession.result.summary_metrics` (already computed at session
-start) — it never reruns the simulation or recomputes anything.
+start) — it never reruns the simulation or recomputes anything. Its
+`reference` field reads `SimulationSession.reference_result.summary_metrics`
+the same way, so the healthy reference's summary costs no extra simulation.
 
 **Evaluation** (offline, `scripts/`): `generate_dataset.py` samples scenario
 parameters, runs the real simulator per sample, windows/extracts features,

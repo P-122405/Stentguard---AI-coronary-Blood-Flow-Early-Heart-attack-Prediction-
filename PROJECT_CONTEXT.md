@@ -128,7 +128,7 @@ frontend/src/
   components/ComparisonPanel.tsx   Backend comparison block, overall status (text + symbol), elapsed clock
   components/ClinicalContextPanel.tsx  Patient/procedure/vessel/lesion/stent creation forms (in the collapsed "Add patient" section)
   components/VesselCanvas.tsx      Canvas 2D vessel render from the real backend-derived geometry (patient + reference, shared scale)
-  components/MetricsPanel.tsx      Inline-SVG pressure/flow charts, patient solid vs reference dashed + session-summary grid
+  components/MetricsPanel.tsx      Inline-SVG pressure/flow/velocity charts, patient solid vs reference dashed + patient/reference/difference metrics table
   components/MLPredictionPanel.tsx ML flow-state + confidence display (reads the WS stream's own prediction, never calls POST /ml/predict)
   components/StatusOverview.tsx    Backend health/model/dataset status strip
   components/DisclaimerBanner.tsx  Always-rendered non-clinical disclaimer
@@ -137,7 +137,7 @@ frontend/src/
 config/scenarios/*.yaml      5 preset scenarios (healthy, mild, moderate, severe, stented) — validated at startup
 scripts/generate_dataset.py  Phase-3 dataset-generation CLI (sampling -> simulate -> window -> split -> validate -> write)
 scripts/train_baseline.py    Training-pipeline CLI (load -> select -> refit -> evaluate -> persist -> write experiment record)
-scripts/seed_demo_patients.py  Four synthetic stented demo patients (idempotent; --reset removes only them)
+scripts/seed_demo_patients.py  Four synthetic stented patients, Patient A-D (idempotent; renames old "Demo A-D" rows in place; --reset removes only them)
 data/                        Generated datasets (gitignored except .gitkeep; regenerable)
 models/                      Trained model artifacts (gitignored except .gitkeep; regenerable)
 experiments/                 COMMITTED reproducibility manifests (small JSON/SVG, never the model binary or dataset itself)
@@ -214,7 +214,7 @@ route (deliberate MVP/Core scope, not an oversight — see §7).
 | `POST /simulation/start` `{scenario_id}` | Runs the simulator synchronously, returns `{session_id, scenario_id, status, ws_url}` |
 | `POST /simulation/{session_id}/stop` | Idempotent stop |
 | `WS /simulation/{session_id}/stream` | Continuous stream (repeats whole cardiac cycles) with healthy reference + comparison per frame; client sends `{"action":"pause"\|"resume"\|"stop"}`; disconnect stops the session; closes 4404 (unknown) / 4409 (already stopped) |
-| `GET /metrics/{session_id}` | Session-level pressure/flow/velocity/resistance summary |
+| `GET /metrics/{session_id}` | Session-level pressure/flow/velocity/resistance summary, plus `reference` (the healthy reference's summary) |
 | `POST /ml/predict` `{17 features}` | One-off inference against the frozen model (422 on validation failure, with `code` field) |
 | `GET /ml/models` | Served model's manifest (version, hyperparameters, test metrics, feature schema) |
 | `GET /datasets` | Metadata for the dataset the served model was trained on |
@@ -302,8 +302,8 @@ npm install
 npm run dev        # Vite dev server at http://localhost:5173
 
 # Tests
-pytest                                 # backend + ml + simulation + datasets + integration (1605 passing as of 2026-10-09)
-cd frontend && npm test                # vitest run (282 passing as of 2026-10-09)
+pytest                                 # backend + ml + simulation + datasets + integration (1609 passing as of 2026-10-09)
+cd frontend && npm test                # vitest run (289 passing as of 2026-10-09)
 cd frontend && npm run typecheck       # tsc -b
 cd frontend && npm run build           # tsc -b && vite build
 ```

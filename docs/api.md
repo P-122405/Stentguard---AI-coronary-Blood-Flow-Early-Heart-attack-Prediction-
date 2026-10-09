@@ -284,6 +284,7 @@ Identical whether the session is `running` or `stopped`.
 | `stenosis_percentage` | Actual (post-stent, if applicable) percentage used |
 | `resistance_total_pa_s_m3` | Constant-in-time total resistance, **SI units** (Pa·s/m³) — the only field not in the display-unit set |
 | `units` | Display-unit map for the fields above |
+| `reference` | Monitoring redesign: the same summary (`SessionMetrics`) for the session's healthy reference — same vessel, 0% stenosis, no stent — read from the reference run cached at session start; `scenario_id` is `{scenario_id}--healthy-reference` and its own `reference` is `null`. The dashboard shows patient, reference and difference side by side. |
 
 Not included, by explicit documented scope decision (not oversight): the
 Simulated Pressure Ratio (Core scope, not MVP) and wall shear stress (never

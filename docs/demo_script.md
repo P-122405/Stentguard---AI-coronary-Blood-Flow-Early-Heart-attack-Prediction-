@@ -7,7 +7,7 @@ what appears, and **(c) Say:** one or two sentences to say out loud.
 The dashboard is a continuous monitor for stented patients, compared live
 with a healthy reference of the same vessel. Every number below comes from
 the code, the docs it cites, or a live run of the real backend with the
-seeded demo patients on 2026-10-09 (each patient streamed for ~10 s; one
+seeded Patients A-D on 2026-10-09 (each patient streamed for ~10 s; one
 streamed past 120 s).
 
 Rough timing: setup 0:00–0:40, well-deployed patient 0:40–1:40, gap and
@@ -18,7 +18,7 @@ status change 1:40–3:00, continuous run past 60 s 3:00–4:20, closing
 
 ## Part 1 — Start and seed (before the audience arrives, or 0:00–0:40)
 
-**1. Start the backend and seed the demo patients.**
+**1. Start the backend and seed Patients A-D.**
 - **Do:** At the repository root, with the virtual environment active:
   ```bash
   python scripts/seed_demo_patients.py
@@ -53,7 +53,7 @@ status change 1:40–3:00, continuous run past 60 s 3:00–4:20, closing
   deployed stent can't be monitored, and the dashboard says why."
 
 **4. Monitor the well-deployed patient.**
-- **Do:** Click **Demo A - well-deployed stent**, then **Start Monitoring**.
+- **Do:** Click **Patient A - well-deployed stent**, then **Start Monitoring**.
 - **Screen:** The patient vessel is drawn above the **Healthy reference
   (simulated)** vessel at the same scale; with 0.95 effectiveness only a
   4% narrowing remains, so the two look almost identical. On the pressure
@@ -68,7 +68,7 @@ status change 1:40–3:00, continuous run past 60 s 3:00–4:20, closing
 ## Part 3 — The gap and the status change (1:40–3:00)
 
 **5. Switch to the under-expanded stent.**
-- **Do:** Click **Stop**, select **Demo C - under-expanded stent**, and
+- **Do:** Click **Stop**, select **Patient C - under-expanded stent**, and
   click **Start Monitoring**.
 - **Screen:** A clearly narrower patient vessel above the unchanged
   reference. The dashed reference line now sits below the solid patient
@@ -80,19 +80,23 @@ status change 1:40–3:00, continuous run past 60 s 3:00–4:20, closing
   status changes level."
 
 **6. Switch to the failing stent.**
-- **Do:** Click **Stop**, select **Demo D - failing stent**, and click
+- **Do:** Click **Stop**, select **Patient D - failing stent**, and click
   **Start Monitoring**.
 - **Screen:** A marked narrowing. **Comparison**: **!! significantly
   deviating**, ratio **4.85x**, pressure difference up to about +1.8 mmHg
   at peak flow; ML class **moderate** (1.00). A
-  `comparison_status_changed` event with severity `critical`.
+  `comparison_status_changed` event with severity `critical`. Further down,
+  the **Velocity through the narrowing** chart shows the patient at about
+  0.83 m/s mean against 0.16 m/s for the reference, and the session-metrics
+  table lists patient, healthy reference and difference: mean pressure drop
+  +385%, total resistance +385%, flow rate "same".
 - **Say:** "At 0.30 effectiveness, 56% of the lesion remains and the
   pressure drop is almost five times the reference. Flow difference stays
   at zero: flow is the input of this model, so only pressure can deviate.
   The thresholds are synthetic labels, not clinical cut-offs."
 
 **7. (Optional) The boundary case.**
-- **Do:** Monitor **Demo B - typical stent result** (0.85).
+- **Do:** Monitor **Patient B - typical stent result** (0.85).
 - **Screen:** ML says **healthy** at about 0.68; Comparison says **!
   deviating** at ratio **1.10x**.
 - **Say:** "12% residual sits just above the 10% healthy/mild line. The
