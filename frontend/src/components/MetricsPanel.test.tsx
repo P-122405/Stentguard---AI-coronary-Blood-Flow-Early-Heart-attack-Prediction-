@@ -8,6 +8,7 @@ import { cleanup, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { SessionMetrics, StreamFrame } from "../api/types";
+import { appendTracePoint, MAX_TRACE_POINTS, type SessionTrace } from "../hooks/useSessionTrace";
 import { comparisonFor } from "../testUtils/comparisonFixtures";
 import { dataAxis, MetricsPanel, ratioAxis, scaleToPoints, zeroBasedAxis } from "./MetricsPanel";
 
@@ -364,9 +365,16 @@ describe("MetricsPanel: difference-focused comparison charts", () => {
     });
   }
 
-  const ALL_CHARTS = ["pressure-drop-chart", "velocity-chart", "deviation-chart", "pressure-chart", "flow-chart"];
+  const ALL_CHARTS = [
+    "pressure-drop-chart",
+    "velocity-chart",
+    "deviation-chart",
+    "narrowing-chart",
+    "pressure-chart",
+    "flow-chart",
+  ];
 
-  it("orders the charts: pressure drop, velocity, deviation, absolute pressure, flow", () => {
+  it("orders the charts: pressure drop, velocity, deviation, narrowing, absolute pressure, flow", () => {
     render(<MetricsPanel history={patientHistory("C")} sessionMetrics={null} metricsError={null} />);
     const order = Array.from(document.querySelectorAll("figure.chart-figure")).map((f) => f.getAttribute("data-testid"));
     expect(order).toEqual(ALL_CHARTS);
@@ -378,6 +386,7 @@ describe("MetricsPanel: difference-focused comparison charts", () => {
       "pressure-drop-chart": "Pressure drop (mmHg)",
       "velocity-chart": "Velocity (m/s)",
       "deviation-chart": "Pressure-drop ratio (x, log scale)",
+      "narrowing-chart": "Residual narrowing (%)",
       "pressure-chart": "Pressure (mmHg)",
       "flow-chart": "Flow (mL/s)",
     };
@@ -485,5 +494,84 @@ describe("chart axes", () => {
     expect(axis.min).toBeLessThanOrEqual(60.28);
     expect(axis.max).toBeGreaterThanOrEqual(61.36);
     expect(dataAxis(0, 3).broken).toBe(false);
+  });
+});
+
+describe("MetricsPanel: whole-session deviation and narrowing charts", () => {
+  afterEach(() => cleanup());
+
+  function progressiveFrame(t: number, ratio: number, narrowing: number): StreamFrame {
+    const c = comparisonFor("C");
+    return {
+      ...makeFrameWithReference(t),
+      comparison: {
+        ...c,
+        pressure_drop_ratio: ratio,
+        progression: {
+          label: "Simulated progression (time-compressed, synthetic)",
+          effectiveness: 1 - narrowing / 80,
+          residual_stenosis_pct: narrowing,
+          fraction_complete: 0.5,
+          active: true,
+          start_effectiveness: 0.85,
+          final_effectiveness: 0.25,
+          duration_s: 180,
+          shape: "sigmoid",
+        },
+      },
+    };
+  }
+
+  it("plots the whole session on the deviation chart, bounded in points, with labelled status-change markers", () => {
+    let trace: SessionTrace = { points: [], spacingS: 0, statusChanges: [] };
+    for (let i = 0; i <= 5000; i++) {
+      trace = appendTracePoint(trace, { t: i * 0.04, ratio: 1.1 + i * 0.0006, narrowingPct: 12 + i * 0.0096 });
+    }
+    trace = {
+      ...trace,
+      statusChanges: [{ t: 143.2, from: "deviating", to: "significantly deviating", at: "2026-10-10T09:02:23Z" }],
+    };
+    const history = [progressiveFrame(199.96, 4.1, 60), progressiveFrame(200, 4.1, 60)];
+    render(<MetricsPanel history={history} sessionMetrics={null} metricsError={null} trace={trace} />);
+
+    const deviation = screen.getByTestId("deviation-chart");
+    const points = (screen.getByTestId("deviation-chart-line-patient").getAttribute("points") ?? "").split(" ");
+    expect(points.length).toBeLessThanOrEqual(MAX_TRACE_POINTS);
+    expect(points.length).toBe(trace.points.length);
+    // Starts at the session start, not at the rolling window.
+    expect(deviation.textContent).toContain("0.0");
+    expect(deviation.textContent).toContain("Whole session shown");
+    const marker = screen.getByTestId("deviation-chart-status-marker");
+    expect(marker.querySelector("line")).not.toBeNull();
+    expect(marker.textContent).toBe("-> significantly deviating (143 s)");
+    expect(screen.getByTestId("deviation-chart-readout-patient").textContent).toBe("current 4.10x");
+  });
+
+  it("charts narrowing over time against the reference at 0%, labelled as a simulated progression", () => {
+    let trace: SessionTrace = { points: [], spacingS: 0, statusChanges: [] };
+    for (let i = 0; i <= 100; i++) trace = appendTracePoint(trace, { t: i, ratio: 1.1 + i * 0.01, narrowingPct: 12 + i * 0.4 });
+    render(
+      <MetricsPanel
+        history={[progressiveFrame(99.96, 2.1, 51.9), progressiveFrame(100, 2.1, 52)]}
+        sessionMetrics={null}
+        metricsError={null}
+        trace={trace}
+      />
+    );
+    const chart = screen.getByTestId("narrowing-chart");
+    expect(chart.querySelector("figcaption")?.textContent).toBe("Narrowing over time");
+    expect(screen.getByTestId("narrowing-chart-y-label").textContent).toBe("Residual narrowing (%)");
+    expect(screen.getByTestId("narrowing-chart-readout-patient").textContent).toBe("current 52.0 %");
+    expect(screen.getByTestId("narrowing-chart-readout-reference").textContent).toBe("0.0 % (no narrowing)");
+    expect(chart.textContent).toContain("Simulated progression (time-compressed, synthetic)");
+    const ys = (screen.getByTestId("narrowing-chart-line-patient").getAttribute("points") ?? "")
+      .split(" ")
+      .map((p) => Number(p.split(",")[1]));
+    expect(ys[0]).toBeGreaterThan(ys[ys.length - 1]); // rising narrowing climbs the chart
+  });
+
+  it("says the narrowing is constant when the stent has no progression", () => {
+    render(<MetricsPanel history={[makeFrameWithReference(0), makeFrameWithReference(1)].map((f) => ({ ...f, comparison: comparisonFor("A") }))} sessionMetrics={null} metricsError={null} />);
+    expect(screen.getByTestId("narrowing-chart").textContent).toContain("No simulated progression recorded");
   });
 });

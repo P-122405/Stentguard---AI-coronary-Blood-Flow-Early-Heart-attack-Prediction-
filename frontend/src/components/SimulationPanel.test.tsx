@@ -510,6 +510,51 @@ describe("SimulationPanel (patient-first monitoring dashboard)", () => {
     expect(screen.getByTestId("flow-chart").querySelectorAll("polyline")).toHaveLength(1);
   });
 
+  it("raises a dismissible alert banner at the top of the monitor when the status changes level", async () => {
+    installFetch();
+    await startSession();
+    const progression = {
+      label: "Simulated progression (time-compressed, synthetic)",
+      effectiveness: 0.38,
+      residual_stenosis_pct: 49.6,
+      fraction_complete: 0.78,
+      active: true,
+      start_effectiveness: 0.85,
+      final_effectiveness: 0.25,
+      duration_s: 180,
+      shape: "sigmoid",
+    };
+    openAndSend(frame(100.36, { comparison: { ...comparisonFor("C"), progression } }));
+    await waitFor(() => expect(screen.getByTestId("comparison-progression")).toBeTruthy());
+    expect(screen.queryByTestId("alert-banner")).toBeNull(); // the first status is not a change
+    expect(screen.getByTestId("vessel-progression-label").textContent).toBe(
+      "Simulated progression (time-compressed, synthetic): narrowing 49.6% and tightening"
+    );
+
+    act(() => {
+      MockWebSocket.latest().emitMessage(
+        frame(100.4, {
+          comparison: {
+            ...comparisonFor("D"),
+            progression: { ...progression, residual_stenosis_pct: 50.1, effectiveness: 0.374 },
+          },
+        })
+      );
+    });
+    const banner = await screen.findByTestId("alert-banner");
+    expect(banner.getAttribute("role")).toBe("alert");
+    expect(banner.getAttribute("data-level")).toBe("significant");
+    expect(banner.textContent).toContain("Status changed from deviating to significantly deviating");
+    expect(banner.textContent).toContain("(100.4 s)");
+    // At the top of the monitor, above the patient header.
+    const header = screen.getByTestId("monitor-header");
+    expect(banner.compareDocumentPosition(header) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(screen.getByTestId("deviation-chart-status-marker").textContent).toContain("significantly deviating");
+
+    fireEvent.click(screen.getByRole("button", { name: "Dismiss alert: status changed to significantly deviating" }));
+    expect(screen.queryByTestId("alert-banner")).toBeNull();
+  });
+
   it("annotates the minimum lumen diameter on both vessels and the narrowing on the patient's", async () => {
     installFetch();
     await startSession();

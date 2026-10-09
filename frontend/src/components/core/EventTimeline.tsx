@@ -18,6 +18,21 @@ export interface EventTimelineProps {
   events: MonitoringEvent[];
 }
 
+/** Newest first: by `recorded_at`, ties broken by the backend's own
+ * (oldest-first) order reversed. */
+export function newestFirst(events: MonitoringEvent[]): MonitoringEvent[] {
+  return events
+    .map((event, index) => ({ event, index }))
+    .sort((a, b) => (a.event.recorded_at === b.event.recorded_at ? b.index - a.index : a.event.recorded_at < b.event.recorded_at ? 1 : -1))
+    .map(({ event }) => event);
+}
+
+/** "14:05:09 UTC" from the backend's ISO timestamp. */
+export function eventTime(recordedAt: string): string {
+  const match = /T(\d{2}:\d{2}:\d{2})/.exec(recordedAt);
+  return match ? `${match[1]} UTC` : recordedAt;
+}
+
 export function EventTimeline({ events }: EventTimelineProps) {
   return (
     <section aria-label="Event timeline" className="card" data-testid="event-timeline">
@@ -28,8 +43,11 @@ export function EventTimeline({ events }: EventTimelineProps) {
         </p>
       ) : (
         <ul className="chart-legend" style={{ flexDirection: "column", alignItems: "flex-start", gap: "0.5rem" }}>
-          {events.map((event) => (
-            <li key={event.event_id} data-testid="event-timeline-item">
+          {newestFirst(events).map((event) => (
+            <li key={event.event_id} data-testid="event-timeline-item" data-event-type={event.event_type}>
+              <time dateTime={event.recorded_at} className="event-time">
+                {eventTime(event.recorded_at)}
+              </time>{" "}
               <strong>{event.event_type}</strong> ({event.severity}) -- {event.message}
               {event.resolved ? " [resolved]" : ""}
             </li>

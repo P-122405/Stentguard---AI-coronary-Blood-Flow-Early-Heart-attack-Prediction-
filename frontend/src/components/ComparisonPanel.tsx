@@ -21,7 +21,7 @@
  * The thresholds are synthetic and non-clinical
  * (backend/app/services/comparison.py).
  */
-import type { ComparisonFrame, ComparisonStatus, ComparisonSummary } from "../api/types";
+import type { ComparisonFrame, ComparisonStatus, ComparisonSummary, ProgressionFrame, TrendFrame } from "../api/types";
 
 export const STATUS_SYMBOL: Record<ComparisonStatus, string> = {
   "within healthy range": "✓", // check mark
@@ -68,6 +68,28 @@ function sci(value: number): string {
 export function statusSentence(ratio: number): string {
   if (Math.abs(ratio - 1) < 0.005) return "Pressure drop is the same as the healthy reference.";
   return `Pressure drop is ${ratio.toFixed(2)} times the healthy reference.`;
+}
+
+const TREND_SYMBOL: Record<TrendFrame["direction"], string> = { rising: "↑", stable: "→", falling: "↓" };
+
+/** "rising, +0.0123 per s over the last 10 s" -- the backend's trend, in words. */
+export function trendText(trend: TrendFrame): string {
+  const rate = `${trend.rate_per_s > 0 ? "+" : ""}${trend.rate_per_s.toFixed(4)} per s`;
+  const window = `over the last ${trend.window_s.toFixed(0)} s`;
+  return trend.direction === "stable" ? `stable (${rate} ${window})` : `${trend.direction}, ${rate} ${window}`;
+}
+
+/** "3.25 in about 42 s (linear estimate)", or null when the backend sends none. */
+export function nextThresholdText(trend: TrendFrame): string | null {
+  if (trend.seconds_to_next_threshold === null || trend.next_threshold === null) return null;
+  return `${trend.next_threshold} in about ${Math.max(0, trend.seconds_to_next_threshold).toFixed(0)} s (linear estimate)`;
+}
+
+function progressionText(progression: ProgressionFrame): string {
+  const state = progression.active
+    ? `${(progression.fraction_complete * 100).toFixed(0)}% of the way to ${progression.final_effectiveness.toFixed(2)}`
+    : `final value reached, holding`;
+  return `stent effectiveness ${progression.effectiveness.toFixed(3)}, narrowing ${progression.residual_stenosis_pct.toFixed(1)}% -- ${state}`;
 }
 
 /** Which class boundary a physics/ML disagreement sits at, for the neutral note. */
@@ -171,6 +193,32 @@ export function ComparisonPanel({ comparison, elapsedSeconds, active }: Comparis
           <p className="comparison-sentence" data-testid="comparison-sentence">
             {statusSentence(comparison.pressure_drop_ratio)}
           </p>
+
+          {(comparison.trend || comparison.progression) && (
+            <dl className="comparison-live">
+              {comparison.trend && (
+                <div className="comparison-live-row" data-testid="comparison-trend" data-direction={comparison.trend.direction}>
+                  <dt>Trend</dt>
+                  <dd>
+                    <span aria-hidden="true">{TREND_SYMBOL[comparison.trend.direction]} </span>
+                    {trendText(comparison.trend)}
+                    {nextThresholdText(comparison.trend) && (
+                      <span data-testid="comparison-trend-estimate">
+                        {"; next threshold "}
+                        {nextThresholdText(comparison.trend)}
+                      </span>
+                    )}
+                  </dd>
+                </div>
+              )}
+              {comparison.progression && (
+                <div className="comparison-live-row" data-testid="comparison-progression">
+                  <dt>{comparison.progression.label}</dt>
+                  <dd>{progressionText(comparison.progression)}</dd>
+                </div>
+              )}
+            </dl>
+          )}
 
           <div className="metrics-table-wrap">
             <table className="metrics-table comparison-table" data-testid="comparison-table">

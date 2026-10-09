@@ -39,11 +39,15 @@
 import type { ReactNode } from "react";
 
 import type { ComparisonSummary, SessionMetrics, StreamFrame } from "../api/types";
+import type { SessionTrace, StatusChange } from "../hooks/useSessionTrace";
+import { PROGRESSION_LABEL } from "../progression";
 
 const CHART_WIDTH = 600;
 const CHART_HEIGHT = 210;
 /** Insets of the plot area inside the SVG: room for tick labels and axis titles. */
-const PLOT = { left: 66, right: 16, top: 12, bottom: 40 } as const;
+const PLOT = { left: 66, right: 16, top: 16, bottom: 40 } as const;
+/** Keeps chart labels legible where a data line passes behind them. */
+const LABEL_HALO = { paintOrder: "stroke", stroke: "var(--surface-sunken)", strokeWidth: 3, strokeLinejoin: "round" } as const;
 const PLOT_W = CHART_WIDTH - PLOT.left - PLOT.right;
 const PLOT_H = CHART_HEIGHT - PLOT.top - PLOT.bottom;
 const TIME_AXIS_LABEL = "Simulation time (s)";
@@ -373,13 +377,32 @@ const BAND_STYLE = [
 
 /** The backend's pressure-drop ratio over time, on a labelled log axis, with the backend's two status
  * thresholds as labelled lines, the three status bands shaded and named, and the reference at 1.0. */
-function DeviationChart({ times, ratios, summary }: { times: number[]; ratios: number[]; summary: ComparisonSummary }) {
+function DeviationChart({
+  times,
+  ratios,
+  summary,
+  current = ratios[ratios.length - 1],
+  markers = [],
+  fullSession = false,
+}: {
+  times: number[];
+  ratios: number[];
+  summary: ComparisonSummary;
+  /** The latest frame's ratio (the plotted series may be downsampled). */
+  current?: number;
+  /** Status changes, drawn as labelled vertical lines. */
+  markers?: StatusChange[];
+  /** True when `times`/`ratios` cover the whole session. */
+  fullSession?: boolean;
+}) {
   const testId = "deviation-chart";
   const lower = summary.within_healthy_range_max_ratio;
   const upper = summary.deviating_max_ratio;
-  const axis = ratioAxis(Math.min(...ratios), Math.max(...ratios), upper);
+  const axis = ratioAxis(Math.min(...ratios, current), Math.max(...ratios, current), upper);
   const bounds = [axis.min, lower, upper, axis.max];
-  const current = ratios[ratios.length - 1];
+  const t0 = times[0];
+  const t1 = times[times.length - 1];
+  const visibleMarkers = markers.filter((m) => m.t >= t0 && m.t <= t1);
   const legend: LegendEntry[] = [
     {
       id: "patient",
@@ -412,8 +435,10 @@ function DeviationChart({ times, ratios, summary }: { times: number[]; ratios: n
       note={
         <>
           Log scale, so a ratio near 1 and one several times larger are both readable. Shaded bands are the
-          overall-status ranges; the thresholds ({lower} and {upper}) are synthetic and non-clinical. In this model the
-          ratio is constant over a session, so the line is flat.
+          overall-status ranges; the thresholds ({lower} and {upper}) are synthetic and non-clinical.{" "}
+          {fullSession
+            ? "Whole session shown (downsampled); vertical lines mark each status change."
+            : "Without a simulated progression the ratio is constant over a session, so the line is flat."}
         </>
       }
     >
@@ -426,7 +451,7 @@ function DeviationChart({ times, ratios, summary }: { times: number[]; ratios: n
         return (
           <g key={band.id} data-testid={`${testId}-band-${band.id}`}>
             <rect x={PLOT.left} y={yTop} width={PLOT_W} height={Math.max(0, yBottom - yTop)} style={{ fill: band.fill }} fillOpacity={0.1} />
-            <text x={PLOT.left + PLOT_W - 6} y={labelY} fontSize={10} textAnchor="end" fill="currentColor" opacity={0.75}>
+            <text x={PLOT.left + PLOT_W - 6} y={labelY} fontSize={10} textAnchor="end" fill="currentColor" style={LABEL_HALO}>
               {band.label}
             </text>
           </g>
@@ -443,7 +468,7 @@ function DeviationChart({ times, ratios, summary }: { times: number[]; ratios: n
             strokeOpacity={0.6}
             strokeDasharray="2 3"
           />
-          <text x={PLOT.left + 6} y={yPx(axis, th.value) - 4} fontSize={10} fill="currentColor" opacity={0.85}>
+          <text x={PLOT.left + 6} y={yPx(axis, th.value) - 4} fontSize={10} fill="currentColor" style={LABEL_HALO}>
             {th.label}
           </text>
         </g>
@@ -465,6 +490,71 @@ function DeviationChart({ times, ratios, summary }: { times: number[]; ratios: n
         strokeWidth={2.25}
         strokeLinejoin="round"
         points={linePoints(ratios, times, axis)}
+      />
+      {visibleMarkers.map((m) => {
+        const x = xPx(m.t, t0, t1);
+        return (
+          <g key={`${m.t}-${m.to}`} data-testid={`${testId}-status-marker`}>
+            <line x1={x} y1={PLOT.top - 4} x2={x} y2={PLOT.top + PLOT_H} stroke="currentColor" strokeWidth={1.25} strokeDasharray="1 2" />
+            {/* In the margin above the plot, clear of the band and threshold labels. */}
+            <text x={x - 4} y={PLOT.top - 5} fontSize={9.5} textAnchor="end" fill="currentColor" style={LABEL_HALO}>
+              {`-> ${m.to} (${m.t.toFixed(0)} s)`}
+            </text>
+          </g>
+        );
+      })}
+    </ChartFigure>
+  );
+}
+
+/** Residual narrowing over the whole session: the patient (solid) against the healthy reference (dashed, 0%). */
+function NarrowingChart({
+  times,
+  narrowing,
+  current,
+  progressive,
+}: {
+  times: number[];
+  narrowing: number[];
+  current: number;
+  progressive: boolean;
+}) {
+  const testId = "narrowing-chart";
+  const axis = zeroBasedAxis(Math.max(...narrowing, current, 10));
+  return (
+    <ChartFigure
+      testId={testId}
+      title="Narrowing over time"
+      yLabel="Residual narrowing (%)"
+      axis={axis}
+      times={times}
+      legend={[
+        { id: "patient", ...SERIES_STYLE.patient, current: `current ${current.toFixed(1)} %` },
+        { id: "reference", ...SERIES_STYLE.reference, current: "0.0 % (no narrowing)" },
+      ]}
+      note={
+        progressive
+          ? `${PROGRESSION_LABEL}: the stent's effectiveness declines on a prescribed schedule, so the narrowing left after the stent grows. Not a biological model; the time scale is arbitrary. Whole session shown (downsampled). Axis starts at 0.`
+          : "No simulated progression recorded for this stent, so the narrowing is constant. Axis starts at 0."
+      }
+    >
+      <line
+        data-testid={`${testId}-line-reference`}
+        x1={PLOT.left}
+        y1={yPx(axis, 0)}
+        x2={PLOT.left + PLOT_W}
+        y2={yPx(axis, 0)}
+        stroke={REFERENCE_COLOR}
+        strokeWidth={1.75}
+        strokeDasharray={REFERENCE_DASH}
+      />
+      <polyline
+        data-testid={`${testId}-line-patient`}
+        fill="none"
+        stroke={PATIENT_COLOR}
+        strokeWidth={2.25}
+        strokeLinejoin="round"
+        points={linePoints(narrowing, times, axis)}
       />
     </ChartFigure>
   );
@@ -596,6 +686,8 @@ export interface MetricsPanelProps {
   history: StreamFrame[];
   sessionMetrics: SessionMetrics | null;
   metricsError: string | null;
+  /** Whole-session trace (deviation and narrowing charts); the other charts use `history`. */
+  trace?: SessionTrace;
 }
 
 /** Caption for the absolute-pressure chart. The inlet pressure is the fixed outlet pressure plus the
@@ -612,7 +704,7 @@ function absolutePressureCaption(distal: number, summary: ComparisonSummary | nu
   return `${differ}, which is why the difference charts are shown first. ${outlet}`;
 }
 
-export function MetricsPanel({ history, sessionMetrics, metricsError }: MetricsPanelProps) {
+export function MetricsPanel({ history, sessionMetrics, metricsError, trace }: MetricsPanelProps) {
   if (history.length === 0) {
     return (
       <section aria-label="Simulation metrics" data-testid="metrics-panel" className="card">
@@ -698,9 +790,38 @@ export function MetricsPanel({ history, sessionMetrics, metricsError }: MetricsP
           );
         })()}
 
-      {hasComparison && summary && (
-        <DeviationChart times={times} ratios={history.map((f) => f.comparison!.pressure_drop_ratio)} summary={summary} />
-      )}
+      {hasComparison &&
+        summary &&
+        (() => {
+          const full = trace !== undefined && trace.points.length >= 2;
+          const traceTimes = full ? trace.points.map((p) => p.t) : times;
+          const progression = latest.comparison!.progression ?? null;
+          const currentNarrowing = progression?.residual_stenosis_pct ?? summary.patient_stenosis_pct;
+          return (
+            <>
+              <DeviationChart
+                times={traceTimes}
+                ratios={full ? trace.points.map((p) => p.ratio) : history.map((f) => f.comparison!.pressure_drop_ratio)}
+                summary={summary}
+                current={latest.comparison!.pressure_drop_ratio}
+                markers={trace?.statusChanges ?? []}
+                fullSession={full}
+              />
+              <NarrowingChart
+                times={traceTimes}
+                narrowing={
+                  full
+                    ? trace.points.map((p) => p.narrowingPct)
+                    : history.map(
+                        (f) => f.comparison!.progression?.residual_stenosis_pct ?? f.comparison!.summary.patient_stenosis_pct
+                      )
+                }
+                current={currentNarrowing}
+                progressive={progression !== null}
+              />
+            </>
+          );
+        })()}
 
       <ComparisonLineChart
         testId="pressure-chart"

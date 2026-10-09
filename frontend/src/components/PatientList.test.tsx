@@ -159,3 +159,36 @@ describe("PatientList: physics status badge", () => {
     expect(badges.map((b) => b.getAttribute("data-tone"))).toEqual(["ok", "warn", "danger"]);
   });
 });
+
+describe("PatientList: progressive tag", () => {
+  afterEach(cleanup);
+
+  it("tags only the patient with a simulated progression, with the progression spelled out", () => {
+    const patientE = {
+      ...ROW,
+      patient_id: "pe",
+      label: "Patient E - progressive restenosis",
+      stent_effectiveness: 0.85,
+      progression_final_effectiveness: 0.25,
+      progression_duration_s: 180,
+      progression_shape: "sigmoid",
+    };
+    render(
+      <PatientList
+        patients={[ROW, patientE]}
+        loading={false}
+        error={null}
+        selectedPatientId={null}
+        onSelect={vi.fn()}
+        disabled={false}
+      />
+    );
+    const tags = screen.getAllByTestId("patient-progressive-tag");
+    expect(tags).toHaveLength(1);
+    expect(tags[0].textContent).toBe("progressive");
+    expect(tags[0].closest("button")?.textContent).toContain("Patient E");
+    expect(screen.getByTestId("patient-progression").textContent).toBe(
+      "Simulated progression (time-compressed, synthetic): effectiveness 0.85 to 0.25 over 180 s (sigmoid). The status shown is the starting one."
+    );
+  });
+});

@@ -18,6 +18,7 @@
  * backend's own reason; the parent disables Start Monitoring for it.
  */
 import type { PatientOverviewEntry } from "../api/coreTypes";
+import { PROGRESSION_LABEL } from "../progression";
 import { STATUS_SYMBOL, STATUS_TONE } from "./ComparisonPanel";
 
 export interface PatientListProps {
@@ -78,7 +79,14 @@ export function PatientList({ patients, loading, error, selectedPatientId, onSel
                   onClick={() => onSelect(patient)}
                   disabled={disabled && !selected}
                 >
-                  <span className="patient-row-label">{patient.label}</span>
+                  <span className="patient-row-label">
+                    {patient.label}
+                    {patient.progression_final_effectiveness !== null && (
+                      <span className="tag tag-progressive" data-testid="patient-progressive-tag" title={PROGRESSION_LABEL}>
+                        progressive
+                      </span>
+                    )}
+                  </span>
                   {patient.comparison_status !== null && (
                     <span
                       className="status-chip patient-row-status"
@@ -116,6 +124,13 @@ export function PatientList({ patients, loading, error, selectedPatientId, onSel
                       <dd>{patient.stent_deployment_state ?? "--"}</dd>
                     </div>
                   </dl>
+                  {patient.progression_final_effectiveness !== null && (
+                    <span className="patient-row-progression" data-testid="patient-progression">
+                      {PROGRESSION_LABEL}: effectiveness {patient.stent_effectiveness?.toFixed(2)} to{" "}
+                      {patient.progression_final_effectiveness.toFixed(2)} over {patient.progression_duration_s?.toFixed(0)} s
+                      ({patient.progression_shape}). The status shown is the starting one.
+                    </span>
+                  )}
                   {!patient.monitorable && (
                     <span className="patient-row-warning" data-testid="patient-not-monitorable">
                       Cannot be monitored: {patient.not_monitorable_reason}

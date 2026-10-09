@@ -61,6 +61,8 @@ import type {
 } from "../api/coreTypes";
 import type { StreamFrame } from "../api/types";
 import { useMetricsHistory } from "../hooks/useMetricsHistory";
+import { useSessionTrace } from "../hooks/useSessionTrace";
+import { AlertBanner } from "./AlertBanner";
 import { useSimulation } from "../hooks/useSimulation";
 import { ClinicalContextPanel } from "./ClinicalContextPanel";
 import { ComparisonPanel } from "./ComparisonPanel";
@@ -124,6 +126,10 @@ export function SimulationPanel() {
 
   const simulation = useSimulation();
   const { history, metrics, metricsError } = useMetricsHistory(simulation.sessionId, simulation.latestFrame);
+  // Whole-session trace: deviation/narrowing charts and the live alerts.
+  const trace = useSessionTrace(simulation.sessionId, simulation.latestFrame);
+  const [dismissedAlerts, setDismissedAlerts] = useState<ReadonlySet<string>>(new Set());
+  useEffect(() => setDismissedAlerts(new Set()), [simulation.sessionId]);
 
   const sessionActive = ACTIVE_STATUSES.has(simulation.status);
   const busy = sessionActive || starting;
@@ -213,19 +219,30 @@ export function SimulationPanel() {
   // that write events server-side).
   const comparisonStatus = frame?.comparison?.status ?? null;
   const mlFlowState = frame?.ml_prediction?.flow_state ?? null;
+  // The backend writes a trend_warning when the estimate to the next
+  // threshold first drops below 30 s; re-read the events then too.
+  const trendSeconds = frame?.comparison?.trend?.seconds_to_next_threshold ?? null;
+  const trendWarningThreshold =
+    trendSeconds !== null && trendSeconds < 30 ? (frame?.comparison?.trend?.next_threshold ?? null) : null;
   useEffect(() => {
     if (!monitoringSession) {
       setEvents([]);
       return;
     }
     let cancelled = false;
-    getSessionEvents(monitoringSession.session_id).then((result) => {
-      if (!cancelled && result.ok) setEvents(result.data.events);
-    });
+    const load = () =>
+      getSessionEvents(monitoringSession.session_id).then((result) => {
+        if (!cancelled && result.ok) setEvents(result.data.events);
+      });
+    void load();
+    // The server records an event just after sending the frame that
+    // caused it, so read once more shortly after.
+    const again = setTimeout(() => void load(), 1000);
     return () => {
       cancelled = true;
+      clearTimeout(again);
     };
-  }, [monitoringSession, comparisonStatus, mlFlowState]);
+  }, [monitoringSession, comparisonStatus, mlFlowState, trendWarningThreshold]);
 
   // Clicking a card opens that patient's analysis view and, when the
   // patient can be monitored, starts monitoring straight away. Ignored
@@ -369,6 +386,11 @@ export function SimulationPanel() {
 
   return (
     <div className="monitor-shell" data-testid="analysis-view">
+      <AlertBanner
+        changes={trace.statusChanges}
+        dismissed={dismissedAlerts}
+        onDismiss={(key) => setDismissedAlerts((current) => new Set([...current, key]))}
+      />
       <div className="analysis-toolbar">
         <button type="button" className="btn" onClick={handleBack} disabled={starting} data-testid="back-to-patients">
           &larr; All patients
@@ -444,6 +466,12 @@ export function SimulationPanel() {
               flow={frame?.flow.proximal ?? null}
               velocity={frame?.velocity?.stenosis_m_s ?? null}
             />
+            {comparison?.progression && (
+              <p className="vessel-progression" data-testid="vessel-progression-label">
+                {comparison.progression.label}: narrowing {comparison.progression.residual_stenosis_pct.toFixed(1)}%
+                {comparison.progression.active ? " and tightening" : " (final value, holding)"}
+              </p>
+            )}
             <VesselCanvas
               frame={frame}
               stentPresent={frame?.vessel_geometry?.stent_present ?? null}
@@ -537,7 +565,7 @@ export function SimulationPanel() {
         </div>
       )}
 
-      <MetricsPanel history={history} sessionMetrics={metrics} metricsError={metricsError} />
+      <MetricsPanel history={history} sessionMetrics={metrics} metricsError={metricsError} trace={trace} />
 
       <section aria-label="Clinical status" data-testid="clinical-status-section" className="col-stack">
         <h2 className="section-label">Clinical Status</h2>

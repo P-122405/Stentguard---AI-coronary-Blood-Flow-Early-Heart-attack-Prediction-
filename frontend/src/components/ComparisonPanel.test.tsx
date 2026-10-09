@@ -133,3 +133,71 @@ describe("ComparisonPanel", () => {
     expect(screen.getByTestId("comparison-panel").textContent).toMatch(/synthetic, non-clinical thresholds/);
   });
 });
+
+describe("ComparisonPanel: trend and simulated progression", () => {
+  afterEach(cleanup);
+
+  const PROGRESSION = {
+    label: "Simulated progression (time-compressed, synthetic)",
+    effectiveness: 0.55,
+    residual_stenosis_pct: 36,
+    fraction_complete: 0.5,
+    active: true,
+    start_effectiveness: 0.85,
+    final_effectiveness: 0.25,
+    duration_s: 180,
+    shape: "sigmoid" as const,
+  };
+
+  it("shows a rising trend with its rate and the labelled linear estimate to the next threshold", () => {
+    render(
+      <ComparisonPanel
+        comparison={comparisonFor("C", {
+          trend: { direction: "rising", rate_per_s: 0.0412, window_s: 10, next_threshold: 3.25, seconds_to_next_threshold: 41.7 },
+          progression: PROGRESSION,
+        })}
+        elapsedSeconds={90}
+        active
+      />
+    );
+    const trend = screen.getByTestId("comparison-trend");
+    expect(trend.textContent).toContain("Trend");
+    expect(trend.textContent).toContain("rising, +0.0412 per s over the last 10 s");
+    expect(screen.getByTestId("comparison-trend-estimate").textContent).toBe(
+      "; next threshold 3.25 in about 42 s (linear estimate)"
+    );
+    const progression = screen.getByTestId("comparison-progression");
+    expect(progression.textContent).toContain("Simulated progression (time-compressed, synthetic)");
+    expect(progression.textContent).toContain("narrowing 36.0%");
+    expect(progression.textContent).toContain("50% of the way to 0.25");
+  });
+
+  it.each([
+    ["stable", 0, "stable (0.0000 per s over the last 10 s)"],
+    ["falling", -0.02, "falling, -0.0200 per s over the last 10 s"],
+  ] as const)("shows a %s trend without an estimate", (direction, rate, text) => {
+    render(
+      <ComparisonPanel
+        comparison={comparisonFor("D", {
+          trend: { direction, rate_per_s: rate, window_s: 10, next_threshold: null, seconds_to_next_threshold: null },
+        })}
+        elapsedSeconds={1}
+        active
+      />
+    );
+    expect(screen.getByTestId("comparison-trend").textContent).toContain(text);
+    expect(screen.queryByTestId("comparison-trend-estimate")).toBeNull();
+    expect(screen.queryByTestId("comparison-progression")).toBeNull();
+  });
+
+  it("says when the progression has reached its final value", () => {
+    render(
+      <ComparisonPanel
+        comparison={comparisonFor("D", { progression: { ...PROGRESSION, active: false, fraction_complete: 1 } })}
+        elapsedSeconds={1}
+        active
+      />
+    );
+    expect(screen.getByTestId("comparison-progression").textContent).toContain("final value reached, holding");
+  });
+});
