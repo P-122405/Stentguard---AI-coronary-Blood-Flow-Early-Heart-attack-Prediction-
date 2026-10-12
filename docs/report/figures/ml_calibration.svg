@@ -1,0 +1,32 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="568" height="608" viewBox="0 0 568 608" font-family="sans-serif">
+<rect x="0" y="0" width="568" height="608" fill="#ffffff"/>
+<text x="10" y="24" font-size="16" font-weight="bold">Calibration (validation split, one-vs-rest) -- mean Brier score 0.0000</text>
+<rect x="56" y="68" width="200" height="200" fill="none" stroke="#9e9e9e"/>
+<line x1="56" y1="268" x2="256" y2="68" stroke="#bdbdbd" stroke-dasharray="4,3"/>
+<text x="56" y="62" font-size="12" font-weight="bold" fill="#2E7D32">healthy (brier=0.0000, n=117)</text>
+<polyline points="56.00,268.00 256.00,68.00" fill="none" stroke="#2E7D32" stroke-width="2"/>
+<circle cx="56.00" cy="268.00" r="3" fill="#2E7D32"/>
+<circle cx="256.00" cy="68.00" r="3" fill="#2E7D32"/>
+<text x="56" y="282" font-size="10">predicted probability &#8594;</text>
+<rect x="312" y="68" width="200" height="200" fill="none" stroke="#9e9e9e"/>
+<line x1="312" y1="268" x2="512" y2="68" stroke="#bdbdbd" stroke-dasharray="4,3"/>
+<text x="312" y="62" font-size="12" font-weight="bold" fill="#F9A825">mild (brier=0.0000, n=109)</text>
+<polyline points="312.00,268.00 512.00,68.00" fill="none" stroke="#F9A825" stroke-width="2"/>
+<circle cx="312.00" cy="268.00" r="3" fill="#F9A825"/>
+<circle cx="512.00" cy="68.00" r="3" fill="#F9A825"/>
+<text x="312" y="282" font-size="10">predicted probability &#8594;</text>
+<rect x="56" y="324" width="200" height="200" fill="none" stroke="#9e9e9e"/>
+<line x1="56" y1="524" x2="256" y2="324" stroke="#bdbdbd" stroke-dasharray="4,3"/>
+<text x="56" y="318" font-size="12" font-weight="bold" fill="#EF6C00">moderate (brier=0.0000, n=99)</text>
+<polyline points="56.00,524.00 256.00,324.00" fill="none" stroke="#EF6C00" stroke-width="2"/>
+<circle cx="56.00" cy="524.00" r="3" fill="#EF6C00"/>
+<circle cx="256.00" cy="324.00" r="3" fill="#EF6C00"/>
+<text x="56" y="538" font-size="10">predicted probability &#8594;</text>
+<rect x="312" y="324" width="200" height="200" fill="none" stroke="#9e9e9e"/>
+<line x1="312" y1="524" x2="512" y2="324" stroke="#bdbdbd" stroke-dasharray="4,3"/>
+<text x="312" y="318" font-size="12" font-weight="bold" fill="#C62828">severe (brier=0.0000, n=108)</text>
+<polyline points="312.00,524.00 511.99,324.00" fill="none" stroke="#C62828" stroke-width="2"/>
+<circle cx="312.00" cy="524.00" r="3" fill="#C62828"/>
+<circle cx="511.99" cy="324.00" r="3" fill="#C62828"/>
+<text x="312" y="538" font-size="10">predicted probability &#8594;</text>
+</svg>

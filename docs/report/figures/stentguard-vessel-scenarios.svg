@@ -1,0 +1,63 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="900" viewBox="0 0 1600 900" role="img" aria-labelledby="title desc">
+  <title id="title">Illustrative vessel scenario comparison</title>
+  <desc id="desc">Simplified conceptual diagrams compare a healthy vessel, a vessel with a narrowed stenosis, and a vessel with a stent-effect abstraction. Not clinical imaging.</desc>
+  <defs>
+    <marker id="flowArrow" markerWidth="12" markerHeight="12" refX="10" refY="6" orient="auto"><path d="M1 1 L11 6 L1 11 Z" fill="#B64F45"/></marker>
+    <style>
+      text{font-family:Arial,Helvetica,sans-serif;fill:#183342}.title{font-size:42px;font-weight:700}.subtitle{font-size:20px;fill:#55707B}.label{font-size:25px;font-weight:700}.body{font-size:17px}.small{font-size:15px}.eyebrow{font-size:14px;font-weight:700;letter-spacing:2px;fill:#167C80}
+    </style>
+  </defs>
+  <rect width="1600" height="900" fill="#F4F7F5"/>
+  <path d="M0 0H1600V18H0Z" fill="#B65362"/>
+  <text x="80" y="93" class="eyebrow">STENTGUARD · SCENARIO COMPARISON</text>
+  <text x="80" y="151" class="title">Three vessel states, one simplified model</text>
+  <text x="80" y="188" class="subtitle">Conceptual side views of the scenarios the simulator can represent</text>
+
+  <g transform="translate(70 0)">
+    <rect x="0" y="235" width="460" height="560" rx="12" fill="#FFFFFF" stroke="#B6C6C9" stroke-width="2"/>
+    <rect x="0" y="235" width="460" height="12" rx="6" fill="#167C80"/>
+    <text x="34" y="301" class="label">Healthy</text>
+    <text x="34" y="333" class="body">Unobstructed lumen in this scenario</text>
+    <rect x="34" y="400" width="392" height="170" rx="32" fill="#F3C9C5"/>
+    <rect x="34" y="452" width="392" height="66" rx="30" fill="#9C3F43"/>
+    <path d="M58 485 H390" stroke="#F3B2A4" stroke-width="5" marker-end="url(#flowArrow)"/>
+    <ellipse cx="120" cy="474" rx="12" ry="7" fill="#F8D5C8"/><ellipse cx="201" cy="497" rx="12" ry="7" fill="#F8D5C8"/><ellipse cx="292" cy="474" rx="12" ry="7" fill="#F8D5C8"/>
+    <text x="34" y="633" class="body">Reference scenario for comparing</text><text x="34" y="660" class="body">simulated pressure, flow, and velocity.</text>
+    <text x="34" y="733" class="small" fill="#55707B">Schematic · not to scale</text>
+  </g>
+
+  <g transform="translate(570 0)">
+    <rect x="0" y="235" width="460" height="560" rx="12" fill="#FFFFFF" stroke="#B6C6C9" stroke-width="2"/>
+    <rect x="0" y="235" width="460" height="12" rx="6" fill="#D8773C"/>
+    <text x="34" y="301" class="label">Stenosed</text>
+    <text x="34" y="333" class="body">Reduced lumen through a narrowed segment</text>
+    <rect x="34" y="400" width="392" height="170" rx="32" fill="#F3C9C5"/>
+    <path d="M34 452 H146 L204 476 L256 481 L316 452 H426 V518 H316 L256 490 L204 486 L146 518 H34 Z" fill="#9C3F43"/>
+    <path d="M58 485 H390" stroke="#F3B2A4" stroke-width="5" marker-end="url(#flowArrow)"/>
+    <ellipse cx="104" cy="474" rx="12" ry="7" fill="#F8D5C8"/><ellipse cx="223" cy="483" rx="9" ry="5" fill="#F8D5C8"/><ellipse cx="349" cy="474" rx="12" ry="7" fill="#F8D5C8"/>
+    <path d="M176 418 L176 448 M286 418 L286 448" stroke="#D8773C" stroke-width="2" stroke-dasharray="6 6"/>
+    <text x="34" y="633" class="body">Narrowing changes simulated</text><text x="34" y="660" class="body">hemodynamic signals and severity label.</text>
+    <text x="34" y="733" class="small" fill="#55707B">Synthetic scenario · not a diagnosis</text>
+  </g>
+
+  <g transform="translate(1070 0)">
+    <rect x="0" y="235" width="460" height="560" rx="12" fill="#FFFFFF" stroke="#B6C6C9" stroke-width="2"/>
+    <rect x="0" y="235" width="460" height="12" rx="6" fill="#5275A0"/>
+    <text x="34" y="301" class="label">Stented</text>
+    <text x="34" y="333" class="body">Reduced-order stent-effect abstraction</text>
+    <rect x="34" y="400" width="392" height="170" rx="32" fill="#F3C9C5"/>
+    <rect x="34" y="452" width="392" height="66" rx="30" fill="#9C3F43"/>
+    <path d="M58 485 H390" stroke="#F3B2A4" stroke-width="5" marker-end="url(#flowArrow)"/>
+    <g fill="none" stroke="#B9D0DA" stroke-width="4" opacity="0.95">
+      <path d="M153 447 L178 523 M183 447 L208 523 M213 447 L238 523 M243 447 L268 523 M273 447 L298 523"/>
+      <path d="M153 523 L178 447 M183 523 L208 447 M213 523 L238 447 M243 523 L268 447 M273 523 L298 447"/>
+      <path d="M148 459 H303 M148 511 H303" stroke="#7F9BA8" stroke-width="3"/>
+    </g>
+    <ellipse cx="111" cy="474" rx="12" ry="7" fill="#F8D5C8"/><ellipse cx="223" cy="497" rx="12" ry="7" fill="#F8D5C8"/><ellipse cx="340" cy="474" rx="12" ry="7" fill="#F8D5C8"/>
+    <text x="34" y="633" class="body">Represents parameter changes only;</text><text x="34" y="660" class="body">not device mechanics or deployment.</text>
+    <text x="34" y="733" class="small" fill="#55707B">Illustrative model · not a device simulation</text>
+  </g>
+
+  <rect x="70" y="820" width="1460" height="48" rx="6" fill="#183F52"/>
+  <text x="98" y="851" font-family="Arial,Helvetica,sans-serif" font-size="17" fill="#FFFFFF">All values are generated by a simplified research simulation; this graphic is not medical imaging or clinical guidance.</text>
+</svg>

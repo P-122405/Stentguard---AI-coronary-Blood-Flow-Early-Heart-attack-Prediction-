@@ -1,0 +1,90 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="1000" viewBox="0 0 1600 1000" font-family="Segoe UI, Arial, sans-serif">
+  <title>StentGuard data flow: one monitoring session</title>
+  <defs>
+    <marker id="a" markerWidth="10" markerHeight="10" refX="9" refY="5" orient="auto">
+      <path d="M0,0 L10,5 L0,10 z" fill="#37474f"/>
+    </marker>
+  </defs>
+  <rect width="1600" height="1000" fill="#ffffff"/>
+  <text x="40" y="48" font-size="28" font-weight="700" fill="#102a43">StentGuard data flow: one monitoring session</text>
+  <text x="40" y="76" font-size="15" fill="#52606d">From clicking a patient card to a live frame on screen. Lanes are the four places data lives or moves.</text>
+
+  <!-- lanes -->
+  <g font-size="16" font-weight="700">
+    <rect x="40" y="100" width="340" height="860" rx="12" fill="#e8f1fb" stroke="#4a78b5"/>
+    <text x="60" y="128" fill="#1f4e8c">Browser (React)</text>
+    <rect x="400" y="100" width="420" height="860" rx="12" fill="#eef7ee" stroke="#4c8c4a"/>
+    <text x="420" y="128" fill="#2e6b2c">FastAPI routes + services</text>
+    <rect x="840" y="100" width="380" height="860" rx="12" fill="#fdf3e4" stroke="#b5832e"/>
+    <text x="860" y="128" fill="#8a5a12">Simulator + ML</text>
+    <rect x="1240" y="100" width="320" height="860" rx="12" fill="#f3eefa" stroke="#7a55a8"/>
+    <text x="1260" y="128" fill="#5b3a85">SQLite</text>
+  </g>
+
+  <g font-size="14" fill="#102a43">
+    <!-- 1 -->
+    <rect x="60" y="150" width="300" height="70" rx="8" fill="#fff" stroke="#4a78b5"/>
+    <text x="72" y="175" font-weight="600">1. Patient list</text><text x="72" y="197">GET /monitoring/patient-overview</text>
+    <rect x="1260" y="150" width="280" height="70" rx="8" fill="#fff" stroke="#7a55a8"/>
+    <text x="1272" y="175" font-weight="600">patients, vessels, lesions,</text><text x="1272" y="197">stents (+ progression fields)</text>
+    <line x1="360" y1="185" x2="1255" y2="185" stroke="#37474f" stroke-width="2" stroke-dasharray="6 5" marker-end="url(#a)"/>
+
+    <!-- 2 -->
+    <rect x="60" y="245" width="300" height="70" rx="8" fill="#fff" stroke="#4a78b5"/>
+    <text x="72" y="270" font-weight="600">2. Click a card</text><text x="72" y="292">POST /monitoring/sessions → /start</text>
+    <rect x="420" y="245" width="380" height="90" rx="8" fill="#fff" stroke="#4c8c4a"/>
+    <text x="432" y="270" font-weight="600">clinical_scenario.build_clinical_</text><text x="432" y="290" font-weight="600">scenario_config()</text><text x="432" y="312">vessel + latest lesion + deployed stent</text>
+    <line x1="360" y1="280" x2="415" y2="280" stroke="#37474f" stroke-width="2" marker-end="url(#a)"/>
+    <path d="M800,290 L1400,290 L1400,226" fill="none" stroke="#37474f" stroke-width="2" stroke-dasharray="6 5" marker-end="url(#a)"/>
+    <text x="1000" y="282" fill="#37474f">reads</text>
+
+    <!-- 3 -->
+    <rect x="420" y="355" width="380" height="90" rx="8" fill="#fff" stroke="#4c8c4a"/>
+    <text x="432" y="380" font-weight="600">SimulationSessionStore.start()</text><text x="432" y="402">caches results in memory,</text><text x="432" y="424">returns ws_url</text>
+    <rect x="860" y="345" width="340" height="110" rx="8" fill="#fff" stroke="#b5832e"/>
+    <text x="872" y="370" font-weight="600">3. Three kinds of run</text><text x="872" y="392">patient: simulate_after_stent()</text><text x="872" y="412">healthy reference: 0%, no stent</text><text x="872" y="432">progression: 1 run per heartbeat</text>
+    <line x1="800" y1="400" x2="855" y2="400" stroke="#37474f" stroke-width="2" marker-end="url(#a)"/>
+
+    <!-- 4 -->
+    <rect x="60" y="480" width="300" height="70" rx="8" fill="#fff" stroke="#4a78b5"/>
+    <text x="72" y="505" font-weight="600">4. Open WebSocket</text><text x="72" y="527">WS /simulation/{id}/stream</text>
+    <rect x="420" y="470" width="380" height="250" rx="8" fill="#fff" stroke="#4c8c4a"/>
+    <text x="432" y="495" font-weight="600">5. simulation_stream, every tick (25 Hz)</text>
+    <text x="432" y="520">• pick the sample for elapsed time</text>
+    <text x="446" y="540">(whole-cycle loop / progression step)</text>
+    <text x="432" y="562">• readings: pressure, flow, velocity,</text>
+    <text x="446" y="582">geometry; same instant of the reference</text>
+    <text x="432" y="604">• comparison: drop ratio → status</text>
+    <text x="446" y="624">(1.08 / 3.25), trend over last 10 s</text>
+    <text x="432" y="646">• ML class for each new 2-beat window</text>
+    <text x="432" y="668">• send StreamFrame JSON</text>
+    <text x="432" y="690">• throttled writes (see right)</text>
+    <line x1="360" y1="515" x2="415" y2="515" stroke="#37474f" stroke-width="2" marker-end="url(#a)"/>
+    <rect x="860" y="560" width="340" height="90" rx="8" fill="#fff" stroke="#b5832e"/>
+    <text x="872" y="585" font-weight="600">extract_features_from_result()</text><text x="872" y="607">→ InferenceService.predict()</text><text x="872" y="629">frozen Random Forest</text>
+    <line x1="800" y1="605" x2="855" y2="605" stroke="#37474f" stroke-width="2" marker-end="url(#a)"/>
+    <line x1="855" y1="625" x2="805" y2="625" stroke="#37474f" stroke-width="2" marker-end="url(#a)"/>
+
+    <rect x="1260" y="560" width="280" height="160" rx="8" fill="#fff" stroke="#7a55a8"/>
+    <text x="1272" y="585" font-weight="600">6. Monitoring record</text>
+    <text x="1272" y="609">measurements: ≤ 1 per</text><text x="1272" y="629">simulated second</text>
+    <text x="1272" y="653">predictions: on change</text>
+    <text x="1272" y="677">events: status change,</text><text x="1272" y="697">trend_warning, severe</text>
+    <path d="M800,690 C1000,700 1100,690 1255,660" fill="none" stroke="#37474f" stroke-width="2" marker-end="url(#a)"/>
+
+    <!-- 7 -->
+    <rect x="60" y="745" width="300" height="190" rx="8" fill="#fff" stroke="#4a78b5"/>
+    <text x="72" y="770" font-weight="600">7. Render each frame</text>
+    <text x="72" y="794">VesselCanvas: both vessels,</text><text x="86" y="814">one scale</text>
+    <text x="72" y="838">MetricsPanel: charts</text>
+    <text x="72" y="862">ComparisonPanel: status, trend</text>
+    <text x="72" y="886">AlertBanner: one per status</text><text x="86" y="906">change</text>
+    <path d="M415,700 C300,720 260,720 230,740" fill="none" stroke="#37474f" stroke-width="2.5" marker-end="url(#a)"/>
+    <text x="236" y="703" fill="#37474f">StreamFrame</text>
+
+    <rect x="420" y="760" width="380" height="110" rx="8" fill="#fff" stroke="#4c8c4a"/>
+    <text x="432" y="785" font-weight="600">8. Stop / back / close tab</text><text x="432" y="807">session stopped; monitoring session</text><text x="432" y="829">gets an end time (disconnect also</text><text x="432" y="851">stops it)</text>
+    <line x1="360" y1="815" x2="415" y2="815" stroke="#37474f" stroke-width="2" marker-end="url(#a)"/>
+  </g>
+  <text x="40" y="985" font-size="13" fill="#52606d">Sources: PROJECT_CONTEXT.md §4; docs/architecture.md §11; docs/simulation_methodology.md §4–§6; backend/app/services/simulation_stream.py.</text>
+</svg>

@@ -1,0 +1,53 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="900" viewBox="0 0 1600 900" role="img" aria-labelledby="title desc">
+  <title id="title">StentGuard system architecture</title>
+  <desc id="desc">Architecture diagram showing the React dashboard communicating with a FastAPI backend, which orchestrates simulation, machine learning, synthetic data, SQLite records, and experiment artifacts.</desc>
+  <defs>
+    <marker id="arrow" markerWidth="12" markerHeight="12" refX="10" refY="6" orient="auto"><path d="M1 1 L11 6 L1 11 Z" fill="#314B5A"/></marker>
+    <style>
+      text{font-family:Arial,Helvetica,sans-serif;fill:#183342}.title{font-size:42px;font-weight:700}.subtitle{font-size:20px;fill:#55707B}.label{font-size:22px;font-weight:700}.body{font-size:18px}.small{font-size:15px}.eyebrow{font-size:14px;font-weight:700;letter-spacing:2px;fill:#167C80}
+    </style>
+  </defs>
+  <rect width="1600" height="900" fill="#F4F7F5"/>
+  <path d="M0 0H1600V18H0Z" fill="#167C80"/>
+  <text x="80" y="93" class="eyebrow">STENTGUARD · AS-BUILT SYSTEM</text>
+  <text x="80" y="151" class="title">One simulation, from engine to dashboard</text>
+  <text x="80" y="188" class="subtitle">A research prototype connecting reduced-order flow simulation, ML inference, and live visualization</text>
+
+  <rect x="80" y="235" width="1440" height="158" rx="12" fill="#E1EFEC" stroke="#9CCBC3" stroke-width="2"/>
+  <text x="115" y="274" class="eyebrow">USER EXPERIENCE</text>
+  <rect x="115" y="295" width="500" height="70" rx="8" fill="#FFFFFF" stroke="#167C80" stroke-width="2"/>
+  <text x="145" y="326" class="label">React + TypeScript dashboard</text>
+  <text x="145" y="352" class="body">Scenario controls · live vessel · metrics · prediction</text>
+  <rect x="970" y="295" width="500" height="70" rx="8" fill="#FFFFFF" stroke="#167C80" stroke-width="2"/>
+  <text x="1000" y="326" class="label">REST API + WebSocket stream</text>
+  <text x="1000" y="352" class="body">HTTP for control and records · WebSocket for frames</text>
+  <path d="M635 330 H950" stroke="#314B5A" stroke-width="3" marker-end="url(#arrow)"/>
+  <text x="738" y="315" class="small">requests</text>
+  <path d="M950 350 H635" stroke="#E17C42" stroke-width="3" marker-end="url(#arrow)"/>
+  <text x="735" y="378" class="small" fill="#A84E24">live updates</text>
+
+  <rect x="80" y="435" width="1440" height="380" rx="12" fill="#FFFFFF" stroke="#B6C6C9" stroke-width="2"/>
+  <text x="115" y="477" class="eyebrow">BACKEND ORCHESTRATION · FASTAPI</text>
+  <rect x="115" y="505" width="1370" height="78" rx="8" fill="#183F52"/>
+  <text x="150" y="539" class="label" fill="#FFFFFF">Routes and services</text>
+  <text x="150" y="565" class="body" fill="#E4F1EE">Scenario registry · simulation sessions · metrics · ML inference · clinical records</text>
+
+  <path d="M800 583 V615 M270 615 H1330 M270 615 V642 M623 615 V642 M977 615 V642 M1330 615 V642" fill="none" stroke="#8BA1A7" stroke-width="2"/>
+  <rect x="115" y="642" width="310" height="128" rx="8" fill="#E8F4F1" stroke="#167C80" stroke-width="2"/>
+  <text x="140" y="680" class="label">Simulation engine</text>
+  <text x="140" y="711" class="body">Python · algebraic model</text>
+  <text x="140" y="741" class="small">Pressure · flow · velocity</text>
+  <rect x="468" y="642" width="310" height="128" rx="8" fill="#FFF0E4" stroke="#D8773C" stroke-width="2"/>
+  <text x="493" y="680" class="label">ML inference</text>
+  <text x="493" y="711" class="body">Frozen Random Forest</text>
+  <text x="493" y="741" class="small">Four synthetic classes</text>
+  <rect x="822" y="642" width="310" height="128" rx="8" fill="#EAF0F7" stroke="#5275A0" stroke-width="2"/>
+  <text x="847" y="680" class="label">Clinical records</text>
+  <text x="847" y="711" class="body">SQLite · patient / vessel</text>
+  <text x="847" y="741" class="small">Monitoring-session links</text>
+  <rect x="1176" y="642" width="310" height="128" rx="8" fill="#F8EBEE" stroke="#B65362" stroke-width="2"/>
+  <text x="1201" y="680" class="label">Data + experiments</text>
+  <text x="1201" y="711" class="body">Synthetic dataset pipeline</text>
+  <text x="1201" y="741" class="small">Manifests · metrics · plots</text>
+  <text x="80" y="862" class="small" fill="#55707B">Research prototype only · simulated outputs are illustrative, not clinical measurements or guidance.</text>
+</svg>

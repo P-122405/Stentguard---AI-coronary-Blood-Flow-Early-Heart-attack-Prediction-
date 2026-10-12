@@ -1,0 +1,56 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="900" viewBox="0 0 1600 900" role="img" aria-labelledby="title desc">
+  <title id="title">StentGuard methodology</title>
+  <desc id="desc">Two-track process diagram: offline synthetic data generation and model training, followed by live scenario simulation and dashboard streaming.</desc>
+  <defs>
+    <marker id="arrow" markerWidth="12" markerHeight="12" refX="10" refY="6" orient="auto"><path d="M1 1 L11 6 L1 11 Z" fill="#314B5A"/></marker>
+    <style>
+      text{font-family:Arial,Helvetica,sans-serif;fill:#183342}.title{font-size:42px;font-weight:700}.subtitle{font-size:20px;fill:#55707B}.label{font-size:21px;font-weight:700}.body{font-size:17px}.small{font-size:15px}.eyebrow{font-size:14px;font-weight:700;letter-spacing:2px;fill:#167C80}.num{font-size:17px;font-weight:700;fill:#fff}
+    </style>
+  </defs>
+  <rect width="1600" height="900" fill="#F4F7F5"/>
+  <path d="M0 0H1600V18H0Z" fill="#D8773C"/>
+  <text x="80" y="93" class="eyebrow">STENTGUARD · METHODOLOGY</text>
+  <text x="80" y="151" class="title">Build from simulated scenarios, serve in real time</text>
+  <text x="80" y="188" class="subtitle">Offline training creates the frozen model; the live application runs the simulator and streams its outputs</text>
+
+  <rect x="80" y="232" width="1440" height="304" rx="12" fill="#EAF0F7" stroke="#B2C5D8" stroke-width="2"/>
+  <text x="115" y="273" class="eyebrow" fill="#5275A0">OFFLINE · SYNTHETIC DATA AND MODEL BUILD</text>
+  <g>
+    <rect x="115" y="316" width="230" height="142" rx="9" fill="#FFFFFF" stroke="#5275A0" stroke-width="2"/>
+    <circle cx="143" cy="344" r="17" fill="#5275A0"/><text x="138" y="350" class="num">1</text>
+    <text x="140" y="389" class="label">Scenario sweep</text><text x="140" y="420" class="body">Vessel and lesion inputs</text>
+    <path d="M352 387 H386" stroke="#314B5A" stroke-width="3" marker-end="url(#arrow)"/>
+    <rect x="397" y="316" width="230" height="142" rx="9" fill="#FFFFFF" stroke="#167C80" stroke-width="2"/>
+    <circle cx="425" cy="344" r="17" fill="#167C80"/><text x="420" y="350" class="num">2</text>
+    <text x="422" y="389" class="label">Simulate</text><text x="422" y="420" class="body">Generate trajectories</text>
+    <path d="M634 387 H668" stroke="#314B5A" stroke-width="3" marker-end="url(#arrow)"/>
+    <rect x="679" y="316" width="230" height="142" rx="9" fill="#FFFFFF" stroke="#167C80" stroke-width="2"/>
+    <circle cx="707" cy="344" r="17" fill="#167C80"/><text x="702" y="350" class="num">3</text>
+    <text x="704" y="389" class="label">Extract features</text><text x="704" y="420" class="body">Window and label rows</text>
+    <path d="M916 387 H950" stroke="#314B5A" stroke-width="3" marker-end="url(#arrow)"/>
+    <rect x="961" y="316" width="230" height="142" rx="9" fill="#FFFFFF" stroke="#D8773C" stroke-width="2"/>
+    <circle cx="989" cy="344" r="17" fill="#D8773C"/><text x="984" y="350" class="num">4</text>
+    <text x="986" y="389" class="label">Train + select</text><text x="986" y="420" class="body">Choose on validation</text>
+    <path d="M1198 387 H1232" stroke="#314B5A" stroke-width="3" marker-end="url(#arrow)"/>
+    <rect x="1243" y="316" width="230" height="142" rx="9" fill="#183F52"/>
+    <circle cx="1271" cy="344" r="17" fill="#E17C42"/><text x="1266" y="350" class="num">5</text>
+    <text x="1268" y="389" class="label" fill="#fff">Freeze + record</text><text x="1268" y="420" class="body" fill="#E4F1EE">Model and experiment</text>
+  </g>
+
+  <rect x="80" y="570" width="1440" height="245" rx="12" fill="#E1EFEC" stroke="#9CCBC3" stroke-width="2"/>
+  <text x="115" y="611" class="eyebrow">LIVE · SCENARIO TO DASHBOARD</text>
+  <g>
+    <rect x="115" y="647" width="330" height="112" rx="9" fill="#FFFFFF" stroke="#167C80" stroke-width="2"/>
+    <text x="142" y="690" class="label">Choose scenario</text><text x="142" y="722" class="body">Preset or recorded vessel inputs</text>
+    <path d="M454 703 H496" stroke="#314B5A" stroke-width="3" marker-end="url(#arrow)"/>
+    <rect x="507" y="647" width="330" height="112" rx="9" fill="#FFFFFF" stroke="#167C80" stroke-width="2"/>
+    <text x="534" y="690" class="label">Run simulation</text><text x="534" y="722" class="body">Compute the full trajectory</text>
+    <path d="M846 703 H888" stroke="#314B5A" stroke-width="3" marker-end="url(#arrow)"/>
+    <rect x="899" y="647" width="260" height="112" rx="9" fill="#FFFFFF" stroke="#D8773C" stroke-width="2"/>
+    <text x="926" y="690" class="label">Score windows</text><text x="926" y="722" class="body">Frozen classifier</text>
+    <path d="M1168 703 H1210" stroke="#314B5A" stroke-width="3" marker-end="url(#arrow)"/>
+    <rect x="1221" y="647" width="252" height="112" rx="9" fill="#183F52"/>
+    <text x="1248" y="690" class="label" fill="#fff">Stream + display</text><text x="1248" y="722" class="body" fill="#E4F1EE">Canvas · metrics · class</text>
+  </g>
+  <text x="80" y="862" class="small" fill="#55707B">Evaluation is against synthetic labels from the same simulator; it does not demonstrate clinical performance.</text>
+</svg>
