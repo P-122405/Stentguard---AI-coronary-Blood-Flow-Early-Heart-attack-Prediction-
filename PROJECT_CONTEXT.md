@@ -309,7 +309,7 @@ npm install
 npm run dev        # Vite dev server at http://localhost:5173
 
 # Tests
-pytest                                 # backend + ml + simulation + datasets + integration (1692 passing as of 2026-10-13)
+pytest                                 # backend + ml + simulation + datasets + integration (1694 passing as of 2026-10-13)
 cd frontend && npm test                # vitest run (395 passing as of 2026-10-13)
 cd frontend && npm run typecheck       # tsc -b
 cd frontend && npm run build           # tsc -b && vite build

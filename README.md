@@ -329,7 +329,7 @@ npm run typecheck # tsc -b
 npm run build     # tsc -b && vite build
 ```
 
-As of 2026-10-13, `pytest` reports **1692 passed** and `npm test`
+As of 2026-10-13, `pytest` reports **1694 passed** and `npm test`
 (`frontend/`) reports **395 passed** — a snapshot at the time this document
 was written, not a guaranteed count going forward.
 

@@ -220,6 +220,12 @@ TREND_WINDOW_S = 10.0
 # Below this rate (ratio units per simulated second) the ratio counts as
 # stable: 0.01 over the 10 s window.
 STABLE_RATE_PER_S = 0.001
+# Hysteresis on the direction, so a rate hovering at the boundary does not
+# flip the label beat by beat: leaving "stable" needs |rate| above
+# TREND_ENTER_RATE_PER_S; returning to "stable" from rising/falling needs
+# |rate| below TREND_EXIT_RATE_PER_S (half of it).
+TREND_ENTER_RATE_PER_S = STABLE_RATE_PER_S
+TREND_EXIT_RATE_PER_S = STABLE_RATE_PER_S / 2
 # Rates are only reported once this much history exists (one heartbeat
 # at 75 bpm), so the very first frames do not report a spurious slope.
 MIN_TREND_WINDOW_S = 0.8
@@ -239,6 +245,7 @@ class Trend:
 def compute_trend(
     history: "deque[tuple[float, float]] | list[tuple[float, float]]",
     thresholds: tuple[float, ...],
+    previous: TrendDirection = "stable",
 ) -> Trend:
     """Trend of the pressure-drop ratio from `history`, a time-ordered
     list of `(t, ratio)` covering (at most) the last `TREND_WINDOW_S`
@@ -248,7 +255,12 @@ def compute_trend(
     ratio is rising and below the top threshold, `seconds_to_next_threshold`
     is the linear extrapolation to the next threshold above it -- a
     straight-line estimate, not a prediction. It is `None` when the ratio
-    is stable or falling, or already above every threshold."""
+    is stable or falling, or already above every threshold.
+
+    `previous` is the direction reported on the last frame. The direction
+    has hysteresis: it leaves "stable" only when |rate| exceeds
+    `TREND_ENTER_RATE_PER_S`, and a rising/falling trend stays so until
+    |rate| drops below `TREND_EXIT_RATE_PER_S`."""
     if len(history) < 2:
         return Trend("stable", 0.0, 0.0, None, None)
     t0, r0 = history[0]
@@ -257,9 +269,11 @@ def compute_trend(
     if window < MIN_TREND_WINDOW_S:
         return Trend("stable", 0.0, window, None, None)
     rate = (r1 - r0) / window
-    if rate > STABLE_RATE_PER_S:
+    rising_above = TREND_EXIT_RATE_PER_S if previous == "rising" else TREND_ENTER_RATE_PER_S
+    falling_below = -TREND_EXIT_RATE_PER_S if previous == "falling" else -TREND_ENTER_RATE_PER_S
+    if rate > rising_above:
         direction: TrendDirection = "rising"
-    elif rate < -STABLE_RATE_PER_S:
+    elif rate < falling_below:
         direction = "falling"
     else:
         direction = "stable"

@@ -879,8 +879,10 @@ async def stream_session(websocket: WebSocket, session_id: str, store: Simulatio
         if plan is not None
         else []
     )
-    # Trend: (t, pressure-drop ratio) over the last TREND_WINDOW_S.
+    # Trend: (t, pressure-drop ratio) over the last TREND_WINDOW_S, and the
+    # last reported direction (compute_trend's hysteresis needs it).
     ratio_history: deque[tuple[float, float]] = deque()
+    trend_direction = "stable"
     # Comparison view: constant over the session, so built once here
     # (like the geometry payloads) rather than on every tick.
     comparison_summary = (
@@ -1053,7 +1055,8 @@ async def stream_session(websocket: WebSocket, session_id: str, store: Simulatio
             )
             if frame.comparison is not None:
                 push_ratio(ratio_history, t_wire, frame.comparison.pressure_drop_ratio)
-                trend = compute_trend(ratio_history, STATUS_THRESHOLDS)
+                trend = compute_trend(ratio_history, STATUS_THRESHOLDS, trend_direction)
+                trend_direction = trend.direction
                 frame.comparison.trend = TrendFrame(
                     direction=trend.direction,
                     rate_per_s=trend.rate_per_s,

@@ -82,3 +82,6 @@ models/*
 # Directory is kept via .gitkeep; contents are not tracked.
 data/core/*
 !data/core/.gitkeep
+
+# Local database backups (never committed)
+backups/

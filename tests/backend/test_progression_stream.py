@@ -18,6 +18,8 @@ from backend.app.services.comparison import DEVIATING_MAX_RATIO, WITHIN_HEALTHY_
 from backend.app.services.inference import reset_inference_service_cache
 from backend.app.services.progression import (
     MAX_STEP_PP,
+    TREND_ENTER_RATE_PER_S,
+    TREND_EXIT_RATE_PER_S,
     TREND_WINDOW_S,
     ProgressionSpec,
     build_progression_plan,
@@ -207,7 +209,7 @@ def test_jump_at_a_step_switch_is_no_larger_than_the_largest_jump_inside_a_heart
         assert jump <= inside_by_step[k], (k, jump, inside_by_step[k])
 
 
-def _frame_at(session, plan, elapsed, history=None, ml=(None, True)):
+def _frame_at(session, plan, elapsed, history=None, ml=(None, True), previous="stable"):
     """Build a frame the way the stream loop does for a progressive session."""
     k, idx, t_wire = progression_sample(plan, elapsed)
     step = plan.steps[k]
@@ -215,7 +217,7 @@ def _frame_at(session, plan, elapsed, history=None, ml=(None, True)):
     frame = stream_module._build_frame(view, idx, t_wire, ml, build_vessel_geometry_payload(view))
     if history is not None:
         push_ratio(history, t_wire, frame.comparison.pressure_drop_ratio)
-        trend = compute_trend(history, THRESHOLDS)
+        trend = compute_trend(history, THRESHOLDS, previous)
         frame.comparison.trend = TrendFrame(**trend.__dict__)
     frame.comparison.progression = stream_module._progression_frame(plan, k)
     return frame
@@ -293,6 +295,46 @@ def test_trend_reports_no_estimate_in_the_top_band():
     assert trend.seconds_to_next_threshold is None
 
 
+def test_trend_label_has_hysteresis_and_changes_at_most_once_for_a_rate_hovering_at_the_threshold():
+    # The rate oscillates +-20% around the enter threshold, every frame.
+    assert TREND_EXIT_RATE_PER_S == pytest.approx(TREND_ENTER_RATE_PER_S / 2)
+    history: deque = deque()
+    ratio, t, direction = 1.0, 0.0, "stable"
+    labels = []
+    for n in range(1, 600):
+        rate = TREND_ENTER_RATE_PER_S * (1.2 if n % 2 else 0.8)
+        t += FRAME_DT
+        ratio += rate * FRAME_DT
+        push_ratio(history, t, ratio)
+        direction = compute_trend(history, THRESHOLDS, direction).direction
+        labels.append(direction)
+    changes = sum(a != b for a, b in zip(labels, labels[1:]))
+    assert changes <= 1
+    # Without hysteresis the same input flips the label every frame once
+    # the window is short enough to see the oscillation.
+    flicker = [compute_trend([(0.0, 1.0), (1.0, 1.0 + TREND_ENTER_RATE_PER_S * f)], THRESHOLDS).direction
+               for f in (1.2, 0.8, 1.2, 0.8)]
+    assert flicker == ["rising", "stable", "rising", "stable"]
+    held = []
+    direction = "stable"
+    for f in (1.2, 0.8, 1.2, 0.8):
+        direction = compute_trend([(0.0, 1.0), (1.0, 1.0 + TREND_ENTER_RATE_PER_S * f)], THRESHOLDS, direction).direction
+        held.append(direction)
+    assert held == ["rising"] * 4
+
+
+def test_trend_returns_to_stable_only_below_half_the_threshold():
+    def at(rate, previous):
+        return compute_trend([(0.0, 1.0), (1.0, 1.0 + rate)], THRESHOLDS, previous).direction
+
+    assert at(0.6 * TREND_ENTER_RATE_PER_S, "rising") == "rising"
+    assert at(0.4 * TREND_ENTER_RATE_PER_S, "rising") == "stable"
+    assert at(-0.6 * TREND_ENTER_RATE_PER_S, "falling") == "falling"
+    assert at(-0.4 * TREND_ENTER_RATE_PER_S, "falling") == "stable"
+    assert at(0.6 * TREND_ENTER_RATE_PER_S, "stable") == "stable"
+    assert at(-1.2 * TREND_ENTER_RATE_PER_S, "rising") == "falling"
+
+
 def test_trend_needs_at_least_a_heartbeat_of_history():
     assert compute_trend([], THRESHOLDS).direction == "stable"
     assert compute_trend([(0.0, 1.0)], THRESHOLDS).direction == "stable"
@@ -338,7 +380,8 @@ def _run_events(spec: ProgressionSpec, until_s: float, ml_for=None):
     while n * FRAME_DT <= until_s:
         elapsed = n * FRAME_DT
         ml = ml_for(session.progression, elapsed) if ml_for else (None, True)
-        frame = _frame_at(session, session.progression, elapsed, history, ml)
+        previous = frame.comparison.trend.direction if n > 1 else "stable"
+        frame = _frame_at(session, session.progression, elapsed, history, ml, previous)
         stream_module._record_monitoring_snapshot(monitoring, state, frame, "test-model")
         if not statuses or statuses[-1] != frame.comparison.status:
             statuses.append(frame.comparison.status)

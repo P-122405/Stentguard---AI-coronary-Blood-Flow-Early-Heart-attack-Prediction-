@@ -339,8 +339,10 @@ top-level keys are unchanged):
 - `trend` is on every frame (for every session): the slope of
   `pressure_drop_ratio` over the last 10 simulated seconds (`window_s` is
   shorter at the start; under one heartbeat of history it reports
-  `stable`, 0). `direction` is `rising`/`falling` beyond ±0.001 per s,
-  else `stable`. When rising and below the top threshold,
+  `stable`, 0). `direction` leaves `stable` for `rising`/`falling` when the
+  rate goes beyond ±0.001 per s, and returns to `stable` only once it is
+  back within ±0.0005 per s (hysteresis, so a rate hovering at the
+  boundary does not flip the label). When rising and below the top threshold,
   `next_threshold` is the next threshold above the current ratio and
   `seconds_to_next_threshold` the straight-line time to reach it — a
   linear extrapolation with no validated predictive value; both are

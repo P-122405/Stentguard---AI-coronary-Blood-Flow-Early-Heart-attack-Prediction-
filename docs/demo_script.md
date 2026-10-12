@@ -137,9 +137,8 @@ from the 2026-10-13 run.
 **6. The first status change (clock 00:20–00:24).**
 - **Screen:** At **00:20** the trend turns **rising** and the **Events**
   list (newest first) gains a **trend_warning**: 6 s to the 1.08
-  threshold. The rate sits right at the edge of the stable band, so the
-  trend row can flick back to stable for a moment around 00:21. At
-  **00:24** (24.6 s) the ratio passes 1.08 at 10.3% narrowing. A banner
+  threshold. At **00:24** (24.6 s) the ratio passes 1.08 at 10.3%
+  narrowing. A banner
   appears at the top of the monitor — single border, **!** — "Now deviating
   from the healthy reference: status changed from within healthy range to
   deviating at simulated time 00:24 (24.6 s)". The badge turns **!
