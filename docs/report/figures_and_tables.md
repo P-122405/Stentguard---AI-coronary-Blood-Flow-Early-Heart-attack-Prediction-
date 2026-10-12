@@ -53,9 +53,10 @@ figure of Chapter 4). Image files are in `docs/report/figures/`.
 
 | No. | Caption | Source | Chapter |
 |---|---|---|---|
-| Table 3.1 | Software stack and versions | `PROJECT_CONTEXT.md` §2; `pyproject.toml`; `frontend/package.json`; `README.md` "Getting started"; `requirements-lock.txt` | 3.2 |
+| Table 2.1 | Comparison of approaches to assessing a coronary stenosis | `docs/report/chapters/ch02_literature_survey.md` §2.5; references [3], [4], [14], [15]; `docs/limitations.md` | 2.5 |
+| Table 3.1 | Software stack and versions | `PROJECT_CONTEXT.md` §2; `pyproject.toml`; `frontend/package.json`; `README.md` "Getting started"; `requirements-lock.txt`; `docs/report/measurements/load_2026-10-13.md` (versions used) | 3.2 |
 | Table 3.2 | Functional requirements traced to routes and components | `PROJECT_CONTEXT.md` §5; `docs/api.md`; `frontend/src/components/` | 3.3 |
-| Table 3.3 | Non-functional requirements and how each is enforced | `docs/simulation_methodology.md` §5; `progression.py` `MAX_STEP_PP`; `docs/dataset_methodology.md` §8, §11; `AlertBanner.tsx` | 3.4 |
+| Table 3.3 | Non-functional requirements and how each is enforced or measured | `docs/simulation_methodology.md` §5; `progression.py` `MAX_STEP_PP`; `docs/dataset_methodology.md` §8, §11; `AlertBanner.tsx`; `docs/report/measurements/load_2026-10-13.md` | 3.4 |
 | Table 4.1 | API routes (method, path, purpose) | `PROJECT_CONTEXT.md` §5, checked against `backend/app/api/*.py`; `docs/api.md` | 4.5, App. A |
 | Table 4.2 | Database tables and key columns | `backend/app/core/db.py` (authoritative, incl. stent progression columns); `PROJECT_CONTEXT.md` §6 | 4.4 |
 | Table 5.1 | Model parameters, defaults and provenance tags | `docs/mathematical_model.md` §6 | 5.1 |

@@ -4,9 +4,8 @@ IEEE citation style. Numbers are the order of first citation planned in
 `docs/report/outline.md`; renumber if the chapter text cites them in a
 different order.
 
-Entries marked **VERIFY** are ones whose existence I am confident of but
-where one or more bibliographic details (volume, issue, pages) should be
-checked against the publisher's page before submission. Software entries
+No entry is currently marked **VERIFY** (see the verification log at the
+end). Software entries
 are web references; fill in the access date when the report is finalised.
 
 The repository's own `docs/mathematical_model.md` §6 tags several default
@@ -46,8 +45,8 @@ Cardiol.*, vol. 56, no. 23, pp. 1897–1907, 2010.
 
 [6] R. A. Byrne, M. Joner, and A. Kastrati, "Stent thrombosis and restenosis:
 What have we learned and where are we going? The Andreas Grüntzig Lecture ESC
-2014," *Eur. Heart J.*, vol. 36, no. 47, pp. 3320–3331, 2015. **VERIFY**
-(issue and page range).
+2014," *Eur. Heart J.*, vol. 36, no. 47, pp. 3320–3331, 2015,
+doi: 10.1093/eurheartj/ehv511.
 
 ## Hagen–Poiseuille flow and vascular biomechanics
 
@@ -113,7 +112,18 @@ https://fastapi.tiangolo.com/ (accessed DD Mon. 2026).
 
 ---
 
-**Count:** 20 references; 1 marked VERIFY ([6]).
+**Count:** 20 references; 0 marked VERIFY.
+
+**Verification log (2026-10-13).** [6] was the only entry marked VERIFY.
+Its authors, title, venue, volume, issue and pages were confirmed on its
+PubMed Central record (PMC4677274) and the DOI added. Before writing
+Chapter 2, the bibliographic details of [1], [3], [4] and [15] were also
+checked against PubMed or publisher-indexed reference lists, and the
+specific facts the chapter states from them (FFR cut-offs 0.75 and ≤ 0.80;
+the FAME design; flow reserve as maximal over resting flow; training on
+synthetically generated anatomies with a reduced-order model) were checked
+against abstracts or secondary summaries. Chapter 2 cites nothing from these
+papers beyond those facts.
 
 **Where each is planned to be cited** (see `docs/report/outline.md`):
 [1]–[2] Ch. 2.1, 2.2; [3]–[4] Ch. 2.1, 5.4 (contrast with the pressure-drop
