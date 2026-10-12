@@ -164,6 +164,28 @@ class VesselRepository:
             raise KeyError(stent_id)
         return row
 
+    def update_stent_progression(
+        self,
+        stent_id: str,
+        effectiveness: float | None,
+        progression_final_effectiveness: float | None,
+        progression_duration_s: float | None,
+        progression_shape: str | None,
+    ) -> sqlite3.Row:
+        """Set a stent's effectiveness and progression fields in place.
+        Used only by `scripts/seed_demo_patients.py` to bring its own
+        seeded stents up to the current values; no API route exposes it."""
+        self._conn.execute(
+            "UPDATE stents SET effectiveness = ?, progression_final_effectiveness = ?, progression_duration_s = ?, "
+            "progression_shape = ?, updated_at = ? WHERE stent_id = ?",
+            (effectiveness, progression_final_effectiveness, progression_duration_s, progression_shape, _now(), stent_id),
+        )
+        self._conn.commit()
+        row = self._conn.execute("SELECT * FROM stents WHERE stent_id = ?", (stent_id,)).fetchone()
+        if row is None:
+            raise KeyError(stent_id)
+        return row
+
     def list_stents(self, vessel_id: str) -> list[sqlite3.Row]:
         # Same `rowid` tiebreak as `list_lesions` above, for the same
         # reason: `backend.app.services.clinical_scenario`'s "select the

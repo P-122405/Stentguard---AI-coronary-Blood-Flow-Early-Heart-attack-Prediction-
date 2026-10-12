@@ -39,7 +39,7 @@ from backend.app.services.simulation_stream import reset_stream_state
 from backend.app.services.vessel_geometry_payload import build_vessel_geometry_payload
 from simulation.stentguard_sim.physics.stent import apply_stent
 
-PATIENT_E = ProgressionSpec(start_effectiveness=0.85, final_effectiveness=0.25, duration_s=180.0, shape="sigmoid")
+PATIENT_E = ProgressionSpec(start_effectiveness=0.90, final_effectiveness=0.25, duration_s=120.0, shape="sigmoid")
 THRESHOLDS = (WITHIN_HEALTHY_RANGE_MAX_RATIO, DEVIATING_MAX_RATIO)
 FRAME_DT = 0.04  # 25 Hz
 
@@ -58,7 +58,7 @@ def _config(effectiveness: float = 0.85) -> ScenarioConfig:
 
 @pytest.fixture(scope="module")
 def plan_e():
-    return build_progression_plan(_config(), PATIENT_E, _run_scenario)
+    return build_progression_plan(_config(PATIENT_E.start_effectiveness), PATIENT_E, _run_scenario)
 
 
 @pytest.fixture()
@@ -93,9 +93,9 @@ def test_sigmoid_is_symmetric_and_slow_at_the_ends():
 
 
 def test_scheduled_effectiveness_declines_from_start_to_final():
-    assert scheduled_effectiveness(PATIENT_E, 0) == pytest.approx(0.85)
-    assert scheduled_effectiveness(PATIENT_E, 90) == pytest.approx(0.55)
-    assert scheduled_effectiveness(PATIENT_E, 180) == pytest.approx(0.25)
+    assert scheduled_effectiveness(PATIENT_E, 0) == pytest.approx(0.90)
+    assert scheduled_effectiveness(PATIENT_E, 60) == pytest.approx(0.575)
+    assert scheduled_effectiveness(PATIENT_E, 120) == pytest.approx(0.25)
     assert scheduled_effectiveness(PATIENT_E, 500) == pytest.approx(0.25)
 
 
@@ -106,7 +106,7 @@ def test_scheduled_effectiveness_declines_from_start_to_final():
 
 def test_plan_steps_change_narrowing_by_at_most_one_point_and_end_at_the_final_value(plan_e):
     residuals = [step.result.scenario.stenosis_percentage for step in plan_e.steps]
-    assert residuals[0] == pytest.approx(12.0)
+    assert residuals[0] == pytest.approx(8.0)
     assert residuals[-1] == pytest.approx(60.0)
     assert max(abs(b - a) for a, b in zip(residuals, residuals[1:])) <= MAX_STEP_PP + 1e-9
     assert all(b >= a for a, b in zip(residuals, residuals[1:]))
@@ -117,7 +117,7 @@ def test_plan_steps_change_narrowing_by_at_most_one_point_and_end_at_the_final_v
 
 
 def test_plan_step_zero_is_exactly_the_run_without_a_progression(plan_e):
-    plain = _run_scenario(_config())
+    plain = _run_scenario(_config(PATIENT_E.start_effectiveness))
     assert plan_e.steps[0].result.pressure == plain.pressure
     assert plan_e.steps[0].result.velocity.stenosis == plain.velocity.stenosis
 
@@ -141,10 +141,10 @@ def test_a_schedule_too_fast_for_one_point_per_beat_is_stretched_not_jumped():
     assert plan.final_step_start_s > spec.duration_s
 
 
-def test_precomputing_a_180_second_progression_is_fast():
+def test_precomputing_patient_e_progression_is_fast():
     t0 = time.perf_counter()
-    build_progression_plan(_config(), PATIENT_E, _run_scenario)
-    assert time.perf_counter() - t0 < 5.0  # ~0.2 s measured
+    build_progression_plan(_config(PATIENT_E.start_effectiveness), PATIENT_E, _run_scenario)
+    assert time.perf_counter() - t0 < 5.0  # ~0.15 s measured
 
 
 def test_the_monitoring_start_route_runs_in_the_threadpool_not_on_the_event_loop():
@@ -222,10 +222,10 @@ def _frame_at(session, plan, elapsed, history=None, ml=(None, True)):
 
 
 def test_the_healthy_reference_stays_constant_while_the_patient_changes(plan_e):
-    session = SimulationSessionStore().start(_config(), progression=PATIENT_E)
+    session = SimulationSessionStore().start(_config(PATIENT_E.start_effectiveness), progression=PATIENT_E)
     reference = session.reference_result
     patient_drops = set()
-    for elapsed in (0.3, 20.3, 60.3, 100.3, 140.3, 200.3):
+    for elapsed in (0.3, 20.3, 40.3, 60.3, 80.3, 100.3):
         frame = _frame_at(session, session.progression, elapsed)
         idx = round((elapsed % 0.8) / 0.01)
         assert frame.reference.pressure.proximal == reference.pressure[idx]
@@ -237,10 +237,10 @@ def test_the_healthy_reference_stays_constant_while_the_patient_changes(plan_e):
 
 
 def test_frames_report_the_progression_and_the_vessel_tightens(plan_e):
-    session = SimulationSessionStore().start(_config(), progression=PATIENT_E)
+    session = SimulationSessionStore().start(_config(PATIENT_E.start_effectiveness), progression=PATIENT_E)
     early = _frame_at(session, session.progression, 0.3)  # before the first switch at 0.6 s
-    late = _frame_at(session, session.progression, 200.0)
-    assert early.comparison.progression.residual_stenosis_pct == pytest.approx(12.0)
+    late = _frame_at(session, session.progression, 150.0)
+    assert early.comparison.progression.residual_stenosis_pct == pytest.approx(8.0)
     assert early.comparison.progression.active is True
     assert early.comparison.progression.label == "Simulated progression (time-compressed, synthetic)"
     assert late.comparison.progression.residual_stenosis_pct == pytest.approx(60.0)
@@ -362,13 +362,16 @@ def test_one_status_event_per_threshold_crossing_and_one_trend_warning_per_thres
     assert order.index("trend_warning") < order.index("comparison_status_changed")
 
 
-def test_patient_e_writes_one_status_event_and_one_trend_warning():
-    events, statuses = _run_events(PATIENT_E, until_s=200.0)
-    assert statuses == ["deviating", "significantly deviating"]
+def test_patient_e_starts_within_range_and_crosses_both_thresholds_live():
+    events, statuses = _run_events(PATIENT_E, until_s=150.0)
+    assert statuses == ["within healthy range", "deviating", "significantly deviating"]
     status_events = [e for e in events if e["event_type"] == "comparison_status_changed"]
-    # The first status (deviating from the start) and the crossing of 3.25.
+    # No event for the starting status; one for each crossing, 1.08 then 3.25.
     assert [e["severity"] for e in status_events] == ["warning", "critical"]
-    assert len([e for e in events if e["event_type"] == "trend_warning"]) == 1
+    # One trend warning ahead of each threshold.
+    warnings = [e for e in events if e["event_type"] == "trend_warning"]
+    assert len(warnings) == 2
+    assert "1.08" in warnings[0]["message"] and "3.25" in warnings[1]["message"]
 
 
 def test_the_severe_ml_event_still_fires_when_a_progression_reaches_the_severe_class():
@@ -469,13 +472,13 @@ def test_starting_monitoring_for_seeded_patient_e_builds_its_progression(monkeyp
             overview = client.get("/monitoring/patient-overview").json()["patients"]
             e = next(p for p in overview if p["label"].startswith("Patient E"))
             assert (e["progression_final_effectiveness"], e["progression_duration_s"], e["progression_shape"]) == (
-                0.25, 180.0, "sigmoid")
+                0.25, 120.0, "sigmoid")
             created = client.post("/monitoring/sessions", json={
                 "patient_id": e["patient_id"], "procedure_id": e["procedure_id"], "vessel_id": e["vessel_id"]}).json()
             started = client.post(f"/monitoring/sessions/{created['session_id']}/start").json()
             plan = get_session_store().get(started["simulation_session_id"]).progression
             assert plan is not None
-            assert plan.steps[0].residual_stenosis_pct == pytest.approx(12.0)
+            assert plan.steps[0].residual_stenosis_pct == pytest.approx(8.0)
             assert plan.steps[-1].residual_stenosis_pct == pytest.approx(60.0)
             # Patients A-D still start without one.
             a = next(p for p in overview if p["label"].startswith("Patient A"))

@@ -222,11 +222,13 @@ This creates five synthetic patients, each with a procedure, a 2.0 mm x
 40 mm LAD vessel, an 80% / 6 mm lesion and a **deployed** stent. Patients
 A to D differ only in stent effectiveness: 0.95 (well deployed, 4%
 residual), 0.85 (12%), 0.60 (under-expanded, 32%) and 0.30 (failing,
-56%). **Patient E - progressive restenosis** starts at 0.85 (12%) and has
-a simulated progression (time-compressed, synthetic): its effectiveness
-falls to 0.25 (60% narrowing) over 180 seconds of monitoring, along a
-sigmoid. On a database seeded before Patient E existed, a re-run adds only
-Patient E. They are marked
+56%). **Patient E - progressive restenosis** starts at 0.90 (8%, within
+the healthy range) and has a simulated progression (time-compressed,
+synthetic): its effectiveness falls to 0.25 (60% narrowing) over 120
+seconds of monitoring, along a sigmoid. On a database seeded before
+Patient E existed, a re-run adds only Patient E; on one seeded with
+Patient E's earlier values (0.85 to 0.25 over 180 s), a re-run updates its
+stent in place. They are marked
 in `patients.notes` so `--reset` never touches any other patient. They
 are named **Patient A** to **Patient D**; a database seeded by an earlier
 version under the names "Demo A" to "Demo D" is renamed in place on the
@@ -264,9 +266,11 @@ started](#getting-started)), open `http://localhost:5173`:
    climb, the comparison panel's **Trend** row shows the rate and a linear
    estimate of the time to the next threshold, and when the status changes
    level a banner appears at the top of the monitor until dismissed. In the
-   2026-10-10 run: ML healthy -> mild at 46.6 s, a trend warning at 96.6 s,
-   and the change to *significantly deviating* at 114.2 s (50.3%
-   narrowing); the final 60% is reached at 180.6 s and then held.
+   2026-10-13 run: *within healthy range* -> *deviating* at 24.6 s (10.3%
+   narrowing), ML healthy -> mild at 40.2 s, a trend warning at 63.8 s, and
+   *significantly deviating* at 77.4 s (50.3% narrowing), each status
+   change with its own banner; the final 60% is reached at 120.6 s and then
+   held.
 5. Monitoring runs continuously, with no time limit, until you click
    **Stop**, go back with **All patients**, or close the page (the backend
    stops a session whose viewer disconnects). The linked
@@ -325,7 +329,7 @@ npm run typecheck # tsc -b
 npm run build     # tsc -b && vite build
 ```
 
-As of 2026-10-10, `pytest` reports **1689 passed** and `npm test`
+As of 2026-10-13, `pytest` reports **1692 passed** and `npm test`
 (`frontend/`) reports **395 passed** — a snapshot at the time this document
 was written, not a guaranteed count going forward.
 

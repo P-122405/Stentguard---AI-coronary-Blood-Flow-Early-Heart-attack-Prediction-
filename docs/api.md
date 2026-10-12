@@ -305,7 +305,7 @@ monitoring session whose stent has progression fields (see
 heartbeat with that beat's scheduled stent effectiveness, through the same
 `_run_scenario` → `simulate_after_stent()` path, each changing residual
 narrowing by at most 1 percentage point (a schedule too fast for that is
-stretched). Patient E's 180 s plan is 227 steps, ~0.2 s, built in the sync
+stretched). Patient E's 120 s plan is 152 steps, ~0.15 s, built in the sync
 start route (threadpool). The stream plays each step for one heartbeat and
 switches only at a heartbeat boundary, taken at the flow minimum of the
 simulated waveform; `t` keeps increasing; after the final value the last
@@ -322,9 +322,9 @@ top-level keys are unchanged):
 "progression": {
   "label": "Simulated progression (time-compressed, synthetic)",
   "effectiveness": 0.374, "residual_stenosis_pct": 50.1,
-  "fraction_complete": 0.793, "active": true,
-  "start_effectiveness": 0.85, "final_effectiveness": 0.25,
-  "duration_s": 180.0, "shape": "sigmoid"
+  "fraction_complete": 0.809, "active": true,
+  "start_effectiveness": 0.9, "final_effectiveness": 0.25,
+  "duration_s": 120.0, "shape": "sigmoid"
 },
 "trend": {
   "direction": "rising", "rate_per_s": 0.0829, "window_s": 10.0,

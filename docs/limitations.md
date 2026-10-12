@@ -352,7 +352,7 @@ The "Simulated progression (time-compressed, synthetic)" feature
   or the flow. The curve's shape and end point are inputs, not outputs.
 - **The time scale is arbitrary** (implemented, by design). Real in-stent
   restenosis develops over weeks to months; here it is compressed into a
-  monitoring session (30 s to 1 hour; 180 s for Patient E) purely so it can
+  monitoring session (30 s to 1 hour; 120 s for Patient E) purely so it can
   be watched. The seconds on screen say nothing about real timing.
 - **Stepwise, one step per heartbeat** (implemented, scope-limited). Each
   step is a separate steady run of the simulator; the residual narrowing
@@ -370,16 +370,16 @@ The "Simulated progression (time-compressed, synthetic)" feature
   pressure-drop ratio over the last 10 simulated seconds, extended in a
   straight line to the next threshold. It knows nothing about the schedule
   and is wrong whenever the curve bends: on Patient E it said 28 s at
-  96.6 s and the crossing came 17.6 s later. The `trend_warning` event (the
+  63.8 s and the crossing came 13.6 s later. The `trend_warning` event (the
   first time the estimate drops below 30 s, once per threshold per session)
   is a demonstration alert, not a prediction or a clinical alarm.
-- **Patient E's physics status starts at "deviating"** (implemented, an
-  observed result). Its starting effectiveness of 0.85 leaves 12%
-  narrowing (ratio 1.10, just over 1.08), so during its progression the
-  physics status changes once (to significantly deviating at 50.3%
-  narrowing), while the ML class moves healthy -> mild (at 15.6%) ->
-  moderate (at 49.9%). It never reaches severe (its final narrowing is
-  60%; the severe class starts at 70%).
+- **Patient E's physics status starts "within healthy range"**
+  (implemented, an observed result). Its starting effectiveness of 0.90
+  leaves 8% narrowing (ratio 1.06, under 1.08), so during its progression
+  the physics status changes twice: to deviating at 10.3% narrowing and to
+  significantly deviating at 50.3%. The ML class moves healthy -> mild (at
+  15.9%) -> moderate (at 49.8%). It never reaches severe (its final
+  narrowing is 60%; the severe class starts at 70%).
 - **Alerts are per browser view** (implemented, scope-limited). The
   dashboard's alert banners come from the status changes the open page has
   seen; a status change while no page is open is still recorded as an

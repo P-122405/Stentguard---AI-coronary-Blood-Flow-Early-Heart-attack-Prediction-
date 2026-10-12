@@ -140,7 +140,7 @@ frontend/src/
 config/scenarios/*.yaml      5 preset scenarios (healthy, mild, moderate, severe, stented) — validated at startup
 scripts/generate_dataset.py  Phase-3 dataset-generation CLI (sampling -> simulate -> window -> split -> validate -> write)
 scripts/train_baseline.py    Training-pipeline CLI (load -> select -> refit -> evaluate -> persist -> write experiment record)
-scripts/seed_demo_patients.py  Five synthetic stented patients, Patient A-E; E has a simulated progression 0.85 -> 0.25 over 180 s, sigmoid (idempotent; renames old "Demo A-D" rows in place; --reset removes only them)
+scripts/seed_demo_patients.py  Five synthetic stented patients, Patient A-E; E has a simulated progression 0.90 -> 0.25 over 120 s, sigmoid (idempotent; renames old "Demo A-D" rows and updates an older Patient E's stent values in place; --reset removes only them)
 data/                        Generated datasets (gitignored except .gitkeep; regenerable)
 models/                      Trained model artifacts (gitignored except .gitkeep; regenerable)
 experiments/                 COMMITTED reproducibility manifests (small JSON/SVG, never the model binary or dataset itself)
@@ -309,8 +309,8 @@ npm install
 npm run dev        # Vite dev server at http://localhost:5173
 
 # Tests
-pytest                                 # backend + ml + simulation + datasets + integration (1689 passing as of 2026-10-10)
-cd frontend && npm test                # vitest run (395 passing as of 2026-10-10)
+pytest                                 # backend + ml + simulation + datasets + integration (1692 passing as of 2026-10-13)
+cd frontend && npm test                # vitest run (395 passing as of 2026-10-13)
 cd frontend && npm run typecheck       # tsc -b
 cd frontend && npm run build           # tsc -b && vite build
 ```

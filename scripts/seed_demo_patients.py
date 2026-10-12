@@ -16,9 +16,10 @@ different results against the healthy reference:
     0.30  failing             -> 56% residual narrowing
 
 Patient E has a simulated progression (time-compressed, synthetic): its
-stent's effectiveness declines from 0.85 to 0.25 over 180 seconds of
-monitoring along a sigmoid, so its residual narrowing climbs from 12% to
-60% while it is watched. A prescribed schedule standing in for in-stent
+stent's effectiveness declines from 0.90 to 0.25 over 120 seconds of
+monitoring along a sigmoid, so its residual narrowing climbs from 8% to
+60% while it is watched -- starting within the healthy range, then
+deviating, then significantly deviating. A prescribed schedule standing in for in-stent
 restenosis -- not a biological model, and not how fast it really happens.
 
 All rows are created through the existing repositories. Seeded
@@ -30,7 +31,10 @@ records only -- not real patients, not clinical data.
 Earlier versions of this script named the patients "Demo A - ..." to
 "Demo D - ..." and the stents "Demo DES ...". A run without `--reset`
 renames those records in place (same ids, so sessions and history stay
-attached) instead of adding four new patients next to them.
+attached) instead of adding four new patients next to them. Likewise, a
+seeded patient whose stent still carries earlier effectiveness or
+progression values (Patient E was first seeded at 0.85 -> 0.25 over
+180 s) is updated in place to the values below.
 """
 from __future__ import annotations
 
@@ -80,9 +84,9 @@ DEMO_PATIENTS: tuple[DemoPatient, ...] = (
     DemoPatient(
         "Patient E - progressive restenosis",
         "DES 3.0x18mm (simulated progression)",
-        0.85,
+        0.90,
         progression_final_effectiveness=0.25,
-        progression_duration_s=180.0,
+        progression_duration_s=120.0,
         progression_shape="sigmoid",
     ),
 )
@@ -125,13 +129,60 @@ def rename_legacy_patients(connection: sqlite3.Connection) -> list[str]:
     return renamed
 
 
+def _stent_values(demo: DemoPatient) -> tuple:
+    return (
+        demo.stent_effectiveness,
+        demo.progression_final_effectiveness,
+        demo.progression_duration_s,
+        demo.progression_shape,
+    )
+
+
+def update_demo_stents(connection: sqlite3.Connection) -> list[str]:
+    """Bring the stents of already-seeded demo patients up to the current
+    effectiveness and progression values, in place (same ids, so sessions
+    and history stay attached). Only rows marked with `DEMO_MARKER` and
+    carrying a current label are considered, and only the stent named
+    after that patient's `stent_model`. Returns the labels updated --
+    empty when every seeded stent already matches."""
+    patients = PatientRepository(connection)
+    vessels = VesselRepository(connection)
+    by_label = {demo.label: demo for demo in DEMO_PATIENTS}
+
+    updated: list[str] = []
+    for row in patients.list_by_notes(DEMO_MARKER):
+        demo = by_label.get(row["label"])
+        if demo is None:
+            continue
+        wanted = _stent_values(demo)
+        changed = False
+        for vessel in vessels.list_for_patient(row["patient_id"]):
+            for stent in vessels.list_stents(vessel["vessel_id"]):
+                if stent["model_name"] != demo.stent_model:
+                    continue
+                current = (
+                    stent["effectiveness"],
+                    stent["progression_final_effectiveness"],
+                    stent["progression_duration_s"],
+                    stent["progression_shape"],
+                )
+                if current != wanted:
+                    vessels.update_stent_progression(stent["stent_id"], *wanted)
+                    changed = True
+        if changed:
+            updated.append(demo.label)
+    return updated
+
+
 def seed_demo_patients(connection: sqlite3.Connection) -> list[str]:
     """Create any demo patient that does not exist yet (matched by label
     and `DEMO_MARKER`). Patients seeded under the earlier "Demo X" names
     are renamed in place first (`rename_legacy_patients`), so they count
-    as existing. Returns the labels created on this call -- empty on a
-    second run."""
+    as existing, and seeded stents with earlier values are updated in
+    place (`update_demo_stents`). Returns the labels created on this call
+    -- empty on a second run."""
     rename_legacy_patients(connection)
+    update_demo_stents(connection)
     patients = PatientRepository(connection)
     procedures = ProcedureRepository(connection)
     vessels = VesselRepository(connection)
@@ -201,6 +252,8 @@ def main(argv: list[str] | None = None) -> int:
         renamed = rename_legacy_patients(connection)
         for label in renamed:
             print(f"Renamed earlier seeded patient to: {label}")
+        for label in update_demo_stents(connection):
+            print(f"Updated stent values in place for: {label}")
         created = seed_demo_patients(connection)
         if created:
             print(f"Created {len(created)} patient(s) in {args.db}:")

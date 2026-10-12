@@ -11,14 +11,16 @@ synthetic)* — until the status changes live and the alert fires.
 
 Every number below comes from the code, the docs it cites, or live runs of
 the real backend: Patients A–D on 2026-10-09, and Patient E streamed from
-start to finish for 200 s on 2026-10-10 (timeline in Part 4). Patient E's
+start to finish for 150 s on 2026-10-13 (timeline in Part 4). Patient E's
 simulated times are exact; the wall clock matches them 1:1 while nothing is
 paused.
 
-Rough timing: setup 0:00–0:40, Patient A 0:40–1:30, Patient D 1:30–2:20,
-Patient E 2:20–6:00 (its progression runs 3 minutes), closing 6:00–6:30.
-Patient E can be started first and left running while you show A and D in
-a second browser tab, if time is short.
+Timing (5 minutes): setup 0:00–0:40, Patient A 0:40–1:30, Patient D
+1:30–2:20, Patient E 2:20–4:25 (its progression runs 2 minutes, then
+Stop), closing 4:25–4:55. That leaves 5 s spare, so keep A and D to their
+50 s each; doing Part 1 before the audience arrives frees another 40 s.
+Patient E can also be started first and left running while you show A and
+D in a second browser tab, if time is short.
 
 ---
 
@@ -45,9 +47,10 @@ a second browser tab, if time is short.
   `random_forest_v1`, dataset `0.1.0`), and the **Patients** list with five
   cards. Each card has a status badge — **✓ within healthy range (1.03x)**,
   **! deviating (1.10x)**, **! deviating (1.55x)**, **!! significantly
-  deviating (4.85x)**, and for Patient E **! deviating (1.10x)** under a
-  **PROGRESSIVE** tag and the line "Simulated progression (time-compressed,
-  synthetic): effectiveness 0.85 to 0.25 over 180 s (sigmoid)".
+  deviating (4.85x)**, and for Patient E **✓ within healthy range
+  (1.06x)** under a **PROGRESSIVE** tag and the line "Simulated progression
+  (time-compressed, synthetic): effectiveness 0.90 to 0.25 over 120 s
+  (sigmoid)".
 - **Say:** "Nothing here is a real patient or a measurement. It is a
   simulation and a classifier trained on synthetic data, and it is not a
   medical device."
@@ -86,101 +89,120 @@ a second browser tab, if time is short.
   healthy lumen, five times the pressure drop. It is a fixed state. Next is
   a patient whose stent fails while we watch."
 
-## Part 4 — Patient E: watching a stent re-narrow (2:20–6:00)
+## Part 4 — Patient E: watching a stent re-narrow (2:20–4:25)
 
-Patient E's stent effectiveness declines from 0.85 to 0.25 over 180 s on a
-sigmoid: slowly at first, fastest in the middle, slowly at the end. Times
-below are **simulated seconds on the comparison panel's clock**, from the
-2026-10-10 run.
+Patient E's stent effectiveness declines from 0.90 to 0.25 over 120 s on a
+sigmoid: slowly at first, fastest in the middle, slowly at the end. It
+starts **within the healthy range**, so both status changes happen live,
+each with its own banner. Times below are **simulated seconds on the
+comparison panel's clock** (the clock rounds down, so 24.6 s reads 00:24),
+from the 2026-10-13 run.
 
 | Clock | Narrowing | Pressure-drop ratio | Status | ML class | Trend / event |
 |---|---|---|---|---|---|
-| 00:00 | 12.0% | 1.10 | deviating | — (warming up) | stable |
-| 00:03 | 12.1% | 1.10 | deviating | healthy (0.68) | stable |
-| 00:20 | 12.6% | 1.11 | deviating | healthy | stable |
-| 00:40 | 14.5% | 1.13 | deviating | healthy | rising, estimate 1398 s to 3.25 |
-| 00:47 | 15.6% | 1.15 | deviating | **mild** (0.50) | rising |
-| 01:00 | 19.3% | 1.20 | deviating | mild (0.93) | rising, 418 s |
-| 01:20 | 29.3% | 1.45 | deviating | mild (0.99) | rising, 110 s |
-| 01:37 | 40.4% | 2.04 | deviating | mild (1.00) | **trend_warning** event: 28 s to 3.25 |
-| 01:40 | 42.5% | 2.22 | deviating | mild | rising, 21 s |
-| 01:54 (113.8 s) | 49.9% | 3.23 | deviating | **moderate** (0.69) | rising |
-| 01:54 (114.2 s) | 50.3% | 3.30 | **significantly deviating** | moderate | **alert banner**, critical event |
-| 02:00 | 52.5% | 3.80 | significantly deviating | moderate (0.99) | rising (top band, no estimate) |
-| 02:20 | 57.5% | 5.43 | significantly deviating | moderate | rising |
-| 03:01 (180.6 s) | 60.0% | 6.71 | significantly deviating | moderate (1.00) | final value reached, holding |
-| 03:20 | 60.0% | 6.71 | significantly deviating | moderate | stable |
+| 00:00 | 8.0% | 1.06 | within healthy range | — (warming up) | stable |
+| 00:03 | 8.1% | 1.06 | within healthy range | healthy (0.71) | stable |
+| 00:10 | 8.4% | 1.06 | within healthy range | healthy (0.71) | stable |
+| 00:20 (20.6 s) | 9.6% | 1.07 | within healthy range | healthy (0.71) | rising; **trend_warning** event: 6 s to 1.08 |
+| 00:24 (24.6 s) | 10.3% | 1.08 | **deviating** | healthy (0.71) | **banner 1**, warning event; rising, 1473 s to 3.25 |
+| 00:30 | 11.5% | 1.09 | deviating | healthy (0.68) | rising, 1018 s |
+| 00:40 (40.2 s) | 15.9% | 1.15 | deviating | **mild** (0.50) | rising, 396 s |
+| 00:50 | 23.1% | 1.28 | deviating | mild (0.99) | rising, 154 s |
+| 01:00 | 33.8% | 1.63 | deviating | mild (0.99) | rising, 46 s |
+| 01:03 (63.8 s) | 38.1% | 1.87 | deviating | mild (1.00) | **trend_warning** event: 28 s to 3.25 |
+| 01:10 | 43.8% | 2.36 | deviating | mild (0.80) | rising, 12 s |
+| 01:17 (77.0 s) | 49.8% | 3.21 | deviating | **moderate** (0.72) | rising |
+| 01:17 (77.4 s) | 50.3% | 3.32 | **significantly deviating** | moderate | **banner 2**, critical event |
+| 01:20 | 51.9% | 3.64 | significantly deviating | moderate (0.92) | rising (top band, no estimate) |
+| 01:30 | 56.2% | 4.91 | significantly deviating | moderate (1.00) | rising |
+| 01:40 | 58.5% | 5.91 | significantly deviating | moderate (1.00) | rising |
+| 02:00 (120.6 s) | 60.0% | 6.71 | significantly deviating | moderate (1.00) | final value reached, holding |
+| 02:09 (129.8 s) | 60.0% | 6.71 | significantly deviating | moderate (1.00) | stable |
+| 02:30 | 60.0% | 6.71 | significantly deviating | moderate (1.00) | stable |
 
 **5. Open Patient E and set the scene (clock 00:00–00:20).**
 - **Do:** Click **All patients**, then **Patient E - progressive
   restenosis**.
-- **Screen:** **! Deviating**, ratio 1.10, narrowing 12%. Under the live
-  readings: "Simulated progression (time-compressed, synthetic): narrowing
-  12.0% and tightening". The comparison panel shows **Trend: stable** and
-  the progression row "stent effectiveness 0.850, narrowing 12.0%".
-- **Say (by 00:20):** "Patient E starts like Patient B: 12% of the lesion
-  left, just over the healthy threshold. Over the next three minutes its
-  stent effectiveness is scheduled to fall from 0.85 to 0.25 — a
-  time-compressed, synthetic stand-in for in-stent restenosis, not a model
-  of how fast it really happens."
+- **Screen:** **✓ Within healthy range**, ratio 1.06, narrowing 8%. Under
+  the live readings: "Simulated progression (time-compressed, synthetic):
+  narrowing 8.0% and tightening". The comparison panel shows **Trend:
+  stable** and the progression row "stent effectiveness 0.900, narrowing
+  8.0%".
+- **Say (by 00:20):** "Patient E starts as a good stent: 8% of the lesion
+  left, inside the healthy range. Over the next two minutes its stent
+  effectiveness is scheduled to fall from 0.90 to 0.25 — a time-compressed,
+  synthetic stand-in for in-stent restenosis, not a model of how fast it
+  really happens."
 
-**6. The ML class moves first (clock 00:40–01:00).**
-- **Screen:** At **00:40** the trend turns **rising**. At **00:47** the ML
-  classifier changes from **healthy** to **mild**, at 15.6% narrowing.
-- **Say (at ~00:47):** "The classifier has just moved to mild. Its training
+**6. The first status change (clock 00:20–00:24).**
+- **Screen:** At **00:20** the trend turns **rising** and the **Events**
+  list (newest first) gains a **trend_warning**: 6 s to the 1.08
+  threshold. The rate sits right at the edge of the stable band, so the
+  trend row can flick back to stable for a moment around 00:21. At
+  **00:24** (24.6 s) the ratio passes 1.08 at 10.3% narrowing. A banner
+  appears at the top of the monitor — single border, **!** — "Now deviating
+  from the healthy reference: status changed from within healthy range to
+  deviating at simulated time 00:24 (24.6 s)". The badge turns **!
+  Deviating**; the deviation chart gets a vertical line labelled
+  "-> deviating (25 s)"; the Events list gains a warning
+  **comparison_status_changed**.
+- **Say (at ~00:24):** "First change: the pressure drop is now 8% above
+  the reference, and the status has moved from within range to deviating."
+- **Do:** Click **Dismiss** on the banner.
+
+**7. The ML class moves (clock 00:40).**
+- **Screen:** At **00:40** the ML classifier changes from **healthy** to
+  **mild**, at 15.9% narrowing.
+- **Say (at ~00:40):** "The classifier has just moved to mild. Its training
   labels put that boundary at 10%; it is a few points late, which is the
   known healthy/mild weakness of this model."
 
-**7. The climb (clock 01:00–01:37).**
+**8. The climb and the second trend warning (clock 00:50–01:03).**
 - **Do:** Scroll so **Deviation from healthy** and **Narrowing over time**
   are both visible.
 - **Screen:** Both charts show the whole session from 00:00: narrowing
   bending upward past 20% then 30%, the ratio curving up through the
   *deviating* band towards the dotted **3.25** line. The patient vessel's
-  narrowing visibly tightens; its annotation counts down from 3.52 mm.
-- **Say (at ~01:20):** "Narrowing is now 29% and the pressure drop is
-  1.45 times the reference. The trend row's linear estimate says about 110
-  seconds to the next threshold."
+  narrowing visibly tightens. At **01:03** the trend row reads "next
+  threshold 3.25 in about 28 s (linear estimate)" and the Events list gains
+  a second **trend_warning**.
+- **Say (at ~01:00):** "A third of the lesion is back and the pressure drop
+  is 1.6 times the reference." **(at ~01:03):** "A trend warning: on a
+  straight line, the next threshold is under 30 seconds away. The curve is
+  still steepening, so the real crossing comes sooner."
 
-**8. The trend warning (clock 01:37).**
-- **Screen:** The trend row reads "next threshold 3.25 in about 28 s
-  (linear estimate)"; the **Events** list (newest first) gains a
-  **trend_warning**.
-- **Say (at ~01:37):** "A trend warning: on a straight-line extrapolation,
-  the ratio reaches the next threshold in under 30 seconds. It is only a
-  straight line — the curve is still steepening, so the real crossing comes
-  sooner."
-
-**9. The status changes live (clock 01:54).**
-- **Screen:** At **01:54** (113.8 s) the ML class moves to **moderate** at
-  49.9%; at 114.2 s the ratio passes 3.25 at 50.3% narrowing. A banner
-  appears at the top of the monitor — double border, **!!** — "Now
-  significantly deviating from the healthy reference: status changed from
-  deviating to significantly deviating at simulated time 01:54 (114.2 s)".
-  The badge turns **!! Significantly deviating**; the deviation chart gets
-  a vertical line labelled "-> significantly deviating (114 s)"; the
-  Events list gains a critical **comparison_status_changed**.
-- **Say (at ~01:54):** "There it is: half the lesion is back, the pressure
+**9. The second status change (clock 01:17).**
+- **Screen:** At **01:17** (77.0 s) the ML class moves to **moderate** at
+  49.8%; at 77.4 s the ratio passes 3.25 at 50.3% narrowing. A second
+  banner appears — double border, **!!** — "Now significantly deviating
+  from the healthy reference: status changed from deviating to
+  significantly deviating at simulated time 01:17 (77.4 s)". The badge
+  turns **!! Significantly deviating**; the deviation chart gets a second
+  vertical line, "-> significantly deviating (77 s)"; the Events list gains
+  a critical **comparison_status_changed**.
+- **Say (at ~01:17):** "There it is: half the lesion is back, the pressure
   drop is past three and a quarter times the reference, and the status has
-  changed while we watched. The trend warning came 18 seconds before it."
+  changed a second time while we watched. The trend warning came 14
+  seconds before it."
 - **Do:** Click **Dismiss** on the banner.
 
-**10. Holding at the end (clock 02:00–03:20).**
+**10. Holding at the end (clock 01:20–02:00).**
 - **Screen:** The ratio keeps climbing in the top band (no estimate: there
-  is no higher threshold): 3.80 at 02:00, 5.43 at 02:20. At **03:01** the
-  progression row reads "final value reached, holding" at 60% narrowing,
-  ratio 6.71; by 03:20 the trend is **stable**.
-- **Say:** "The schedule has finished: 60% narrowing, a pressure drop
-  nearly seven times the reference. Monitoring carries on at that state
-  until we stop it."
+  is no higher threshold): 3.64 at 01:20, 4.91 at 01:30, 5.91 at 01:40. At
+  **02:00** (120.6 s) the progression row reads "final value reached,
+  holding" at 60% narrowing, ratio 6.71. (If you wait, the trend turns
+  **stable** at 02:09.)
+- **Say (at ~02:00):** "The schedule has finished: 60% narrowing, a
+  pressure drop nearly seven times the reference. Monitoring would carry on
+  at that state until we stop it."
 
-**11. Stop.**
+**11. Stop (clock ~02:05).**
 - **Do:** Click **Stop**.
 - **Screen:** Status `stopped`; the monitoring session shows an end time.
 - **Say:** "Stopping — or closing the page — ends the stream and the
   recorded session."
 
-## Part 5 — Closing (6:00–6:30)
+## Part 5 — Closing (4:25–4:55)
 
 **12. Summarise what it is and is not.**
 - **Do:** Scroll back to the top.
@@ -318,8 +340,8 @@ number of seconds (linear or sigmoid). At session start the backend
 precomputes one step per heartbeat: each step is an ordinary run of the
 same simulator with that beat's effectiveness, through the same
 `simulate_after_stent()` path as every other session, and no step changes
-the residual narrowing by more than 1 percentage point. Patient E's 180 s
-plan is 227 steps and takes about 0.2 s. The time scale is arbitrary and
+the residual narrowing by more than 1 percentage point. Patient E's 120 s
+plan is 152 steps and takes about 0.15 s. The time scale is arbitrary and
 compressed; nothing about it says how fast real restenosis happens
 (`docs/limitations.md`).
 
@@ -341,7 +363,7 @@ seconds, and, when the ratio is rising and below the top threshold, the
 time a straight line at that slope would take to reach the next threshold.
 It is arithmetic on the last 10 seconds, nothing more: it knows nothing
 about the schedule, it is not a prediction, and it has no validated
-predictive value. On Patient E it said 28 s at 01:37 and the crossing came
-18 s later, because the sigmoid was still steepening. The trend_warning
+predictive value. On Patient E it said 28 s at 01:03 and the crossing came
+14 s later, because the sigmoid was still steepening. The trend_warning
 event fires the first time the estimate drops below 30 s, at most once per
 threshold per session.

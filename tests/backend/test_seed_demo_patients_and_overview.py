@@ -44,12 +44,12 @@ def test_seed_creates_five_stented_patients_with_the_documented_effectiveness(co
     assert len(created) == 5
     overview = build_patient_overview(PatientRepository(connection), VesselRepository(connection))
     by_label = {entry.label: entry for entry in overview}
-    assert sorted(e.stent_effectiveness for e in overview) == [0.30, 0.60, 0.85, 0.85, 0.95]
-    # Patients A-D have no progression; Patient E declines 0.85 -> 0.25 over 180 s, sigmoid.
+    assert sorted(e.stent_effectiveness for e in overview) == [0.30, 0.60, 0.85, 0.90, 0.95]
+    # Patients A-D have no progression; Patient E declines 0.90 -> 0.25 over 120 s, sigmoid.
     for label, entry in by_label.items():
         progression = (entry.progression_final_effectiveness, entry.progression_duration_s, entry.progression_shape)
         if label.startswith("Patient E"):
-            assert progression == (0.25, 180.0, "sigmoid")
+            assert progression == (0.25, 120.0, "sigmoid")
         else:
             assert progression == (None, None, None)
     for entry in by_label.values():
@@ -148,7 +148,7 @@ def test_overview_endpoint_returns_the_seeded_patients(monkeypatch):
         with TestClient(app) as client:
             body = client.get("/monitoring/patient-overview").json()
         assert len(body["patients"]) == 5
-        assert {p["stent_effectiveness"] for p in body["patients"]} == {0.95, 0.85, 0.60, 0.30}
+        assert {p["stent_effectiveness"] for p in body["patients"]} == {0.95, 0.90, 0.85, 0.60, 0.30}
         assert all(p["monitorable"] for p in body["patients"])
     finally:
         for reset in (
@@ -248,6 +248,7 @@ def test_overview_reports_the_narrowing_left_after_the_stent_for_each_seeded_pat
     by_effectiveness = {e.stent_effectiveness: e.residual_stenosis_pct for e in overview}
     assert by_effectiveness == {
         0.95: pytest.approx(4.0),
+        0.90: pytest.approx(8.0),
         0.85: pytest.approx(12.0),
         0.60: pytest.approx(32.0),
         0.30: pytest.approx(56.0),
@@ -293,6 +294,8 @@ def test_overview_reports_the_physics_status_for_each_seeded_patient(connection)
     overview = build_patient_overview(PatientRepository(connection), VesselRepository(connection))
     by_effectiveness = {e.stent_effectiveness: (e.comparison_status, e.pressure_drop_ratio) for e in overview}
     assert by_effectiveness[0.95] == ("within healthy range", pytest.approx(1.0266, abs=1e-4))
+    # Patient E starts inside the healthy range, so both status changes happen live.
+    assert by_effectiveness[0.90] == ("within healthy range", pytest.approx(1.0594, abs=1e-4))
     assert by_effectiveness[0.85] == ("deviating", pytest.approx(1.1001, abs=1e-4))
     assert by_effectiveness[0.60] == ("deviating", pytest.approx(1.5515, abs=1e-4))
     assert by_effectiveness[0.30] == ("significantly deviating", pytest.approx(4.8520, abs=1e-4))
@@ -322,3 +325,77 @@ def test_overview_status_is_null_when_not_monitorable(connection):
     entry = next(e for e in overview if e.patient_id == no_vessel["patient_id"])
     assert entry.comparison_status is None
     assert entry.pressure_drop_ratio is None
+
+
+# --------------------------------------------------------------------------
+# Seeded stents with earlier values are updated in place.
+# --------------------------------------------------------------------------
+
+
+def _patient_e_stent(conn):
+    return conn.execute(
+        "SELECT s.stent_id, s.effectiveness, s.progression_final_effectiveness, s.progression_duration_s, "
+        "s.progression_shape FROM stents s JOIN vessels v ON v.vessel_id = s.vessel_id "
+        "JOIN patients p ON p.patient_id = v.patient_id WHERE p.label LIKE 'Patient E%'"
+    ).fetchall()
+
+
+def _make_old_patient_e(conn) -> None:
+    """Put Patient E's stent back to the values first seeded: 0.85 -> 0.25 over 180 s."""
+    conn.execute(
+        "UPDATE stents SET effectiveness = 0.85, progression_duration_s = 180.0 WHERE model_name = ?",
+        ("DES 3.0x18mm (simulated progression)",),
+    )
+    conn.commit()
+
+
+def test_seed_updates_an_existing_patient_e_in_place_without_a_duplicate(connection):
+    seed.seed_demo_patients(connection)
+    _make_old_patient_e(connection)
+    (old,) = _patient_e_stent(connection)
+    assert (old["effectiveness"], old["progression_duration_s"]) == (0.85, 180.0)
+    before = _counts(connection)
+    patient_ids = sorted(r["patient_id"] for r in PatientRepository(connection).list_by_notes(seed.DEMO_MARKER))
+
+    assert seed.seed_demo_patients(connection) == []
+
+    assert _counts(connection) == before  # nothing created
+    assert sorted(r["patient_id"] for r in PatientRepository(connection).list_by_notes(seed.DEMO_MARKER)) == patient_ids
+    (new,) = _patient_e_stent(connection)
+    assert new["stent_id"] == old["stent_id"]  # same row, updated in place
+    assert tuple(new)[1:] == (0.90, 0.25, 120.0, "sigmoid")
+    # A further run changes nothing.
+    assert seed.update_demo_stents(connection) == []
+
+
+def test_update_leaves_patients_a_to_d_and_unmarked_patients_alone(connection):
+    seed.seed_demo_patients(connection)
+    patients = PatientRepository(connection)
+    vessels = VesselRepository(connection)
+    _make_old_patient_e(connection)
+    other = patients.create(label="Patient E - progressive restenosis", age_years=None, sex=None, notes=None)
+    vessel = vessels.create_vessel(other["patient_id"], None, "RCA", None, 2.0, 40.0)
+    vessels.add_stent(vessel["vessel_id"], "DES 3.0x18mm (simulated progression)", None, "deployed", 0.5)
+    before = {r[0]: tuple(r) for r in connection.execute("SELECT * FROM stents")}
+
+    assert seed.update_demo_stents(connection) == ["Patient E - progressive restenosis"]
+
+    after = {r[0]: tuple(r) for r in connection.execute("SELECT * FROM stents")}
+    changed = [sid for sid in before if before[sid] != after[sid]]
+    assert len(changed) == 1
+    assert after[changed[0]][0] == _patient_e_stent(connection)[0]["stent_id"]
+    unmarked = vessels.list_stents(vessel["vessel_id"])[0]
+    assert unmarked["effectiveness"] == 0.5  # the unmarked look-alike is untouched
+
+
+def test_seed_cli_reports_the_in_place_update(tmp_path, capsys):
+    db_file = tmp_path / "old_e.sqlite3"
+    conn = init_db(db_file)
+    seed.seed_demo_patients(conn)
+    _make_old_patient_e(conn)
+    conn.close()
+
+    assert seed.main(["--db", str(db_file)]) == 0
+    out = capsys.readouterr().out
+    assert "Updated stent values in place for: Patient E - progressive restenosis" in out
+    assert "nothing created" in out
