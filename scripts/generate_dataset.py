@@ -506,7 +506,9 @@ def _simulate_or_raise(run: Callable[[], SimulationResult], context: str) -> Sim
         raise RuntimeError(f"simulation failed for {context}: {exc}") from exc
 
 
-def write_dataset(dataset: GeneratedDataset, output_root: Path) -> dict[str, Path]:
+def write_dataset(
+    dataset: GeneratedDataset, output_root: Path, record_experiment: bool = True
+) -> dict[str, Path]:
     """Persist an already-generated in-memory `dataset` to disk, per
     docs/STENTGUARD_ARCHITECTURE_DRAFT.md Sections 14/30/31 and the
     approved Phase 3 Step 8 layout:
@@ -547,7 +549,8 @@ def write_dataset(dataset: GeneratedDataset, output_root: Path) -> dict[str, Pat
 
     generated_dir.mkdir(parents=True, exist_ok=True)
     processed_dir.mkdir(parents=True, exist_ok=True)
-    experiment_dir.mkdir(parents=True, exist_ok=True)
+    if record_experiment:
+        experiment_dir.mkdir(parents=True, exist_ok=True)
 
     raw_path = generated_dir / "raw.parquet"
     features_path = processed_dir / "features.parquet"
@@ -587,15 +590,16 @@ def write_dataset(dataset: GeneratedDataset, output_root: Path) -> dict[str, Pat
             "metadata_json": metadata_path.as_posix(),
         },
     }
-    with manifest_path.open("w") as f:
-        json.dump(manifest, f, indent=2)
-
-    return {
+    paths = {
         "raw": raw_path,
         "features": features_path,
         "metadata": metadata_path,
-        "manifest": manifest_path,
     }
+    if record_experiment:
+        with manifest_path.open("w") as f:
+            json.dump(manifest, f, indent=2)
+        paths["manifest"] = manifest_path
+    return paths
 
 
 def _build_arg_parser() -> argparse.ArgumentParser:
@@ -630,6 +634,15 @@ def _build_arg_parser() -> argparse.ArgumentParser:
             "Persist the generated dataset to --output-root (Parquet for raw "
             "trajectory/features, JSON for metadata) plus one experiment "
             "manifest under experiments/. Omit for in-memory generation only."
+        ),
+    )
+    parser.add_argument(
+        "--no-experiment-record",
+        action="store_true",
+        help=(
+            "With --write, do not write the experiment manifest under experiments/ "
+            "(the tracked record). The launcher uses this so a first run leaves "
+            "tracked files unchanged."
         ),
     )
     parser.add_argument(
@@ -668,7 +681,9 @@ def main(argv: list[str] | None = None) -> int:
     print(f"Case split counts: {dict(split_counts)}")
 
     if args.write:
-        paths = write_dataset(dataset, args.output_root)
+        paths = write_dataset(
+            dataset, args.output_root, record_experiment=not args.no_experiment_record
+        )
         for label, path in paths.items():
             print(f"Wrote {label}: {path}")
     return 0

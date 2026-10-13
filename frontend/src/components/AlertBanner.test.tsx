@@ -33,8 +33,17 @@ describe("AlertBanner", () => {
     const banner = screen.getByTestId("alert-banner");
     expect(banner.getAttribute("role")).toBe("alert");
     expect(banner.textContent).toContain("Status changed from deviating to significantly deviating");
-    expect(banner.textContent).toContain("01:41 (101.6 s)");
+    expect(banner.textContent).toContain("01:41 (101.60 s)");
     expect(banner.textContent).toContain("not a clinical alarm");
+  });
+
+  it("shows the recorded event times to two decimals, as in the report", () => {
+    const first: StatusChange = { t: 24.65, from: "within healthy range", to: "deviating", at: "2026-10-14T00:24:00Z" };
+    const second: StatusChange = { t: 77.4, from: "deviating", to: "significantly deviating", at: "2026-10-14T00:25:00Z" };
+    render(<Harness changes={[first, second]} />);
+    const [newest, older] = screen.getAllByTestId("alert-banner");
+    expect(newest.textContent).toContain("(77.40 s)");
+    expect(older.textContent).toContain("(24.65 s)");
   });
 
   it("styles deviating and significantly deviating distinctly, by icon and level, not colour alone", () => {

@@ -89,7 +89,7 @@ else
         cd frontend || exit 1
         if [ ! -d node_modules ]; then
             echo "      Installing frontend packages with npm install (first run only)..."
-            npm install || exit 1
+            if [ -f package-lock.json ]; then npm ci || exit 1; else npm install || exit 1; fi
         fi
         npm run build || exit 1
     ) || { echo "      [FAILED] The frontend build failed. The message above says why."; fail; }
@@ -103,10 +103,10 @@ if [ -f "models/random_forest_v1/model.joblib" ]; then
     echo "      Trained model found - skipping training."
 else
     echo "      No trained model found. Generating the dataset (medium, seed 20260823)..."
-    "$VENV_PY" -m scripts.generate_dataset --size medium --seed 20260823 --write || {
+    "$VENV_PY" -m scripts.generate_dataset --size medium --seed 20260823 --write --no-experiment-record || {
         echo "      [FAILED] Dataset generation failed. The message above says why."; fail; }
     echo "      Training the model..."
-    "$VENV_PY" -m scripts.train_baseline || { echo "      [FAILED] Training failed. The message above says why."; fail; }
+    "$VENV_PY" -m scripts.train_baseline --no-experiment-record || { echo "      [FAILED] Training failed. The message above says why."; fail; }
     echo "      Model trained and saved to models/random_forest_v1."
 fi
 

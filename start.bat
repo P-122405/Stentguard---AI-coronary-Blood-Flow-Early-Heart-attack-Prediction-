@@ -78,7 +78,7 @@ if not exist "node_modules\" goto :npm_install
 goto :npm_build
 :npm_install
 echo       Installing frontend packages with npm install - first run only...
-call npm install
+if exist package-lock.json (call npm ci) else (call npm install)
 if errorlevel 1 goto :fail_npm_install
 :npm_build
 call npm run build
@@ -108,13 +108,13 @@ if exist "models\random_forest_v1\model.joblib" (
     goto :after_model
 )
 echo       No trained model found. Generating the dataset - medium size, seed 20260823...
-"%VENV_PY%" -m scripts.generate_dataset --size medium --seed 20260823 --write
+"%VENV_PY%" -m scripts.generate_dataset --size medium --seed 20260823 --write --no-experiment-record
 if errorlevel 1 (
     echo       [FAILED] Dataset generation failed. The message above says why.
     goto :fail
 )
 echo       Training the model...
-"%VENV_PY%" -m scripts.train_baseline
+"%VENV_PY%" -m scripts.train_baseline --no-experiment-record
 if errorlevel 1 (
     echo       [FAILED] Training failed. The message above says why.
     goto :fail

@@ -65,7 +65,7 @@ export function AlertBanner({ changes, dismissed, onDismiss }: AlertBannerProps)
               <strong className="alert-banner-headline">{HEADLINE[change.to]}</strong>
               <span className="alert-banner-detail">
                 Status changed from <strong>{change.from}</strong> to <strong>{change.to}</strong> at simulated time{" "}
-                {formatElapsed(change.t)} ({change.t.toFixed(1)} s), seen at {clockTime(change.at)}. Synthetic,
+                {formatElapsed(change.t)} ({change.t.toFixed(2)} s), seen at {clockTime(change.at)}. Synthetic,
                 non-clinical thresholds -- not a clinical alarm.
               </span>
             </div>

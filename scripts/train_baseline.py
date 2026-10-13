@@ -109,6 +109,15 @@ def _build_arg_parser() -> argparse.ArgumentParser:
             "expected_dataset_version check (no separate check is added here)."
         ),
     )
+    parser.add_argument(
+        "--no-experiment-record",
+        action="store_true",
+        help=(
+            "Do not write the experiment record (manifest.json and metrics.json) "
+            "under experiments/. The launcher uses this so a first run leaves "
+            "tracked files unchanged."
+        ),
+    )
     return parser
 
 
@@ -145,9 +154,11 @@ def main(argv: list[str] | None = None) -> int:
         model_path, manifest_path = build_and_save_final_model(dataset, args.model_version)
         _, manifest = load_model(args.model_version, expected_dataset_version=args.dataset_version)
 
-        experiment_manifest_path, experiment_metrics_path = write_experiment_record(
-            args.model_version
-        )
+        experiment_manifest_path = experiment_metrics_path = None
+        if not args.no_experiment_record:
+            experiment_manifest_path, experiment_metrics_path = write_experiment_record(
+                args.model_version
+            )
     except (FileNotFoundError, ValueError) as exc:
         print(f"train_baseline.py: error: {exc}", file=sys.stderr)
         return 1
@@ -171,8 +182,11 @@ def main(argv: list[str] | None = None) -> int:
     )
     print(f"Model artifact: {model_path}")
     print(f"Model manifest: {manifest_path}")
-    print(f"Experiment manifest: {experiment_manifest_path}")
-    print(f"Experiment metrics: {experiment_metrics_path}")
+    if experiment_manifest_path is None:
+        print("Experiment record: not written (--no-experiment-record)")
+    else:
+        print(f"Experiment manifest: {experiment_manifest_path}")
+        print(f"Experiment metrics: {experiment_metrics_path}")
     return 0
 
 

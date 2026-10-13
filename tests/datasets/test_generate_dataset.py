@@ -403,3 +403,15 @@ def test_cli_write_flag_persists_and_output_root_isolated_to_tmp_path(tmp_path, 
     captured = capsys.readouterr()
     assert "Wrote raw:" in captured.out
     assert "Wrote manifest:" in captured.out
+
+
+def test_write_dataset_without_experiment_record_leaves_experiments_untouched(tmp_path):
+    pytest.importorskip("pyarrow")
+    dataset = _fast_dataset(size="small", seed=2)
+    output_root = tmp_path / "data"
+
+    paths = write_dataset(dataset, output_root, record_experiment=False)
+
+    assert "manifest" not in paths
+    assert paths["features"].exists()
+    assert not (tmp_path / "experiments").exists()

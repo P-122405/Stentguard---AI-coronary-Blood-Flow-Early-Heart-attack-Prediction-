@@ -545,7 +545,7 @@ describe("SimulationPanel (patient-first monitoring dashboard)", () => {
     expect(banner.getAttribute("role")).toBe("alert");
     expect(banner.getAttribute("data-level")).toBe("significant");
     expect(banner.textContent).toContain("Status changed from deviating to significantly deviating");
-    expect(banner.textContent).toContain("(100.4 s)");
+    expect(banner.textContent).toContain("(100.40 s)");
     // At the top of the monitor, above the patient header.
     const header = screen.getByTestId("monitor-header");
     expect(banner.compareDocumentPosition(header) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
