@@ -100,35 +100,6 @@ goto :fail
 :frontend_ok
 echo       Frontend build is ready.
 
-
-)
-echo       Build is !FRONTEND_STATE!. Building the frontend...
-where npm >nul 2>nul
-if errorlevel 1 (
-    echo       [FAILED] npm was not found. Install Node.js 24 LTS from https://nodejs.org and run start.bat again.
-    goto :fail
-)
-pushd frontend
-if not exist "node_modules" (
-    echo       Installing frontend packages with npm install - first run only...
-    call npm install
-    if errorlevel 1 (
-        popd
-        echo       [FAILED] npm install failed. The message above says why.
-        goto :fail
-    )
-)
-call npm run build
-if errorlevel 1 (
-    popd
-    echo       [FAILED] npm run build failed. The message above says why.
-    goto :fail
-)
-popd
-echo       Frontend built into frontend\dist.
-
-
-
 rem ---------------------------------------------------------- 3. Trained model
 echo.
 echo [3/5] Trained model
@@ -171,7 +142,7 @@ for /l %%I in (1,1,60) do (
     if not defined WAIT_OK (
         powershell -NoProfile -Command "try { $r = Invoke-WebRequest -UseBasicParsing -Uri '%APP_URL%/health' -TimeoutSec 2; if ($r.StatusCode -eq 200) { exit 0 } else { exit 1 } } catch { exit 1 }" >nul 2>nul
         if not errorlevel 1 set "WAIT_OK=yes"
-        if not defined WAIT_OK timeout /t 1 /nobreak >nul
+        if not defined WAIT_OK ping -n 2 127.0.0.1 >nul
     )
 )
 if not defined WAIT_OK (
