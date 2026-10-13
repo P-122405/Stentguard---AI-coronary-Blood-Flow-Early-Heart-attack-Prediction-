@@ -183,11 +183,11 @@ Domain errors are mapped to HTTP status codes in the same way as in the backend 
 
 The dashboard has two views. The patient list view shows one card for each patient, with the status badge and the narrowing after the stent, and a collapsed form for adding a patient. Clicking a card opens that patient's analysis view, which runs the monitor. The back button stops a running analysis before it returns to the list, so that no session is left running with no one watching it.
 
-Fig. 4.4 shows the form for adding a patient, which records the patient, the procedure, the vessel, the lesion and the stent in turn.
+Fig. 4.4 shows the add-patient panel opened on the dashboard, with its first fields: a selector for an existing patient and a field for the label of a new patient.
 
 ![Fig. 4.4](../figures/fig_08_add_patient_form.png)
 
-*Fig. 4.4 Add-patient form: patient, procedure, vessel, lesion and stent.*
+*Fig. 4.4 Add-patient panel, opened, showing the patient selector and the new-patient label field.*
 
 The component tree is as follows, with indentation showing containment.
 

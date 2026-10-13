@@ -32,8 +32,26 @@ This appendix records, for each section of the report, the repository files that
 | 5.4 Healthy reference and comparison | `backend/app/services/healthy_reference.py`; `backend/app/services/comparison.py` (`status_for_pressure_drop_ratio`, thresholds and module docstring); `docs/mathematical_model.md` §3, §4 and §7 |
 | 5.5 Continuous streaming | `backend/app/services/simulation_stream.py` (`compute_loop_segment`, `stream_position`, `ml_window_position`, disconnect handling); `backend/app/services/simulation_session.py`; `docs/simulation_methodology.md` §4–§6; `docs/api.md` (WebSocket section) |
 | 5.6 Progression model | `backend/app/services/progression.py` (schedule, plan, trend, hysteresis); `backend/app/services/simulation_stream.py` (`TREND_WARNING_S`); `scripts/seed_demo_patients.py` (Patient E settings); `simulation/stentguard_sim/physics/stent.py`; `tests/backend/test_progression_stream.py`; `docs/limitations.md` ("Simulated progression limitations"); `docs/report/measurements/switch_jump.py` |
-| 6 Implementation (planned) | `README.md` "Repository layout"; `scripts/seed_demo_patients.py` |
-| 7 Testing (planned) | `tests/`; `frontend/src/**/*.test.ts(x)`; `docs/report/measurements/` |
+| 6.1 Technologies | `pyproject.toml`; `requirements-lock.txt`; `frontend/package.json`; `frontend/node_modules/` (installed versions) |
+| 6.2 Repository layout and seeding | `README.md` "Repository layout"; `scripts/seed_demo_patients.py` (`DEMO_PATIENTS`, seeding function) |
+| 6.3.1 Hagen–Poiseuille resistance (Listing 6.2) | `simulation/stentguard_sim/physics/resistance.py` |
+| 6.3.2 Stent substitution (Listing 6.3) | `simulation/stentguard_sim/physics/stent.py` |
+| 6.3.3 Healthy reference (Listing 6.4) | `backend/app/services/healthy_reference.py` |
+| 6.3.4 Status thresholds (Listing 6.5) | `backend/app/services/comparison.py` |
+| 6.3.5 Grouped stratified split (Listing 6.6) | `datasets/stentguard_datasets/splitting.py` |
+| 6.3.6 Windowing (Listing 6.7) | `datasets/stentguard_datasets/windowing.py` |
+| 6.3.7 Model selection and refit (Listing 6.8) | `ml/stentguard_ml/training/model_selection.py` |
+| 6.3.8 Progression plan (Listing 6.9) | `backend/app/services/progression.py` |
+| 6.3.9 Trend with hysteresis (Listing 6.10) | `backend/app/services/progression.py` |
+| 6.3.10 Frontend status-change detection (Listing 6.11) | `frontend/src/hooks/useSessionTrace.ts` |
+| 7.1 Testing strategy | `tests/simulation/`, `tests/datasets/`, `tests/ml/`, `tests/backend/`, `tests/integration/`; `frontend/src/**/*.test.ts(x)`; `frontend/src/testUtils/`; `tests/backend/test_stream_frame_schema_parity.py`; `frontend/src/security.test.ts`; `tests/datasets/test_generate_dataset.py`; `tests/ml/test_model_selection.py` |
+| 7.2 Test counts | collected on 2026-10-13 from `tests/` (pytest collection) and `frontend/src/` (Vitest run) |
+| 7.3 Verification runs | `docs/report/measurements/check_ch5_equations.py` and its output; `docs/report/measurements/demo_stream_run.py`; `docs/report/measurements/switch_jump.py`; `docs/report/measurements/measure_load.py` |
+| 7.4 Sample test cases | `tests/simulation/test_geometry_and_resistance.py`; `tests/simulation/test_stent_effect.py`; `tests/datasets/test_splitting.py`; `tests/ml/test_model_selection.py`; `tests/backend/test_healthy_reference_and_comparison.py`; `tests/backend/test_seed_demo_patients_and_overview.py`; `tests/backend/test_progression_stream.py`; `tests/backend/test_simulation_stream.py`; `frontend/src/components/AlertBanner.test.tsx` |
+| 8.1 Model metrics | `experiments/exp_0.1.0_random_forest_v1/metrics.json` (candidates, test metrics, confusion matrix, feature importance, calibration); `docs/report/figures/ml_feature_importance.png` and `ml_calibration.png` (copies of the experiment plots) |
+| 8.2 Four-patient comparison | `scripts/seed_demo_patients.py`; `docs/report/measurements/demo_stream_run.py` (patients A to D); screenshots `docs/report/figures/fig_01_patient_list.png`, `fig_02_patient_a_monitoring.png`, `fig_02b_patient_a_monitoring_comparison.png`, `fig_03_patient_d_monitoring.png`, `fig_03b_patient_d_monitoring_comparison.png` |
+| 8.3 Patient E timeline | `docs/report/measurements/demo_stream_run.py` (150 s run); screenshots `fig_04_patient_e_0010.png`, `fig_04b_patient_e_0010_comparison.png`, `fig_05_patient_e_0030_first_banner.png`, `fig_05b_patient_e_0030_first_banner_comparison.png`, `fig_06_patient_e_0120_second_banner.png`, `fig_06b_patient_e_0120_second_banner_comparison.png`, `fig_07_patient_e_0200_holding.png`, `fig_07b_patient_e_0200_holding_comparison.png`; `backend/app/services/progression.py` |
+| 8.4 Boundary discussion | `frontend/src/components/ComparisonPanel.tsx` (disagreement note and limitation note); `backend/app/services/comparison.py` (`ml_agrees_with_status`, `STATUS_FOR_ML_CLASS`); `experiments/exp_0.1.0_random_forest_v1/metrics.json` |
 | References | `docs/report/references.md` |
 | Figures and tables | `docs/report/figures_and_tables.md` |
 
@@ -46,3 +64,5 @@ This appendix records, for each section of the report, the repository files that
 | `docs/report/measurements/check_ch5_equations.py` | Independent check of the Chapter 5 equations and the derived numbers against the code |
 | `docs/report/measurements/check_ch5_equations_2026-10-13.txt` | Recorded output of the equation check on 2026-10-13 |
 | `docs/report/measurements/switch_jump.py` | Largest jump at a progression switch against the largest jump inside a beat |
+| `docs/report/measurements/demo_stream_run.py` | Streams one seeded demonstration patient through the application and records frames, events and predictions (Chapters 7 and 8) |
+| `docs/report/measurements/capture_frame.py` | Captures one real StreamFrame, used for the API reference example |

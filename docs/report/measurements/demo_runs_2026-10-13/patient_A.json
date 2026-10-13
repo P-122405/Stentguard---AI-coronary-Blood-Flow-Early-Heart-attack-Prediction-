@@ -1,0 +1,62 @@
+{
+  "patient": "Patient A - well-deployed stent",
+  "frames": 250,
+  "first_ml_prediction_t": 3.26,
+  "samples": {
+    "1.0": {
+      "t": 1.01,
+      "status": "within healthy range",
+      "pressure_drop_ratio": 1.0266,
+      "residual_stenosis_pct": null,
+      "effectiveness": null,
+      "trend_direction": "stable",
+      "trend_rate_per_s": 0.0,
+      "seconds_to_next_threshold": null,
+      "ml_flow_state": null,
+      "ml_confidence": null,
+      "ml_agrees_with_status": null
+    },
+    "5.0": {
+      "t": 5.01,
+      "status": "within healthy range",
+      "pressure_drop_ratio": 1.0266,
+      "residual_stenosis_pct": null,
+      "effectiveness": null,
+      "trend_direction": "stable",
+      "trend_rate_per_s": 0.0,
+      "seconds_to_next_threshold": null,
+      "ml_flow_state": "healthy",
+      "ml_confidence": 0.89,
+      "ml_agrees_with_status": true
+    },
+    "10.0": {
+      "t": 10.01,
+      "status": "within healthy range",
+      "pressure_drop_ratio": 1.0266,
+      "residual_stenosis_pct": null,
+      "effectiveness": null,
+      "trend_direction": "stable",
+      "trend_rate_per_s": 0.0,
+      "seconds_to_next_threshold": null,
+      "ml_flow_state": "healthy",
+      "ml_confidence": 0.89,
+      "ml_agrees_with_status": true
+    }
+  },
+  "events": {
+    "events": []
+  },
+  "predictions_count": {
+    "predictions": [
+      {
+        "prediction_id": "6cca39ba-69ad-4cae-90ef-a25820415537",
+        "session_id": "630149ea-20d2-4f20-a486-60ae58c36e85",
+        "recorded_at": "2026-10-13T17:37:26.762017+00:00",
+        "flow_state": "healthy",
+        "confidence": 0.89,
+        "model_version": "random_forest_v1",
+        "disclaimer": "Not a medical device. This is a synthetic, physics-simulator-trained classification signal, never a diagnosis. Confidence is a model confidence signal, never a diagnostic probability or a claim of medical certainty."
+      }
+    ]
+  }
+}

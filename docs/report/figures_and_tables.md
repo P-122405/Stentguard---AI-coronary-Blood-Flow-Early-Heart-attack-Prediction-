@@ -4,6 +4,8 @@ Every figure and table planned for the report, with its caption, its source,
 and the chapter that uses it. Numbering is by chapter (Fig. 4.2 = second
 figure of Chapter 4). Image files are in `docs/report/figures/`.
 
+Fig. 8.6b shows a one-beat capture artifact in its lower chart (noted in Section 8.3).
+
 ## How the figures were produced
 
 - **Screenshots (`fig_01`–`fig_08`)**: the real app (FastAPI backend +
@@ -36,7 +38,7 @@ figure of Chapter 4). Image files are in `docs/report/figures/`.
 | Fig. 4.1 | High-level system architecture | `stentguard-architecture.svg` / `.png` | `docs/presentation_visuals/` | 4.1 |
 | Fig. 4.2 | As-built architecture at module level | `architecture_detailed.png` | `figures/src/architecture_detailed.svg` (from `docs/architecture.md` §1–§9; labels and footer carry no repository paths) | 4.1, 4.2 |
 | Fig. 4.3 | Data flow of one monitoring session | `data_flow_monitoring.png` | `figures/src/data_flow_monitoring.svg` (from `docs/architecture.md` §11 and `docs/simulation_methodology.md` §4–§6) | 4.3 |
-| Fig. 4.4 | Add-patient form (patient, procedure, vessel, lesion, stent) | `fig_08_add_patient_form.png` | screenshot | 4.6 |
+| Fig. 4.4 | Add-patient panel, opened, showing the patient selector and the new-patient label field (caption changed to match the screenshot; the full form was not recaptured) | `fig_08_add_patient_form.png` | screenshot | 4.6 |
 | Fig. 5.1 | Methodology: offline data and model build, live scenario to dashboard | `stentguard-methodology.svg` / `.png` | `docs/presentation_visuals/` | 5.2 |
 | Fig. 5.2 | Simulated vessel narrowing close-up (schematic) | `stentguard-vessel-flow-closeup.svg` / `.png` | `docs/presentation_visuals/` | 5.4 |
 | Fig. 8.1 | Random Forest feature importance (native, 17 features, validation split) | `ml_feature_importance.svg` / `.png` | `experiments/exp_0.1.0_random_forest_v1/plots/feature_importance.svg` | 8.1 |
@@ -50,6 +52,8 @@ figure of Chapter 4). Image files are in `docs/report/figures/`.
 | Fig. 8.9 | Patient E at 02:00: final value reached, holding at 60% narrowing (a, b) | `fig_07_patient_e_0200_holding.png`, `fig_07b_patient_e_0200_holding_comparison.png` | screenshot | 8.3 |
 
 ## Tables
+
+Table 7.2 (sample tests) is placed in Section 7.4 and Table 7.3 (verification runs) in Section 7.3, following the plan's numbering; the text therefore meets Table 7.3 before Table 7.2.
 
 | No. | Caption | Source | Chapter |
 |---|---|---|---|
@@ -70,12 +74,14 @@ figure of Chapter 4). Image files are in `docs/report/figures/`.
 | Table 7.1 | Automated test counts by area | collected 2026-10-13 (below) | 7.2 |
 | Table 7.2 | Sample test cases | test files listed in `outline.md` §7.4 | 7.4 |
 | Table 7.3 | Verification runs | `outline.md` §7.3 | 7.3 |
+| Table 6.1 | Technologies, versions and reasons for choosing them | Table 3.1 sources; design reasons from Chapter 4 | 6.1 |
+| Listings 6.1–6.11 | Excerpts of the source code, copied by line range from the files named in Appendix D (Listing 6.1 is the seeding definitions in 6.2) | source files; the build script of the chapter | 6.2, 6.3 |
 | Table 8.1 | Model comparison on the validation split | `docs/ml_methodology.md` §6; `metrics.json` `candidates_val_metrics` | 8.1 |
 | Table 8.2 | Final test metrics of the refit Random Forest | `docs/ml_methodology.md` §6; `metrics.json` `final_test_metrics` | 8.1 |
 | Table 8.3 | Confusion matrix on the test split | `metrics.json` `final_test_metrics.confusion_matrix` | 8.1 |
 | Table 8.4 | Per-class precision, recall and F1 (derived from Table 8.3) | arithmetic on the committed confusion matrix | 8.1 |
-| Table 8.5 | Four-patient comparison (Patients A–D) | `tests/backend/test_seed_demo_patients_and_overview.py`; `docs/demo_script.md` Parts 2–3 | 8.2 |
-| Table 8.6 | Patient E timeline | `docs/demo_script.md` Part 4 (2026-10-13 run) | 8.3 |
+| Table 8.5 | Four-patient comparison (Patients A–D) and Patient E's start | `tests/backend/test_seed_demo_patients_and_overview.py`; `docs/report/measurements/demo_stream_run.py` (classifier values); `docs/report/measurements/check_ch5_equations.py` | 8.2 |
+| Table 8.6 | Patient E timeline | `docs/report/measurements/demo_stream_run.py` (150 s run, 2026-10-13) | 8.3 |
 | Table 9.1 | Limitations summary by area | `docs/limitations.md` section headings | 9.1 |
 | Table A.1 | Full API reference with request bodies | `docs/api.md` | App. A |
 
@@ -136,8 +142,7 @@ which confirms the derivation.
 | D — failing | 0.30 | 56 % | 4.85 | significantly deviating | ML moderate (1.00); lumen area 19.4 %; velocity at narrowing 5.17× |
 | (E — progressive, start) | 0.90 | 8 % | 1.06 | within healthy range | declines to 0.25 over 120 s |
 
-**Table 8.6 — Patient E timeline**: copy the table in `docs/demo_script.md`
-Part 4 unchanged (19 rows, 00:00 to 02:30).
+**Table 8.6 — Patient E timeline**: twelve rows from the 150 s run of 2026-10-13, read from the half-second record and the stored events.
 
 **Table 4.3 — API routes**: 33 rows (32 HTTP operations and one WebSocket route), listed from the OpenAPI schema on 2026-10-13, grouped by resource as in Chapter 4.
 

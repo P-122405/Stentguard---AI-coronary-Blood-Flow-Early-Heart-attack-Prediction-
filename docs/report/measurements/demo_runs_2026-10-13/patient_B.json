@@ -1,0 +1,72 @@
+{
+  "patient": "Patient B - typical stent result",
+  "frames": 249,
+  "first_ml_prediction_t": 3.25,
+  "samples": {
+    "1.0": {
+      "t": 1.01,
+      "status": "deviating",
+      "pressure_drop_ratio": 1.1001,
+      "residual_stenosis_pct": null,
+      "effectiveness": null,
+      "trend_direction": "stable",
+      "trend_rate_per_s": 0.0,
+      "seconds_to_next_threshold": null,
+      "ml_flow_state": null,
+      "ml_confidence": null,
+      "ml_agrees_with_status": null
+    },
+    "5.0": {
+      "t": 5.01,
+      "status": "deviating",
+      "pressure_drop_ratio": 1.1001,
+      "residual_stenosis_pct": null,
+      "effectiveness": null,
+      "trend_direction": "stable",
+      "trend_rate_per_s": 0.0,
+      "seconds_to_next_threshold": null,
+      "ml_flow_state": "healthy",
+      "ml_confidence": 0.677,
+      "ml_agrees_with_status": false
+    },
+    "10.0": {
+      "t": 10.01,
+      "status": "deviating",
+      "pressure_drop_ratio": 1.1001,
+      "residual_stenosis_pct": null,
+      "effectiveness": null,
+      "trend_direction": "stable",
+      "trend_rate_per_s": -0.0,
+      "seconds_to_next_threshold": null,
+      "ml_flow_state": "healthy",
+      "ml_confidence": 0.677,
+      "ml_agrees_with_status": false
+    }
+  },
+  "events": {
+    "events": [
+      {
+        "event_id": "dc8f1e81-ef11-4873-a410-a33bfe195af1",
+        "session_id": "9992a70e-cefc-4f32-995d-a3020185ead5",
+        "recorded_at": "2026-10-13T17:38:18.316719+00:00",
+        "event_type": "comparison_status_changed",
+        "severity": "warning",
+        "message": "Comparison with the healthy reference (simulated) changed to 'deviating' (pressure-drop ratio 1.10) at t=0.04s -- a synthetic, non-clinical threshold, not a diagnosis or a real-patient alert.",
+        "resolved": false
+      }
+    ]
+  },
+  "predictions_count": {
+    "predictions": [
+      {
+        "prediction_id": "44d0e18f-87fe-4a33-b3b8-37c25781a8ef",
+        "session_id": "9992a70e-cefc-4f32-995d-a3020185ead5",
+        "recorded_at": "2026-10-13T17:38:21.500098+00:00",
+        "flow_state": "healthy",
+        "confidence": 0.6766666666666666,
+        "model_version": "random_forest_v1",
+        "disclaimer": "Not a medical device. This is a synthetic, physics-simulator-trained classification signal, never a diagnosis. Confidence is a model confidence signal, never a diagnostic probability or a claim of medical certainty."
+      }
+    ]
+  }
+}
