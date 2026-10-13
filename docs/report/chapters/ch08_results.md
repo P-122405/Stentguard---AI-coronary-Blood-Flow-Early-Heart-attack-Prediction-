@@ -123,17 +123,17 @@ Patient E starts within the healthy range, with an 8 % residual narrowing, and i
 | 10 | 8.4 | 1.063 | Within healthy range | Healthy (0.71) | Stable | Start |
 | 20 | 9.4 | 1.073 | Within healthy range | Healthy (0.71) | Stable | |
 | 20.6 | 9.4 | 1.073 | Within healthy range | Healthy (0.71) | Stable | Trend warning: 6 s to the 1.08 threshold |
-| 24.7 | 10.1 | 1.080 | Deviating | Healthy (0.71) | Rising | Status change to deviating |
+| 24.65 | 10.1 | 1.080 | Deviating | Healthy (0.71) | Rising | Status change to deviating |
 | 30 | 11.5 | 1.094 | Deviating | Healthy (0.68) | Rising | Methods disagree |
 | 40.5 | 15.9 | 1.150 | Deviating | Mild (0.50) | Rising | Classifier changes to mild |
 | 60 | 33.8 | 1.630 | Deviating | Mild (0.99) | Rising | |
 | 63.8 | 38.1 | 1.874 | Deviating | Mild (1.00) | Rising | Trend warning: 28 s to the 3.25 threshold |
-| 77.4 | 50.3 | 3.316 | Significantly deviating | Moderate (0.72) | Rising | Status change to significantly deviating |
+| 77.40 | 50.3 | 3.316 | Significantly deviating | Moderate (0.72) | Rising | Status change to significantly deviating |
 | 90 | 56.2 | 4.913 | Significantly deviating | Moderate (1.00) | Rising | |
 | 120 | 60.0 | 6.706 | Significantly deviating | Moderate (1.00) | Rising | Final value reached |
 | 150 | 60.0 | 6.709 | Significantly deviating | Moderate (1.00) | Stable | Holding |
 
-Four events shape the run. The first trend warning, at 20.6 s, says that a straight-line extrapolation of the trend crosses the 1.08 threshold in about 6 s. The status then changes to deviating at 24.65 s, with the residual narrowing near 10 %, so the warning was correct in direction and slightly early in time. The second trend warning, at 63.8 s, estimates 28 s to the 3.25 threshold, and the status changes to significantly deviating 13.6 s later, at 77.4 s. The classifier changes from healthy to mild at 40.5 s, about 16 s after the first status change, and from mild to moderate at about 77 s, a few tenths of a second before the physics status changes.
+Four events shape the run. The first trend warning, at 20.6 s, says that a straight-line extrapolation of the trend crosses the 1.08 threshold in about 6 s. The status then changes to deviating at 24.65 s, with the residual narrowing near 10 %, so the warning was correct in direction and slightly early in time. The second trend warning, at 63.8 s, estimates 28 s to the 3.25 threshold, and the status changes to significantly deviating 13.6 s later, at 77.40 s. The classifier changes from healthy to mild at 40.5 s, about 16 s after the first status change, and from mild to moderate at about 77 s, a few tenths of a second before the physics status changes.
 
 The screenshots show the same run at the moments named in their captions. Each screenshot was checked against its caption before it was included.
 
@@ -147,21 +147,21 @@ Fig. 8.6 shows the monitor at 00:10. The stented vessel has 8.5 % narrowing and 
 
 *Fig. 8.6b Patient E at 00:10: comparison panel, within the healthy range and trend stable (b). The lower chart shows a one-beat capture artifact near 8 s.*
 
-Fig. 8.7 shows the first banner at 00:30. The banner reports the change from within the healthy range to deviating at simulated time 24.6 s, and it remains until dismissed. The vessels show the narrowing at about 12 %. Fig. 8.7b, the comparison view at 00:31, shows the physics status as deviating while the classifier still says healthy at 68 % confidence. The panel shows a note that the two methods disagree and links to the limitation (Section 8.4).
+Fig. 8.7 shows the first banner at 00:30. The banner reports the change from within the healthy range to deviating at simulated time 24.65 s, and it remains until dismissed. The vessels show the narrowing at about 12 %. Fig. 8.7b, the comparison view at 00:31, shows the physics status as deviating while the classifier still says healthy at 68 % confidence. The panel shows a note that the two methods disagree and links to the limitation (Section 8.4).
 
 ![Fig. 8.7](../figures/fig_05_patient_e_0030_first_banner.png)
 
-*Fig. 8.7 Patient E at 00:30: first banner, within the healthy range to deviating at 24.6 s (a: vessels).*
+*Fig. 8.7 Patient E at 00:30: first banner, within the healthy range to deviating at 24.65 s (a: vessels).*
 
 ![Fig. 8.7b](../figures/fig_05b_patient_e_0030_first_banner_comparison.png)
 
 *Fig. 8.7b Patient E at 00:31: comparison panel, with the disagreement note (b).*
 
-Fig. 8.8 shows the second banner at 01:20. It reports the change from deviating to significantly deviating at simulated time 77.4 s. The stented vessel is now at 52 % narrowing and the minimum lumen is about 1.9 mm, against 4.0 mm in the reference. Fig. 8.8b, the comparison view at 01:21, shows significantly deviating on the physics and moderate on the classifier, so the two methods now agree.
+Fig. 8.8 shows the second banner at 01:20. It reports the change from deviating to significantly deviating at simulated time 77.40 s. The stented vessel is now at 52 % narrowing and the minimum lumen is about 1.9 mm, against 4.0 mm in the reference. Fig. 8.8b, the comparison view at 01:21, shows significantly deviating on the physics and moderate on the classifier, so the two methods now agree.
 
 ![Fig. 8.8](../figures/fig_06_patient_e_0120_second_banner.png)
 
-*Fig. 8.8 Patient E at 01:20: second banner, deviating to significantly deviating at 77.4 s (a: vessels).*
+*Fig. 8.8 Patient E at 01:20: second banner, deviating to significantly deviating at 77.40 s (a: vessels).*
 
 ![Fig. 8.8b](../figures/fig_06b_patient_e_0120_second_banner_comparison.png)
 

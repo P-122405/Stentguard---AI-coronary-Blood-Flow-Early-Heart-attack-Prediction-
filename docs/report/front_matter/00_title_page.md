@@ -5,14 +5,17 @@ A project report submitted in partial fulfilment of the requirements for the awa
 Submitted by
 
 [NAME]
+
 USN: [USN]
 
 Under the guidance of
 
 [GUIDE], [GUIDE DESIGNATION]
 
-[DEPARTMENT]
 [COLLEGE]
+
+[DEPARTMENT]
+
 [UNIVERSITY]
 
 [ACADEMIC YEAR]

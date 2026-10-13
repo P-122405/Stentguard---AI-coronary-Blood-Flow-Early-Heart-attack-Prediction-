@@ -8,7 +8,7 @@ This chapter restates each objective from Section 1.4 and gives one measured res
 
 **Objective 3: a flow-state classifier chosen by a fixed protocol.** The Random Forest had the highest macro-F1 on the validation split, 0.860, and it was selected on that measure alone. Its single evaluation on the held-out test split gave an accuracy of 0.9225 and a macro-F1 of 0.9242 over 387 windows (Table 8.2).
 
-**Objective 4: a continuous, patient-linked monitor.** Patient E's live stream runs without a time limit beside its healthy reference. In the recorded run it changed status to deviating at 24.7 s and to significantly deviating at 77.4 s, and each change raised an alert (Table 8.6). A live check of the dashboard showed the same two alerts, at 24.6 s and 77.4 s.
+**Objective 4: a continuous, patient-linked monitor.** Patient E's live stream runs without a time limit beside its healthy reference. In the recorded run it changed status to deviating at 24.65 s and to significantly deviating at 77.40 s, and each change raised an alert (Table 8.6). A live check of the dashboard showed the same two alerts, at 24.65 s and 77.40 s.
 
 **Objective 5: a simulated progression.** The stent's effectiveness fell from 0.90 to 0.25 over 120 s, and residual narrowing rose from 8.4 % to 60.0 %. The pressure-drop ratio rose from 1.063 to 6.706 over the same run, and the overall status moved through both thresholds while the run was live (Table 8.6).
 
