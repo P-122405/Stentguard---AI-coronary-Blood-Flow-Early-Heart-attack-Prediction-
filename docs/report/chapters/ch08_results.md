@@ -179,7 +179,7 @@ Fig. 8.9 shows the monitor at 02:00, when the progression has reached its final 
 
 ## 8.4 Discussion: the healthy and mild boundary
 
-Almost all of the classifier's test error lies in one place. Of the 387 test windows, 30 are wrong, and every one of them is a confusion between the healthy and mild classes (Table 8.3). The moderate and severe classes are separated without error. This is expected from the labels. The healthy and mild classes meet at a 10 % narrowing, and between about 9 % and 11 % the signal of one class is close to the signal of the other. A window near the boundary can be classified either way. This report does not measure which features decide the choice.
+All of the classifier's test error lies in one place. Of the 387 test windows, 30 are wrong, and every one of them is a confusion between the healthy and mild classes (Table 8.3). The moderate and severe classes are separated without error. This is expected from the labels. The healthy and mild classes meet at a 10 % narrowing, and between about 9 % and 11 % the signal of one class is close to the signal of the other. A window near the boundary can be classified either way. This report does not measure which features decide the choice.
 
 Patient B shows the boundary in a live setting. Its residual narrowing of 12 % gives a pressure-drop ratio of 1.10, which is above the physics threshold of 1.08, so the physics status is deviating. Its label is mild, because 12 % is above the 10 % boundary. The classifier reports healthy at 0.68 confidence. This single live case illustrates the boundary errors in Table 8.3; it is not a test-set measurement.
 
