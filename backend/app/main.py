@@ -48,6 +48,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
 from backend.app.api.datasets import router as datasets_router
+from backend.app.api.frontend import register_frontend
 from backend.app.api.health import router as health_router
 from backend.app.api.metrics import router as metrics_router
 from backend.app.api.ml import router as ml_router
@@ -120,6 +121,11 @@ app.include_router(patients_router)
 app.include_router(procedures_router)
 app.include_router(vessels_router)
 app.include_router(monitoring_router)
+
+# Single-origin deployment: serve the production frontend build at "/" and
+# fall back to index.html for other non-API paths. Registered after every API
+# router so the API routes are matched first (see backend/app/api/frontend.py).
+register_frontend(app)
 
 
 @app.exception_handler(InferenceRequestError)

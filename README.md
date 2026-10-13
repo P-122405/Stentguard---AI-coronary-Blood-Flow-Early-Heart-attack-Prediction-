@@ -1,5 +1,7 @@
 # StentGuard
 
+**Quick start: run start.bat** on Windows, or ./start.sh on Linux or macOS. The script sets everything up on the first run, starts the app on one port, and opens the dashboard at http://127.0.0.1:8000. The interactive API reference is at http://127.0.0.1:8000/docs. Close the "StentGuard backend" window to stop it.
+
 **Intelligent Monitoring of Coronary Blood Flow**
 
 StentGuard is an academic/research software prototype that simulates,
@@ -58,9 +60,9 @@ design-rationale context.
 
 ## Current capabilities
 
-Every item below is exercised by an automated test: 1,694 backend, simulation
-and machine-learning tests (`tests/`) and 395 frontend tests
-(`frontend/src/`), all passing as of 2026-10-13 — see [Testing](#testing):
+Every item below is exercised by an automated test: 1,707 backend, simulation
+and machine-learning tests (`tests/`) and 399 frontend tests
+(`frontend/src/`), all passing as of the single-command release (v1.1) — see [Testing](#testing):
 
 - **Clinical record-keeping** — create/retrieve patients, procedures, and
   vessels (with lesions/stents), and a `MonitoringSession` lifecycle
@@ -152,7 +154,9 @@ and machine-learning tests (`tests/`) and 395 frontend tests
 | `tests/` | Unit, simulation-validation, dataset, ML, backend, and integration tests |
 | `docs/` | Architecture and methodology documentation |
 
-## Getting started
+## Development setup (separate frontend dev server)
+
+The quick start above runs the whole app from one port. The steps below are for working on the code: the backend and the Vite dev server run separately, with hot reload.
 
 Prerequisites: Ubuntu Linux, Python 3.11 or newer (developed and tested on 3.11.9), Node.js 24.11.1 / npm 11.6.2 (the versions on which the frontend tests passed on 2026-10-13).
 
@@ -330,8 +334,8 @@ npm run typecheck # tsc -b
 npm run build     # tsc -b && vite build
 ```
 
-As of 2026-10-13, `pytest` reports **1694 passed** (Python 3.11.9) and `npm test`
-(`frontend/`) reports **395 passed** (Node.js 24.11.1, npm 11.6.2; Windows 11) —
+As of the single-command release (v1.1), `pytest` reports **1707 passed** (Python 3.11.9) and `npm test`
+(`frontend/`) reports **399 passed** in 27 files (Node.js 24.11.1, npm 11.6.2; Windows 11) —
 a snapshot at the time this document was written, not a guaranteed count going
 forward.
 

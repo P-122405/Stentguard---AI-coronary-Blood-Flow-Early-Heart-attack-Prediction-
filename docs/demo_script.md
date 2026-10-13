@@ -26,23 +26,22 @@ D in a second browser tab, if time is short.
 
 ## Part 1 — Start and seed (before the audience arrives, or 0:00–0:40)
 
-**1. Start the backend and seed Patients A–E.**
-- **Do:** At the repository root, with the virtual environment active:
-  ```bash
-  python scripts/seed_demo_patients.py
-  uvicorn backend.app.main:app --reload
-  ```
-- **Screen:** The seed script lists the patients it created — five on a
-  fresh database, or only Patient E on one seeded before E existed;
-  running it twice creates no duplicates. Uvicorn serves on
-  `http://127.0.0.1:8000`.
+**1. Start the app with one command.**
+- **Do:** Double-click `start.bat` in the repository folder (Windows), or run
+  `./start.sh` on Linux or macOS. The first run installs the environment,
+  builds the dashboard, trains the model if it is missing, seeds the patients
+  and starts the backend. Later runs skip the steps that are already done.
+- **Screen:** The launcher prints one line for each step. Then the browser
+  opens `http://127.0.0.1:8000`, which serves the dashboard and the API from
+  one port. The seed step lists the patients it created; running it again
+  creates no duplicates.
 - **Say:** "Five synthetic patients, all with the same 80% lesion and a
   deployed stent. A to D differ in how well the stent opened the artery.
   Patient E's stent will re-narrow during monitoring."
 
-**2. Start the frontend.**
-- **Do:** In a second terminal: `cd frontend` then `npm run dev`, and open
-  `http://localhost:5173`.
+**2. Open the dashboard.**
+- **Do:** The browser opens by itself. If it does not, open
+  `http://127.0.0.1:8000`.
 - **Screen:** The disclaimer banner, the status strip (model
   `random_forest_v1`, dataset `0.1.0`), and the **Patients** list with five
   cards. Each card has a status badge — **✓ within healthy range (1.03x)**,
@@ -51,7 +50,7 @@ D in a second browser tab, if time is short.
   (1.06x)** under a **PROGRESSIVE** tag and the line "Simulated progression
   (time-compressed, synthetic): effectiveness 0.90 to 0.25 over 120 s
   (sigmoid)".
-- **Say:** "Nothing here is a real patient or a measurement. It is a
+**Say:** "Nothing here is a real patient or a measurement. It is a
   simulation and a classifier trained on synthetic data, and it is not a
   medical device."
 

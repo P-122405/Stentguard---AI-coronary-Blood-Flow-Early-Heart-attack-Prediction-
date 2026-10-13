@@ -1,0 +1,5 @@
+# Launcher scripts must keep their line endings on every checkout.
+start.sh text eol=lf
+*.sh text eol=lf
+start.bat text eol=crlf
+*.bat text eol=crlf

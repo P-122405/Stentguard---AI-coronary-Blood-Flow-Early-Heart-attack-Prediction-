@@ -25,11 +25,25 @@ import type {
 
 const DEFAULT_BASE_URL = "http://localhost:8000";
 
+/**
+ * Chooses the API base URL from the build mode and the configured value.
+ *
+ * - Production build (served by the backend itself): the page's own origin,
+ *   so the API is always called on the same host and port as the page.
+ * - Development (`npm run dev`): `VITE_API_BASE_URL` when set, otherwise the
+ *   FastAPI dev server's default, exactly as before.
+ *
+ * Pure, so the production and development branches can be tested directly.
+ */
+export function resolveApiBaseUrl(configured: string | undefined, isProduction: boolean, origin: string): string {
+  if (isProduction) return origin;
+  return typeof configured === "string" && configured.length > 0 ? configured : DEFAULT_BASE_URL;
+}
+
 /** Exported (not just used internally) so tests/components can display
  * or reason about which backend a given client instance targets. */
 export function getApiBaseUrl(): string {
-  const configured = import.meta.env.VITE_API_BASE_URL;
-  return typeof configured === "string" && configured.length > 0 ? configured : DEFAULT_BASE_URL;
+  return resolveApiBaseUrl(import.meta.env.VITE_API_BASE_URL, import.meta.env.PROD, window.location.origin);
 }
 
 function networkError(message: string): ApiError {

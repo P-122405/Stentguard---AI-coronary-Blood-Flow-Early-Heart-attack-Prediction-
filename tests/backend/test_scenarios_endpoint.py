@@ -144,9 +144,13 @@ def test_path_traversal_with_encoded_slashes_never_reaches_the_filesystem(client
     assert response.status_code == 404
 
 
-def test_path_traversal_single_segment_dotdot_returns_404(client):
+def test_path_traversal_single_segment_dotdot_never_returns_scenario_data(client):
+    # The HTTP client (and a browser) resolves "/scenarios/.." to "/" before the
+    # request reaches the server. "/" is now the dashboard, so the answer is the
+    # page, not a 404 and not scenario data.
     response = client.get("/scenarios/..")
-    assert response.status_code == 404
+    assert response.status_code in (200, 404)
+    assert "severity_pct" not in response.text
 
 
 def test_scenario_id_containing_slashes_cannot_select_a_real_file(client, monkeypatch):

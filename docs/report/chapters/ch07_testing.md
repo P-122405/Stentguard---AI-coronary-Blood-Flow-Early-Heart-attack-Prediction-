@@ -37,7 +37,7 @@ Table 7.1 gives the number of tests in each area. The Python counts were obtaine
 | Frontend (26 test files) | 395 |
 | Frontend type check | clean |
 
-The Python total of 1,694 is the sum of the five areas and the scaffold, and it is the figure that the README and the report use.
+The Python total of 1,694 is the sum of the five areas and the scaffold, and it is the figure that the README and the report use. Table 7.1 records the collection of 2026-10-13. At the single-command release (v1.1) the Python total is 1,707, because thirteen tests of the integrated app were added to the backend area (794 in total), and the frontend total is 399 in 27 test files, after four tests of the production base URL were added.
 
 ## 7.3 Verification runs
 

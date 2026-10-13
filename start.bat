@@ -1,0 +1,198 @@
+@echo off
+rem ============================================================================
+rem  StentGuard - one-command start (Windows).
+rem
+rem  Run from anywhere (double-click it, or type start.bat). It:
+rem    1. creates the Python virtual environment (.venv) and installs the
+rem       pinned packages from requirements-lock.txt, if not already done
+rem    2. builds the frontend (npm install, npm run build) if the build is
+rem       missing or older than the frontend source
+rem    3. regenerates the dataset and trains the model, if the trained model
+rem       is missing (never retrains an existing model)
+rem    4. seeds the five demonstration patients (safe to run every time)
+rem    5. starts the backend on http://127.0.0.1:8000 in its own window and
+rem       opens the dashboard in the browser
+rem ============================================================================
+setlocal EnableExtensions EnableDelayedExpansion
+
+rem Step 6: work from the repository root, whatever the current directory is.
+cd /d "%~dp0"
+set "APP_URL=http://127.0.0.1:8000"
+set "VENV_PY=.venv\Scripts\python.exe"
+
+echo.
+echo ============================================================
+echo  StentGuard - starting
+echo ============================================================
+
+rem ---------------------------------------------------------------- 1. Python
+echo.
+echo [1/5] Python environment
+if exist "%VENV_PY%" (
+    echo       Found .venv - skipping creation and install.
+    if not exist ".venv\.stentguard-installed" (
+        echo       The packages were not confirmed installed last time; installing again...
+        goto :install_packages
+    )
+    goto :after_python
+)
+
+call :find_python
+if errorlevel 1 goto :fail_python
+echo       Creating .venv with %PY_DESC% ...
+%PY_CMD% -m venv .venv
+if errorlevel 1 (
+    echo       [FAILED] Could not create the virtual environment in .venv.
+    goto :fail
+)
+
+:install_packages
+echo       Installing pinned packages from requirements-lock.txt (this can take a few minutes)...
+"%VENV_PY%" -m pip install --upgrade pip --quiet
+if errorlevel 1 (
+    echo       [FAILED] Could not upgrade pip inside .venv.
+    goto :fail
+)
+"%VENV_PY%" -m pip install -r requirements-lock.txt
+if errorlevel 1 (
+    echo       [FAILED] pip could not install requirements-lock.txt. The message above says which package.
+    goto :fail
+)
+> ".venv\.stentguard-installed" echo installed
+echo       Python packages installed.
+
+:after_python
+
+rem --------------------------------------------------------------- 2. Frontend
+echo.
+echo [2/5] Frontend build
+set "FRONTEND_STATE=fresh"
+if not exist "frontend\dist\index.html" set "FRONTEND_STATE=missing"
+if "!FRONTEND_STATE!"=="fresh" (
+    for /f "usebackq delims=" %%S in (`powershell -NoProfile -Command "$src = (Get-ChildItem -Path 'frontend\src' -Recurse -File | Measure-Object -Property LastWriteTime -Maximum).Maximum; $dist = (Get-Item 'frontend\dist\index.html').LastWriteTime; if ($src -gt $dist) { 'stale' } else { 'fresh' }"`) do set "FRONTEND_STATE=%%S"
+)
+if "!FRONTEND_STATE!"=="fresh" (
+    echo       Build is present and up to date - skipping.
+    goto :after_frontend
+)
+echo       Build is !FRONTEND_STATE!. Building the frontend...
+where npm >nul 2>nul
+if errorlevel 1 (
+    echo       [FAILED] npm was not found. Install Node.js 24 LTS from https://nodejs.org and run start.bat again.
+    goto :fail
+)
+pushd frontend
+if not exist "node_modules" (
+    echo       Installing frontend packages with npm install (first run only)...
+    call npm install
+    if errorlevel 1 (
+        popd
+        echo       [FAILED] npm install failed. The message above says why.
+        goto :fail
+    )
+)
+call npm run build
+if errorlevel 1 (
+    popd
+    echo       [FAILED] npm run build failed. The message above says why.
+    goto :fail
+)
+popd
+echo       Frontend built into frontend\dist.
+
+:after_frontend
+
+rem ---------------------------------------------------------- 3. Trained model
+echo.
+echo [3/5] Trained model
+if exist "models\random_forest_v1\model.joblib" (
+    echo       Trained model found - skipping training.
+    goto :after_model
+)
+echo       No trained model found. Generating the dataset (medium, seed 20260823)...
+"%VENV_PY%" -m scripts.generate_dataset --size medium --seed 20260823 --write
+if errorlevel 1 (
+    echo       [FAILED] Dataset generation failed. The message above says why.
+    goto :fail
+)
+echo       Training the model...
+"%VENV_PY%" -m scripts.train_baseline
+if errorlevel 1 (
+    echo       [FAILED] Training failed. The message above says why.
+    goto :fail
+)
+echo       Model trained and saved to models\random_forest_v1.
+
+:after_model
+
+rem ------------------------------------------------------- 4. Demo patients
+echo.
+echo [4/5] Demonstration patients
+"%VENV_PY%" scripts\seed_demo_patients.py
+if errorlevel 1 (
+    echo       [FAILED] Seeding the demonstration patients failed. The message above says why.
+    goto :fail
+)
+
+rem ------------------------------------------------- 5. Backend and browser
+echo.
+echo [5/5] Backend
+echo       Starting the backend in its own window (close that window to stop StentGuard)...
+start "StentGuard backend" /min cmd /k ""%VENV_PY%" -m uvicorn backend.app.main:app --host 127.0.0.1 --port 8000"
+set "WAIT_OK="
+for /l %%I in (1,1,60) do (
+    if not defined WAIT_OK (
+        powershell -NoProfile -Command "try { $r = Invoke-WebRequest -UseBasicParsing -Uri '%APP_URL%/health' -TimeoutSec 2; if ($r.StatusCode -eq 200) { exit 0 } else { exit 1 } } catch { exit 1 }" >nul 2>nul
+        if not errorlevel 1 set "WAIT_OK=yes"
+        if not defined WAIT_OK timeout /t 1 /nobreak >nul
+    )
+)
+if not defined WAIT_OK (
+    echo       [FAILED] The backend did not answer on %APP_URL% within 60 seconds.
+    echo       Look in the "StentGuard backend" window for the error.
+    goto :fail
+)
+echo       Backend is running. Opening the dashboard...
+start "" "%APP_URL%"
+
+echo.
+echo ============================================================
+echo  StentGuard is running at %APP_URL%
+echo  To stop it, close the "StentGuard backend" window.
+echo ============================================================
+echo.
+pause
+exit /b 0
+
+rem ============================================================ helpers
+:find_python
+set "PY_CMD="
+set "PY_DESC="
+py -3.11 -c "import sys" >nul 2>nul
+if not errorlevel 1 (
+    set "PY_CMD=py -3.11"
+    set "PY_DESC=Python 3.11 (py launcher)"
+    exit /b 0
+)
+python -c "import sys; raise SystemExit(0 if sys.version_info >= (3, 11) else 1)" >nul 2>nul
+if not errorlevel 1 (
+    set "PY_CMD=python"
+    set "PY_DESC=the python on PATH"
+    exit /b 0
+)
+exit /b 1
+
+:fail_python
+echo       [FAILED] Python 3.11 or newer was not found.
+echo       Install Python 3.11 from https://www.python.org/downloads/ (tick "Add python.exe to PATH"),
+echo       then run start.bat again.
+goto :fail
+
+:fail
+echo.
+echo ============================================================
+echo  StentGuard did not start. Fix the problem above and run start.bat again.
+echo ============================================================
+echo.
+pause
+exit /b 1
