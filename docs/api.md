@@ -146,66 +146,134 @@ of every 0.8 s beat).
 
 ```json
 {
-  "t": 3.48,
-  "pressure": { "proximal": 118.2, "distal": 60.0 },
-  "flow": { "proximal": 4.1, "distal": 4.1 },
+  "t": 3.2600000000000002,
+  "pressure": {
+    "proximal": 61.91632463165562,
+    "distal": 60.0
+  },
+  "flow": {
+    "proximal": 2.363192399791636,
+    "distal": 2.363192399791636
+  },
   "geometry": {
     "baseline_radius_mm": 2.0,
-    "effective_radius_mm": 0.4,
+    "effective_radius_mm": 0.8799999999999999,
     "vessel_length_mm": 40.0,
     "stenosis_length_mm": 6.0
   },
   "ml_prediction": {
-    "flow_state": "severe",
-    "confidence": 0.91,
+    "flow_state": "moderate",
+    "confidence": 1.0,
     "disclaimer": "Not a medical device. This is a synthetic, physics-simulator-trained classification signal, never a diagnosis. Confidence is a model confidence signal, never a diagnostic probability or a claim of medical certainty."
   },
   "ml_available": true,
   "vessel_geometry": {
-    "points": [{ "s_frac": 0.0, "upper_x_mm": 0.0, "upper_y_mm": 2.0, "lower_x_mm": 0.0, "lower_y_mm": -2.0 }],
-    "stenosis_s_start_frac": 0.47,
-    "stenosis_s_end_frac": 0.53,
-    "stent_present": false,
-    "stent_effectiveness": null
+    "points": [
+      {
+        "s_frac": 0.0,
+        "upper_x_mm": -0.6609834311046997,
+        "upper_y_mm": 1.8876177854123588,
+        "lower_x_mm": 0.6609834311046997,
+        "lower_y_mm": -1.8876177854123588
+      },
+      "..."
+    ],
+    "stenosis_s_start_frac": 0.425,
+    "stenosis_s_end_frac": 0.575,
+    "stent_present": true,
+    "stent_effectiveness": 0.3
   },
-  "velocity": { "baseline_m_s": 0.326, "stenosis_m_s": 8.16 },
+  "velocity": {
+    "baseline_m_s": 0.1880568759520187,
+    "stenosis_m_s": 0.9713681609091877
+  },
   "reference": {
     "label": "Healthy reference (simulated)",
-    "pressure": { "proximal": 60.47, "distal": 60.0 },
-    "flow": { "proximal": 4.1, "distal": 4.1 },
-    "velocity": { "baseline_m_s": 0.326, "stenosis_m_s": 0.326 },
-    "geometry": { "baseline_radius_mm": 2.0, "effective_radius_mm": 2.0, "vessel_length_mm": 40.0, "stenosis_length_mm": 6.0 },
-    "vessel_geometry": { "points": ["..."], "stenosis_s_start_frac": null, "stenosis_s_end_frac": null, "stent_present": false, "stent_effectiveness": null }
-  },
-  "comparison": {
-    "pressure_difference_mmhg": 57.7,
-    "pressure_difference_pct": 95.4,
-    "flow_difference_ml_s": 0.0,
-    "flow_difference_pct": 0.0,
-    "patient_pressure_drop_mmhg": 58.2,
-    "reference_pressure_drop_mmhg": 0.47,
-    "pressure_drop_ratio": 123.8,
-    "ml_flow_state": "severe",
-    "ml_confidence": 0.91,
-    "status": "significantly deviating",
-    "pressure_drop_difference_mmhg": 57.7,
-    "stenosis_velocity_difference_m_s": 7.83,
-    "stenosis_velocity_ratio": 25.0,
-    "ml_agrees_with_status": true,
-    "summary": {
-      "patient_stenosis_pct": 80.0, "reference_stenosis_pct": 0.0, "stenosis_difference_pct_points": 80.0,
-      "patient_min_lumen_diameter_mm": 0.8, "reference_min_lumen_diameter_mm": 4.0, "min_lumen_diameter_difference_mm": -3.2,
-      "patient_lumen_area_mm2": 0.503, "reference_lumen_area_mm2": 12.566, "lumen_area_difference_mm2": -12.063,
-      "lumen_area_pct_of_reference": 4.0,
-      "patient_peak_pressure_drop_mmhg": 58.2, "reference_peak_pressure_drop_mmhg": 0.468,
-      "peak_pressure_drop_difference_mmhg": 57.7, "peak_pressure_drop_ratio": 124.4,
-      "patient_peak_stenosis_velocity_m_s": 5.57, "reference_peak_stenosis_velocity_m_s": 0.223,
-      "peak_stenosis_velocity_difference_m_s": 5.35, "peak_stenosis_velocity_ratio": 25.0,
-      "patient_resistance_pa_s_m3": 2.77e9, "reference_resistance_pa_s_m3": 2.23e7, "resistance_ratio": 124.4,
-      "within_healthy_range_max_ratio": 1.08, "deviating_max_ratio": 3.25
+    "pressure": {
+      "proximal": 60.394953010505134,
+      "distal": 60.0
+    },
+    "flow": {
+      "proximal": 2.363192399791636,
+      "distal": 2.363192399791636
+    },
+    "velocity": {
+      "baseline_m_s": 0.1880568759520187,
+      "stenosis_m_s": 0.1880568759520187
+    },
+    "geometry": {
+      "baseline_radius_mm": 2.0,
+      "effective_radius_mm": 2.0,
+      "vessel_length_mm": 40.0,
+      "stenosis_length_mm": 6.0
+    },
+    "vessel_geometry": {
+      "points": [
+        {
+          "s_frac": 0.0,
+          "upper_x_mm": -0.6609834311046997,
+          "upper_y_mm": 1.8876177854123588,
+          "lower_x_mm": 0.6609834311046997,
+          "lower_y_mm": -1.8876177854123588
+        },
+        "..."
+      ],
+      "stenosis_s_start_frac": null,
+      "stenosis_s_end_frac": null,
+      "stent_present": false,
+      "stent_effectiveness": null
     }
   },
-  "ml_window_index": 4
+  "comparison": {
+    "pressure_difference_mmhg": 1.521371621150486,
+    "pressure_difference_pct": 2.519037676684437,
+    "flow_difference_ml_s": 0.0,
+    "flow_difference_pct": 0.0,
+    "patient_pressure_drop_mmhg": 1.916324631655617,
+    "reference_pressure_drop_mmhg": 0.39495301050513215,
+    "pressure_drop_ratio": 4.852031965029712,
+    "ml_flow_state": "moderate",
+    "ml_confidence": 1.0,
+    "status": "significantly deviating",
+    "pressure_drop_difference_mmhg": 1.5213716211504849,
+    "stenosis_velocity_difference_m_s": 0.783311284957169,
+    "stenosis_velocity_ratio": 5.165289256198348,
+    "ml_agrees_with_status": true,
+    "summary": {
+      "patient_stenosis_pct": 56.0,
+      "reference_stenosis_pct": 0.0,
+      "stenosis_difference_pct_points": 56.0,
+      "patient_min_lumen_diameter_mm": 1.7599999999999998,
+      "reference_min_lumen_diameter_mm": 4.0,
+      "min_lumen_diameter_difference_mm": -2.24,
+      "patient_lumen_area_mm2": 2.4328493509399354,
+      "reference_lumen_area_mm2": 12.566370614359172,
+      "lumen_area_difference_mm2": -10.133521263419237,
+      "lumen_area_pct_of_reference": 19.359999999999996,
+      "patient_peak_pressure_drop_mmhg": 2.270534116946562,
+      "reference_peak_pressure_drop_mmhg": 0.467955308891428,
+      "peak_pressure_drop_difference_mmhg": 1.802578808055134,
+      "peak_pressure_drop_ratio": 4.852031965029713,
+      "patient_peak_stenosis_velocity_m_s": 1.1509138446727971,
+      "reference_peak_stenosis_velocity_m_s": 0.2228169203286535,
+      "peak_stenosis_velocity_difference_m_s": 0.9280969243441436,
+      "peak_stenosis_velocity_ratio": 5.1652892561983474,
+      "patient_resistance_pa_s_m3": 108111481.97841054,
+      "reference_resistance_pa_s_m3": 22281692.032865345,
+      "resistance_ratio": 4.852031965029713,
+      "within_healthy_range_max_ratio": 1.08,
+      "deviating_max_ratio": 3.25
+    },
+    "progression": null,
+    "trend": {
+      "direction": "stable",
+      "rate_per_s": -2.758318073602873e-16,
+      "window_s": 3.22,
+      "next_threshold": null,
+      "seconds_to_next_threshold": null
+    }
+  },
+  "ml_window_index": 0
 }
 ```
 
@@ -305,7 +373,7 @@ monitoring session whose stent has progression fields (see
 heartbeat with that beat's scheduled stent effectiveness, through the same
 `_run_scenario` → `simulate_after_stent()` path, each changing residual
 narrowing by at most 1 percentage point (a schedule too fast for that is
-stretched). Patient E's 120 s plan is 152 steps, ~0.15 s, built in the sync
+stretched). Patient E's 120 s plan is 152 steps, measured at 0.27 to 0.33 s over six repeated builds on 2026-10-13, built in the sync
 start route (threadpool). The stream plays each step for one heartbeat and
 switches only at a heartbeat boundary, taken at the flow minimum of the
 simulated waveform; `t` keeps increasing; after the final value the last

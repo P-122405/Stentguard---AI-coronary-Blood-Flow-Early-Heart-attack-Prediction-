@@ -195,13 +195,18 @@ it describes, to floating-point tolerance, on the checks above.
 | [7] | Fung 1997 | textbook support for the Hagen–Poiseuille assumptions (Section 5.1) |
 | [8] | Nichols et al. 2011 | textbook support for the order of magnitude of the vessel parameters (Table 5.1) |
 
-## Items to be resolved
+## Items resolved in part 11d
+
+| Item | Resolution |
+|---|---|
+| Baseline radius 2.0 mm (Table 5.1) | Now stated as an order-of-magnitude choice. [21] (Dodge et al. 1992; DOI 10.1161/01.cir.86.1.232, verified on Crossref) is cited for measured lumen diameters; the default is not taken from it. |
+| Heart rate 75 bpm (Table 5.1) | 75 bpm is within the normal adult resting range of 60 to 100 bpm, stated in the table as a value within the range, not a quoted figure. Range cited to [22] (Mayo Clinic page, verified by search text; page not fetched). The Guyton and Hall textbook was looked for, but its resting-rate passage was not confirmed, so it is not cited. |
+| Blood viscosity 3.5 × 10⁻³ Pa·s (Table 5.1) | Stated as an order-of-magnitude choice. [23] (Ku 1997; DOI 10.1146/annurev.fluid.29.1.399, verified on Crossref) is cited for the context of arterial blood flow only. The 3–4 cP value is not confirmed by [23] in the abstract checked. |
+| Run split 196 / 43 / 41 | Re-derived 2026-10-13 from the persisted dataset metadata (280 runs: train 196, val 43, test 41) and by an in-memory regeneration of the dataset with the same result. Confirmed; no correction needed. The committed experiment manifest records case counts only. |
+| Access dates for [19] and [20] | Added: accessed Oct. 13, 2026. |
+
+## Items still open
 
 | Item | Status |
 |---|---|
-| [TODO: pinned citation for the baseline radius $r_0$ (2.0 mm)] | Table 5.1. Provenance is "literature-inspired, to be sourced" in the model documentation. Citations [7], [8] support the order of magnitude only. |
-| [TODO: pinned citation for the heart rate (75 bpm)] | Table 5.1. Literature-inspired typical resting value; no pinned citation. |
-| [TODO: pinned citation for the blood viscosity (3.5 × 10⁻³ Pa·s)] | Table 5.1. Literature-inspired whole-blood value; no pinned citation. |
-| Run split (196, 43, 41) | Not stated in Chapter 5; recorded in `docs/dataset_methodology.md` §14 and not re-derived in this run. |
-| ML scoring time (130 to 220 ms) | Documented, not re-measured for this report. |
-| Access dates for [19] and [20] | Chapter 2 reference entries; still to be filled. |
+| ML scoring time (130 to 220 ms) | Documented in the API reference and the simulation methodology, not re-measured for this report. |

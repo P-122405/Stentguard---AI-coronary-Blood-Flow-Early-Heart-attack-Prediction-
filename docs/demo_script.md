@@ -340,7 +340,7 @@ precomputes one step per heartbeat: each step is an ordinary run of the
 same simulator with that beat's effectiveness, through the same
 `simulate_after_stent()` path as every other session, and no step changes
 the residual narrowing by more than 1 percentage point. Patient E's 120 s
-plan is 152 steps and takes about 0.15 s. The time scale is arbitrary and
+plan is 152 steps and takes 0.27 to 0.33 s (six repeated builds, 2026-10-13). The time scale is arbitrary and
 compressed; nothing about it says how fast real restenosis happens
 (`docs/limitations.md`).
 
@@ -352,9 +352,9 @@ shape; the boundary is taken at the flow minimum, where flow is lowest and
 momentarily flat, and pressure drop and velocity at the narrowing are both
 proportional to flow. The jump a switch adds is therefore small: across the
 whole of Patient E's progression at 25 frames per second, the largest jump
-at a switch is about 16% of the largest frame-to-frame jump inside one
-heartbeat (pressure 0.043 vs 0.281 mmHg; velocity at the narrowing 0.019
-vs 0.124 m/s). A test asserts it never exceeds the in-beat jump.
+at a switch is about 15% of the largest frame-to-frame jump inside one
+heartbeat (pressure 0.041 vs 0.276 mmHg; velocity at the narrowing 0.019
+vs 0.123 m/s; measured on 2026-10-13 by docs/report/measurements/switch_jump.py). A test asserts it never exceeds the in-beat jump.
 
 **Q16. What does the trend estimate mean, and what does it not mean?**
 It is the slope of the pressure-drop ratio over the last 10 simulated

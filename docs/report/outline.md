@@ -113,7 +113,7 @@ what StentGuard does, it points to the repo docs below.
 
 ### 3.1 Hardware requirements
 - The repo does not specify hardware. Record the development machine: Windows 11 Home (this project's development environment). Fill in CPU and RAM.
-- Measured load figures to quote: one simulation ≈ 2 ms (`PROJECT_CONTEXT.md` §4); Patient E's 152-step progression plan builds in ≈ 0.15 s (`docs/api.md` "Simulated progression"); stream emits at 25 Hz (`backend/app/services/simulation_stream.py`, `BACKEND_EMIT_HZ = 25.0`).
+- Measured load figures to quote: one simulation 1.4 to 2.1 ms (measured 2026-10-13) (`PROJECT_CONTEXT.md` §4); Patient E's 152-step progression plan builds in 0.27 to 0.33 s (measured 2026-10-13) (`docs/api.md` "Simulated progression"); stream emits at 25 Hz (`backend/app/services/simulation_stream.py`, `BACKEND_EMIT_HZ = 25.0`).
 
 ### 3.2 Software requirements
 - Table 3.1 from `PROJECT_CONTEXT.md` §2 and `pyproject.toml`: Python ≥ 3.11 (developed on 3.11.9), FastAPI ≥ 0.110, Uvicorn ≥ 0.27, Pydantic ≥ 2.6, scikit-learn ≥ 1.4, pyarrow ≥ 15, joblib ≥ 1.3, PyYAML ≥ 6, SQLite via stdlib `sqlite3`.
@@ -174,7 +174,7 @@ what StentGuard does, it points to the repo docs below.
 - No ORM, hand-written migration guarded by `PRAGMA table_info` (`PROJECT_CONTEXT.md` §6).
 
 ### 4.5 API design
-- Table 4.1 (routes) from `PROJECT_CONTEXT.md` §5, checked against `backend/app/api/*.py` (11 router modules).
+- Table 4.1 (routes) from `PROJECT_CONTEXT.md` §5, checked against `backend/app/api/*.py` (10 router modules).
 - WebSocket contract: control messages `pause` / `resume` / `stop`; close codes 4404 / 4409 (`docs/api.md` "WS /simulation/{session_id}/stream").
 - StreamFrame fields incl. `reference`, `comparison`, `comparison.trend`, `comparison.progression` (`docs/api.md`; `backend/app/schemas/simulation.py`).
 - Error convention: domain `ValueError` / `KeyError` subclasses mapped to HTTP codes in routers (`PROJECT_CONTEXT.md` §10).

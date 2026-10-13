@@ -105,14 +105,26 @@ probability," *Mon. Weather Rev.*, vol. 78, no. 1, pp. 1–3, 1950.
 ## Software frameworks
 
 [19] S. Ramírez, "FastAPI." [Online]. Available:
-https://fastapi.tiangolo.com/ (accessed DD Mon. 2026).
+https://fastapi.tiangolo.com/ (accessed Oct. 13, 2026).
 
 [20] Meta Platforms, Inc., "React." [Online]. Available: https://react.dev/
-(accessed DD Mon. 2026).
+(accessed Oct. 13, 2026).
+
+## Physiological parameters
+
+[21] J. T. Dodge, Jr., B. G. Brown, E. L. Bolson, and H. T. Dodge, "Lumen diameter of normal human coronary arteries. Influence of age, sex, anatomic variation, and left ventricular hypertrophy or dilation," *Circulation*, vol. 86, no. 1, pp. 232–246, 1992, doi: 10.1161/01.cir.86.1.232.
+
+[22] Mayo Clinic, "Heart rate: What's normal?" [Online]. Available:
+https://www.mayoclinic.org/healthy-lifestyle/fitness/expert-answers/heart-rate/faq-20057979
+(accessed Oct. 13, 2026). Used for the normal adult resting range of 60 to 100 beats per minute.
+
+[23] D. N. Ku, "Blood flow in arteries," *Annu. Rev. Fluid Mech.*, vol. 29, pp. 399–434, 1997, doi: 10.1146/annurev.fluid.29.1.399.
 
 ---
 
-**Count:** 20 references; 0 marked VERIFY.
+**Count:** 23 references; 0 marked VERIFY.
+
+**Verification log (2026-10-13, Chapter 5 citations).** [21] was checked against its Crossref record (DOI 10.1161/01.cir.86.1.232): authors, title, volume, issue and pages. [23] was checked against its Crossref record (DOI 10.1146/annurev.fluid.29.1.399). [22] was checked by search-result text from the Mayo Clinic page, which states the 60 to 100 bpm range; the page itself could not be fetched in this session. The Guyton and Hall textbook was looked for but its resting-rate passage and ISBN were not confirmed, so it is not cited. The 3.5 cP viscosity value is not confirmed by [23] in the abstract that was checked; [23] is cited for the context of arterial blood flow only.
 
 **Verification log (2026-10-13).** [6] was the only entry marked VERIFY.
 Its authors, title, venue, volume, issue and pages were confirmed on its
@@ -125,7 +137,7 @@ synthetically generated anatomies with a reduced-order model) were checked
 against abstracts or secondary summaries. Chapter 2 cites nothing from these
 papers beyond those facts.
 
-**Where each is planned to be cited** (see `docs/report/outline.md`):
+**Where each is planned to be cited** (see `docs/report/outline.md`; [21]–[23] are cited in Chapter 5, Table 5.1):
 [1]–[2] Ch. 2.1, 2.2; [3]–[4] Ch. 2.1, 5.4 (contrast with the pressure-drop
 ratio); [5]–[6] Ch. 2.1, 5.6; [7]–[9] Ch. 2.2, 5.1; [10]–[14] Ch. 2.2,
 2.4, 9; [15]–[18] Ch. 2.3, 5.3, 8.1; [19]–[20] Ch. 3.2, 6.1.
