@@ -88,13 +88,13 @@ Table 5.1 gives the parameters used by the default vessel, their values and thei
 | $r_0$ | Baseline radius | 2.0 | mm | Order-of-magnitude choice; calibrated on 2026-08-23 | [21] reports measured lumen diameters of normal human coronary arteries; the default is not taken from it. [7], [8] support the order of magnitude |
 | $L$ | Vessel length | 40.0 | mm | Synthetic experiment | Model defaults |
 | $L_s$ | Lesion length | 6.0 | mm | Synthetic experiment | Model defaults |
-| HR | Heart rate | 75 | bpm | Not a quoted figure. Fox et al. [22] report rising risk above 60 bpm and a tachycardia threshold of 90 to 100 bpm; 75 bpm lies between these points | [22] |
+| HR | Heart rate | 75 | bpm | Model default, not a quoted norm. Adult resting norms differ between sources: [22] addresses what counts as a normal resting rate (its full text was not accessed), and [23] reports rising risk above 60 bpm and a tachycardia threshold of 90 to 100 bpm; 75 bpm lies between these points | [22], [23] |
 | $\bar{Q}$ | Mean flow | 2.0 | mL/s | Synthetic experiment; calibrated on 2026-08-23 | Model defaults; calibration record |
 | $\alpha$ | Waveform amplitude | 0.4 | — | Model assumption | Model defaults |
 | — | Simulated duration | 10.0 | s | Synthetic experiment | Model defaults |
 | — | Time step | 0.01 | s | Model assumption | Model defaults |
 | $P_{\mathrm{ref}}$ | Reference pressure | 60.0 | mmHg | Model assumption | Model defaults |
-| $\eta$ | Blood viscosity | 3.5 × 10⁻³ | Pa·s | Order-of-magnitude choice for whole-blood viscosity (about 3–4 cP) | [23] gives the context of arterial blood flow; the value is not taken from it |
+| $\eta$ | Blood viscosity | 3.5 × 10⁻³ | Pa·s | Order-of-magnitude choice for whole-blood viscosity (about 3–4 cP) | [24] gives the context of arterial blood flow; the value is not taken from it |
 | $e$ | Stent effectiveness (default) | 0.85 | — | Model assumption, used only as a default | Model defaults |
 
 The calibration of the baseline radius and the mean flow was made once, on 2026-08-23, by a parameter sweep. The sweep kept the equations unchanged and chose the values that gave plausible peak velocities at the narrowing. The numbers in this table are therefore illustrative and are not fitted to patient data. The table records the origin of every default, and the design records the choice.

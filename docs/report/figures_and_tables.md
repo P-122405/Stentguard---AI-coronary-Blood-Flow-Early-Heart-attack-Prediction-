@@ -164,6 +164,6 @@ which confirms the derivation.
 | `tests/backend` | 781 |
 | `tests/integration` | 50 |
 | `tests/test_scaffold.py` | 2 |
-| **pytest total** | **1,694** |
-| Frontend (Vitest, 26 files) | 395 |
+| **pytest total** | **1,707** |
+| Frontend (Vitest, 27 files) | 399 |
 | TypeScript typecheck / production build | clean / clean |

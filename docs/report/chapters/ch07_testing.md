@@ -23,21 +23,21 @@ Errors must not leak internal detail. Two backend tests check that an unexpected
 
 Table 7.1 gives the number of tests in each area. The Python counts were obtained by collecting the suite on 2026-10-13 without running it, and the frontend total is the count from the run described in Section 7.3.
 
-*Table 7.1 Automated test counts by area, collected on 2026-10-13.*
+*Table 7.1 Automated test counts by area, collected on 2026-10-14.*
 
 | Area | Tests |
 |---|---|
 | Simulation | 171 |
 | Datasets | 386 |
 | Machine learning | 304 |
-| Backend | 781 |
+| Backend | 794 |
 | Integration | 50 |
 | Scaffold | 2 |
-| Python total | 1,694 |
-| Frontend (26 test files) | 395 |
+| Python total | 1,707 |
+| Frontend (27 test files) | 399 |
 | Frontend type check | clean |
 
-The Python total of 1,694 is the sum of the five areas and the scaffold, and it is the figure that the README and the report use. Table 7.1 records the collection of 2026-10-13. At the single-command release (v1.1) the Python total is 1,707, because thirteen tests of the integrated app were added to the backend area (794 in total), and the frontend total is 399 in 27 test files, after four tests of the production base URL were added.
+The Python total of 1,707 is the sum of the five areas and the scaffold, and it is the figure that the README and the report use. Table 7.1 records the collection of 2026-10-14. At the single-command release (v1.1) the Python total is 1,707, because thirteen tests of the integrated app were added to the backend area (794 in total), and the frontend total is 399 in 27 test files, after four tests of the production base URL were added.
 
 ## 7.3 Verification runs
 
@@ -47,8 +47,8 @@ Table 7.3 lists the verification runs made for this report, each with what was r
 
 | Run | What was run | What was measured | Result |
 |---|---|---|---|
-| Full backend suite | Ran all Python tests | 1,694 passed with 2 warnings, in 277 s | Pass, after the Part A documentation fixes |
-| Frontend suite | Ran the Vitest suite on Node.js 24.11.1 and npm 11.6.2 | 395 passed in 26 files | Pass |
+| Full backend suite | Ran all Python tests | 1,707 passed with 2 warnings, in 308 s | Pass |
+| Frontend suite | Ran the Vitest suite on Node.js 24.11.1 and npm 11.6.2 | 399 passed in 27 files | Pass |
 | Frontend type check | Ran the TypeScript project check | No errors | Clean |
 | Equation check | Ran the Chapter 5 equations against the code | 76 checks passed, none failed | Pass; no equation mismatch (Chapter 5) |
 | Dataset regeneration | Regenerated the medium dataset in memory with the committed seed | 280 runs; 280,280 raw rows; 2,758 feature rows; case split 167/37/36; run split 196/43/41 | Matches the recorded manifest and the persisted metadata |
