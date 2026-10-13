@@ -91,4 +91,4 @@ Table 3.3 lists the non-functional requirements and states, for each, how it is 
 | NFR7 | No leakage of the label into the features | Ground-truth columns are kept as metadata only, and a validation check raises an error if one reaches the feature matrix; splits are by case (Section 5.2). |
 | NFR8 | Accessible alerts | Banners use `role="alert"` and convey the level by icon, wording and border pattern as well as colour (Section 4.6). |
 | NFR9 | Bounded resource use | Measurements are written at most once per simulated second (`MEASUREMENT_RECORD_INTERVAL_S = 1.0`) and predictions only on change; the whole-session trace in the browser is bounded at 400 points (Section 4.4; Section 4.6). Measured backend peak: about 250 MB (Section 3.1.2). |
-| NFR10 | Testability | 1,707 backend, simulation and ML tests and 399 frontend tests, all passing on 2026-10-13, with a clean type check (Table 7.1). |
+| NFR10 | Testability | 1,708 backend, simulation and ML tests and 400 frontend tests, all passing on 2026-10-13, with a clean type check (Table 7.1). |

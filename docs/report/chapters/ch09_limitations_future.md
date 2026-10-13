@@ -24,7 +24,7 @@ This chapter states what the project cannot show. Section 9.1 groups the limitat
 
 ### 9.1.3 Validation
 
-**There is no physiological ground truth.** The project holds no measured pressure, flow or velocity from any real vessel with which to compare the model. The automated tests, 1,707 for the backend, simulation and machine-learning code and 399 for the frontend, show that the code behaves as its design states. They do not show that the design matches biology. The report therefore makes claims about the internal consistency of the model and its agreement with its stated equations, and it makes no claim about its accuracy in patients.
+**There is no physiological ground truth.** The project holds no measured pressure, flow or velocity from any real vessel with which to compare the model. The automated tests, 1,708 for the backend, simulation and machine-learning code and 400 for the frontend, show that the code behaves as its design states. They do not show that the design matches biology. The report therefore makes claims about the internal consistency of the model and its agreement with its stated equations, and it makes no claim about its accuracy in patients.
 
 ### 9.1.4 Progression and trend
 

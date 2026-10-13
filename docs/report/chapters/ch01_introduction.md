@@ -54,7 +54,7 @@ The objectives below are stated as they were achieved; each is developed in the 
 3. **A flow-state classifier chosen by a fixed protocol.** To train three candidate classifiers with fixed hyperparameters, select one on the validation split alone, refit it, and evaluate it once on a held-out test split (Section 5.3). A Random Forest was selected.
 4. **A continuous, patient-linked monitor.** To record synthetic patients, vessels, lesions and stents in a database, derive each patient's simulation from those records, and stream it without a time limit beside a simulated healthy reference, with a per-frame comparison, a three-level status and alerts when the status changes (Chapter 4; Sections 5.4 and 5.5).
 5. **A simulated progression.** To let a stent's effectiveness decline along a prescribed, time-compressed schedule during monitoring, so that a change in narrowing, comparison status and classifier output can be demonstrated live, together with a trend estimate of the time to the next threshold (Section 5.6).
-6. **Verification and reproducibility.** To support every component with automated tests and to record the dataset and model runs so that they can be reproduced (Chapter 7; Appendix D). At the time of writing, 1,707 backend, simulation and machine-learning tests and 399 frontend tests passed (Table 7.1).
+6. **Verification and reproducibility.** To support every component with automated tests and to record the dataset and model runs so that they can be reproduced (Chapter 7; Appendix D). At the time of writing, 1,708 backend, simulation and machine-learning tests and 400 frontend tests passed (Table 7.1).
 
 ## 1.5 Scope
 
