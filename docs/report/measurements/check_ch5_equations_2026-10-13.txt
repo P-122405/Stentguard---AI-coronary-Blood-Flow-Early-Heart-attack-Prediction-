@@ -1,0 +1,128 @@
+== (5.1)-(5.9): full trajectory vs independent formulas
+PASS grid length at s=0.0
+PASS (5.4) R_extra exactly 0 at s=0  R_extra=0.0
+PASS (5.2) r_eff == r0 at s=0
+PASS grid length at s=4.0
+PASS grid length at s=10.0
+PASS grid length at s=25.0
+PASS grid length at s=50.0
+PASS grid length at s=56.0
+PASS grid length at s=80.0
+PASS grid length at s=95.0
+   max deviations over 8 scenarios x 1001 samples: {'flow': '2.22e-16', 'dP_total': '0.00e+00', 'dP_base': '0.00e+00', 'dP_extra': '0.00e+00', 'P_in': '1.82e-12', 'v_base': '0.00e+00', 'v_st': '0.00e+00'}
+PASS (5.6)-(5.9) flow, pressure, drops, velocities match formulas
+
+== Derived numbers (formulas) vs quoted values
+   R_base = 2.2282e+07 Pa s/m^3
+   healthy peak dP = 0.468 mmHg (quoted 0.47)
+PASS quoted healthy peak 0.47 mmHg
+   s=56.0: peak dP = 2.271 mmHg (quoted 2.27)
+PASS quoted peak at s=56.0
+   s=56.0: inlet-pressure difference from healthy at peak = 1.80 mmHg
+   inlet difference, unrounded: 1.8025788080551342
+PASS inlet difference about 1.8 mmHg (to 1 dp)
+
+== Pressure-drop ratio (5.17)/(5.18) vs code, and quoted patient ratios
+   patient A: formula R_total/R_base = 1.0266, code peak ratio = 1.0266, per-sample spread = 4.4e-16, quoted 1.03
+PASS patient A ratio matches formula
+PASS patient A quoted ratio (1.03) matches  formula rounds to 1.03
+PASS patient A ratio constant over the cycle
+   patient B: formula R_total/R_base = 1.1001, code peak ratio = 1.1001, per-sample spread = 4.4e-16, quoted 1.1
+PASS patient B ratio matches formula
+PASS patient B quoted ratio (1.1) matches  formula rounds to 1.1
+PASS patient B ratio constant over the cycle
+   patient C: formula R_total/R_base = 1.5515, code peak ratio = 1.5515, per-sample spread = 6.7e-16, quoted 1.55
+PASS patient C ratio matches formula
+PASS patient C quoted ratio (1.55) matches  formula rounds to 1.55
+PASS patient C ratio constant over the cycle
+   patient D: formula R_total/R_base = 4.8520, code peak ratio = 4.8520, per-sample spread = 2.7e-15, quoted 4.85
+PASS patient D ratio matches formula
+PASS patient D quoted ratio (4.85) matches  formula rounds to 4.85
+PASS patient D ratio constant over the cycle
+   patient E start: formula R_total/R_base = 1.0594, code peak ratio = 1.0594, per-sample spread = 4.4e-16, quoted 1.06
+PASS patient E start ratio matches formula
+PASS patient E start quoted ratio (1.06) matches  formula rounds to 1.06
+PASS patient E start ratio constant over the cycle
+
+   ratio at 10%: 1.0786 (rounds to 1.08); ratio at 50%: 3.2500 (rounds to 3.25)
+PASS threshold 1.08 is the ratio at 10%
+PASS threshold 3.25 is the ratio at 50%
+   stenosis where formula ratio = 1.08: 10.13%; = 3.25: 50.00%
+   status at 10% (code): within healthy range; at 50% (code): deviating
+PASS status bands at the code thresholds
+   D: area ratio (r_eff/r0)^2 = 19.36% (quoted 19.4); velocity ratio (r0/r_eff)^2 = 5.165 (quoted 5.17)
+
+== (5.10) stent residual
+PASS residual pre=80.0 e=0.9
+PASS residual pre=80.0 e=0.25
+PASS residual pre=80.0 e=0.85
+PASS residual pre=80.0 e=0.6
+PASS residual pre=80.0 e=0.95
+PASS residual pre=56.0 e=0.9
+PASS residual pre=56.0 e=0.25
+PASS residual pre=56.0 e=0.85
+PASS residual pre=56.0 e=0.6
+PASS residual pre=56.0 e=0.95
+PASS residual pre=50.0 e=0.9
+PASS residual pre=50.0 e=0.25
+PASS residual pre=50.0 e=0.85
+PASS residual pre=50.0 e=0.6
+PASS residual pre=50.0 e=0.95
+
+== (5.20)-(5.21) progression schedule
+   max |code - formula|: sigmoid 0.00e+00, linear 0.00e+00
+PASS sigmoid schedule matches (5.20)
+PASS linear schedule matches (5.20)
+PASS sigmoid endpoints 0 and 1
+PASS scheduled effectiveness (5.21) matches  max err 0.0e+00
+
+== (5.22)-(5.23) progression plan for Patient E
+   steps = 152 (quoted 152); plan build = 0.191 s (quoted ~0.15 s)
+PASS Patient E plan has 152 steps
+   largest residual step = 0.8783 pp (limit 1.0)
+PASS every step changes residual narrowing by <= 1 pp (5.22)
+PASS first residual = 80*(1-0.90) = 8%
+PASS final residual = 80*(1-0.25) = 60%  got 60.0000
+PASS residual non-decreasing (narrowing only grows)
+   effectiveness minus schedule at step starts: min 0.0000, max 0.0000
+PASS step effectiveness never below the schedule
+   beat offset (flow minimum) = 0.600 s (analytic 0.75 T = 0.600 s)
+PASS switch at flow minimum, 0.6 s (5.23)
+PASS switch times spaced one beat apart
+
+== (5.24)-(5.26) trend and hysteresis
+   rate code 0.010000 vs formula 0.010000; time-to-3.25 code 115.000 vs formula 115.000
+PASS (5.24) rate matches
+PASS (5.25) time-to-threshold matches
+PASS trend window is 10 s
+PASS warning constant is 30 s
+PASS enter/exit constants 0.001 / 0.0005
+PASS hysteresis rule (5.26) matches code for 11 cases
+
+== Replay loop segment (5.19)
+   loop start 1.60 s, cycles 10, length 8.00 s, end 9.60 s
+PASS loop = 10 cycles from 1.6 s (ends 9.6 s)
+PASS waveform periodic across the loop seam  dflow=1.9984014443252818e-15
+
+== Windowing
+   feature windows from one 75 bpm, 10 s run: 9
+PASS 9 windows from 75 bpm run (start 1.6 s, 1.6 s window, 0.8 s step)
+
+== Measured simulator call
+   run_simulation default scenario: 0.98 ms mean over 300 calls
+
+== (5.11) pulsatility index, (5.12) apportionment, (5.13) macro-F1, (5.14) selection, (5.19) loop map
+PASS (5.11) pulsatility index matches formula  max error 6.7e-16
+PASS (5.12) largest-remainder counts match formula for n = 0..599  mismatches at []
+PASS (5.13) macro-F1 equals mean per-class F1 (library and formula)  0.722327 vs 0.722327
+PASS (5.14) selection picks the highest macro-F1
+PASS (5.14) full tie resolves to the earlier candidate
+PASS (5.14) equal macro-F1 is broken by accuracy
+PASS (5.19) loop mapping matches formula past the first pass (off-boundary)  0 off-boundary mismatches; 24 sample-boundary cases
+PASS (5.19) wire time strictly increases across loops
+
+FAILURES: none
+
+== Timing repeats
+   plan build seconds (3 runs): [0.19, 0.179, 0.204]
+   run_simulation ms per call (3 x 300): [0.9, 0.952, 1.073]

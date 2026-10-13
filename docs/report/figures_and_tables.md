@@ -16,7 +16,7 @@ figure of Chapter 4). Image files are in `docs/report/figures/`.
   shown on screen: Patient E at 00:10–00:11, 00:30–00:31, 01:20–01:21 and
   02:02.
 - **Diagrams**: `architecture_detailed.png` and `data_flow_monitoring.png`
-  are new, drawn from the code (sources in `figures/src/*.svg`). The five
+  are new, drawn from the code (sources in `figures/src/*.svg`). They were rendered from the sources on 2026-10-13 with headless Edge, after the labels and footers were changed to remove repository paths. The five
   `stentguard-*.svg` files are copies of `docs/presentation_visuals/`, and
   `ml_*.svg` are copies of
   `experiments/exp_0.1.0_random_forest_v1/plots/`. Every SVG also has a PNG
@@ -34,11 +34,11 @@ figure of Chapter 4). Image files are in `docs/report/figures/`.
 | Fig. 1.1 | Coronary flow concept illustration (conceptual, not to scale) | `stentguard-coronary-flow-illustration.svg` / `.png` | `docs/presentation_visuals/` | 1.1 |
 | Fig. 1.2 | Healthy, stenosed and stented vessel states in the simplified model | `stentguard-vessel-scenarios.svg` / `.png` | `docs/presentation_visuals/` | 1.1, 5.1 |
 | Fig. 4.1 | High-level system architecture | `stentguard-architecture.svg` / `.png` | `docs/presentation_visuals/` | 4.1 |
-| Fig. 4.2 | As-built architecture at module level | `architecture_detailed.png` | `figures/src/architecture_detailed.svg` (from `PROJECT_CONTEXT.md` §3, `docs/architecture.md` §1–9) | 4.1, 4.2 |
-| Fig. 4.3 | Data flow of one monitoring session | `data_flow_monitoring.png` | `figures/src/data_flow_monitoring.svg` (from `PROJECT_CONTEXT.md` §4, `docs/architecture.md` §11) | 4.3 |
+| Fig. 4.2 | As-built architecture at module level | `architecture_detailed.png` | `figures/src/architecture_detailed.svg` (from `docs/architecture.md` §1–§9; labels and footer carry no repository paths) | 4.1, 4.2 |
+| Fig. 4.3 | Data flow of one monitoring session | `data_flow_monitoring.png` | `figures/src/data_flow_monitoring.svg` (from `docs/architecture.md` §11 and `docs/simulation_methodology.md` §4–§6) | 4.3 |
 | Fig. 4.4 | Add-patient form (patient, procedure, vessel, lesion, stent) | `fig_08_add_patient_form.png` | screenshot | 4.6 |
 | Fig. 5.1 | Methodology: offline data and model build, live scenario to dashboard | `stentguard-methodology.svg` / `.png` | `docs/presentation_visuals/` | 5.2 |
-| Fig. 5.2 | Simulated vessel narrowing close-up (schematic) | `stentguard-vessel-flow-closeup.svg` / `.png` | `docs/presentation_visuals/` | 5.1 |
+| Fig. 5.2 | Simulated vessel narrowing close-up (schematic) | `stentguard-vessel-flow-closeup.svg` / `.png` | `docs/presentation_visuals/` | 5.4 |
 | Fig. 8.1 | Random Forest feature importance (native, 17 features, validation split) | `ml_feature_importance.svg` / `.png` | `experiments/exp_0.1.0_random_forest_v1/plots/feature_importance.svg` | 8.1 |
 | Fig. 8.2 | Calibration curves, one-vs-rest (in-sample for the served model; see caption note) | `ml_calibration.svg` / `.png` | `experiments/exp_0.1.0_random_forest_v1/plots/calibration.svg`; caveat from `docs/ml_methodology.md` §7 | 8.1 |
 | Fig. 8.3 | Patient list with status badges and the PROGRESSIVE tag | `fig_01_patient_list.png` | screenshot | 8.2 |
@@ -54,16 +54,19 @@ figure of Chapter 4). Image files are in `docs/report/figures/`.
 | No. | Caption | Source | Chapter |
 |---|---|---|---|
 | Table 2.1 | Comparison of approaches to assessing a coronary stenosis | `docs/report/chapters/ch02_literature_survey.md` §2.5; references [3], [4], [14], [15]; `docs/limitations.md` | 2.5 |
-| Table 3.1 | Software stack and versions | `PROJECT_CONTEXT.md` §2; `pyproject.toml`; `frontend/package.json`; `README.md` "Getting started"; `requirements-lock.txt`; `docs/report/measurements/load_2026-10-13.md` (versions used) | 3.2 |
-| Table 3.2 | Functional requirements traced to routes and components | `PROJECT_CONTEXT.md` §5; `docs/api.md`; `frontend/src/components/` | 3.3 |
+| Table 3.1 | Software stack and versions | `pyproject.toml`; `frontend/package.json`; installed frontend packages; `requirements-lock.txt`; `README.md` "Getting started"; `docs/report/measurements/load_2026-10-13.md` (versions used) | 3.2 |
+| Table 3.2 | Functional requirements traced to routes and components | `backend/app/main.py`; `backend/app/api/*.py`; `docs/api.md`; `frontend/src/components/` | 3.3 |
 | Table 3.3 | Non-functional requirements and how each is enforced or measured | `docs/simulation_methodology.md` §5; `progression.py` `MAX_STEP_PP`; `docs/dataset_methodology.md` §8, §11; `AlertBanner.tsx`; `docs/report/measurements/load_2026-10-13.md` | 3.4 |
-| Table 4.1 | API routes (method, path, purpose) | `PROJECT_CONTEXT.md` §5, checked against `backend/app/api/*.py`; `docs/api.md` | 4.5, App. A |
-| Table 4.2 | Database tables and key columns | `backend/app/core/db.py` (authoritative, incl. stent progression columns); `PROJECT_CONTEXT.md` §6 | 4.4 |
+| Table 4.1 | Main modules of each package | `docs/architecture.md` §3; package directories | 4.2 |
+| Table 4.2 | Database tables, key columns and purpose | `backend/app/core/db.py` (authoritative, incl. stent progression columns) | 4.4 |
+| Table 4.3 | API routes grouped by resource (method, path, purpose); renumbered from 4.1 so that table numbers follow the order of the text | application's OpenAPI schema and WebSocket route, `backend/app/api/*.py`; `docs/api.md` | 4.5, App. A |
+| Table 4.4 | StreamFrame fields, grouped by block | `backend/app/schemas/simulation.py`; `docs/api.md` (WebSocket section) | 4.5 |
 | Table 5.1 | Model parameters, defaults and provenance tags | `docs/mathematical_model.md` §6 | 5.1 |
 | Table 5.2 | Synthetic severity classes (0–9, 10–49, 50–69, 70–99 %) | `docs/dataset_methodology.md` §3; `docs/mathematical_model.md` §7 | 5.2 |
 | Table 5.3 | Dataset sampling ranges and fixed parameters | `docs/dataset_methodology.md` §4 | 5.2 |
 | Table 5.4 | The 17 model features in five groups | `docs/ml_methodology.md` §3 | 5.3 |
-| Table 5.5 | Status thresholds on the pressure-drop ratio (1.08, 3.25) and trend constants (0.001/s enter, 0.0005/s exit, 30 s warning) | `backend/app/services/comparison.py`; `progression.py`; `simulation_stream.py` | 5.4, 5.6 |
+| Table 5.5 | Status thresholds on the pressure-drop ratio (1.08, 3.25), status bands and the classifier classes that map to them | `backend/app/services/comparison.py`; `docs/report/measurements/check_ch5_equations.py` | 5.4 |
+| Table 5.6 | Progression, trend and streaming constants (k, step limit, trend window and rates, warning horizon, frame rate, loop) | `backend/app/services/progression.py`; `backend/app/services/simulation_stream.py`; `datasets/stentguard_datasets/windowing.py` | 5.6 |
 | Table 7.1 | Automated test counts by area | collected 2026-10-13 (below) | 7.2 |
 | Table 7.2 | Sample test cases | test files listed in `outline.md` §7.4 | 7.4 |
 | Table 7.3 | Verification runs | `outline.md` §7.3 | 7.3 |
@@ -136,13 +139,15 @@ which confirms the derivation.
 **Table 8.6 — Patient E timeline**: copy the table in `docs/demo_script.md`
 Part 4 unchanged (19 rows, 00:00 to 02:30).
 
-**Table 4.1 — API routes**: 33 rows from `PROJECT_CONTEXT.md` §5 (matches the 33 route decorators in `backend/app/api/*.py`; REST and
-WebSocket), grouped as: health and scenarios; simulation and stream; metrics,
-ML and datasets; patients, procedures and vessels; monitoring.
+**Table 4.3 — API routes**: 33 rows (32 HTTP operations and one WebSocket route), listed from the OpenAPI schema on 2026-10-13, grouped by resource as in Chapter 4.
 
 **Table 4.2 — Database tables**: `patients`, `procedures`, `vessels`,
 `lesions`, `stents`, `monitoring_sessions`, `measurements`, `predictions`,
 `events`, with the key columns from `backend/app/core/db.py`.
+
+**Table 4.1 — Main modules**: one table covering the five packages, with the main modules and the responsibility of each.
+
+**Table 4.4 — StreamFrame**: fields and blocks as in `backend/app/schemas/simulation.py`; the patient's readings are the top-level fields, the healthy reference is the `reference` block, and the progression and trend are nested in `comparison`.
 
 **Table 7.1 — Test counts (2026-10-13)**
 

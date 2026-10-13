@@ -11,26 +11,26 @@
 
   <!-- Frontend -->
   <rect x="40" y="100" width="1520" height="200" rx="14" fill="#e8f1fb" stroke="#4a78b5" stroke-width="2"/>
-  <text x="60" y="128" font-size="17" font-weight="700" fill="#1f4e8c">FRONTEND · React 18 + TypeScript + Vite (frontend/src)</text>
+  <text x="60" y="128" font-size="17" font-weight="700" fill="#1f4e8c">FRONTEND · React 18 + TypeScript + Vite</text>
   <g font-size="14" fill="#102a43">
     <rect x="60" y="145" width="230" height="62" rx="8" fill="#fff" stroke="#4a78b5"/>
-    <text x="72" y="170" font-weight="600">PatientList.tsx</text><text x="72" y="192">patient cards + status badge</text>
+    <text x="72" y="170" font-weight="600">PatientList</text><text x="72" y="192">patient cards + status badge</text>
     <rect x="305" y="145" width="250" height="62" rx="8" fill="#fff" stroke="#4a78b5"/>
-    <text x="317" y="170" font-weight="600">SimulationPanel.tsx</text><text x="317" y="192">list view → analysis view</text>
+    <text x="317" y="170" font-weight="600">SimulationPanel</text><text x="317" y="192">list view → analysis view</text>
     <rect x="570" y="145" width="250" height="62" rx="8" fill="#fff" stroke="#4a78b5"/>
-    <text x="582" y="170" font-weight="600">VesselCanvas.tsx</text><text x="582" y="192">Canvas 2D: patient + reference</text>
+    <text x="582" y="170" font-weight="600">VesselCanvas</text><text x="582" y="192">Canvas 2D: patient + reference</text>
     <rect x="835" y="145" width="250" height="62" rx="8" fill="#fff" stroke="#4a78b5"/>
-    <text x="847" y="170" font-weight="600">MetricsPanel.tsx</text><text x="847" y="192">inline-SVG charts</text>
+    <text x="847" y="170" font-weight="600">MetricsPanel</text><text x="847" y="192">inline-SVG charts</text>
     <rect x="1100" y="145" width="215" height="62" rx="8" fill="#fff" stroke="#4a78b5"/>
-    <text x="1112" y="170" font-weight="600">ComparisonPanel.tsx</text><text x="1112" y="192">status, trend, clock</text>
+    <text x="1112" y="170" font-weight="600">ComparisonPanel</text><text x="1112" y="192">status, trend, clock</text>
     <rect x="1330" y="145" width="210" height="62" rx="8" fill="#fff" stroke="#4a78b5"/>
-    <text x="1342" y="170" font-weight="600">AlertBanner.tsx</text><text x="1342" y="192">status-change alerts</text>
+    <text x="1342" y="170" font-weight="600">AlertBanner</text><text x="1342" y="192">status-change alerts</text>
     <rect x="60" y="222" width="360" height="62" rx="8" fill="#fff" stroke="#4a78b5"/>
-    <text x="72" y="247" font-weight="600">ClinicalContextPanel.tsx</text><text x="72" y="269">Add patient: patient/procedure/vessel/lesion/stent</text>
+    <text x="72" y="247" font-weight="600">ClinicalContextPanel</text><text x="72" y="269">Add patient: patient/procedure/vessel/lesion/stent</text>
     <rect x="435" y="222" width="520" height="62" rx="8" fill="#fff" stroke="#4a78b5"/>
     <text x="447" y="247" font-weight="600">hooks: useSimulation · useSimulationStream · useSessionTrace</text><text x="447" y="269">session state machine, WebSocket, whole-session trace</text>
     <rect x="970" y="222" width="570" height="62" rx="8" fill="#fff" stroke="#4a78b5"/>
-    <text x="982" y="247" font-weight="600">api/client.ts · api/coreClient.ts · api/types.ts</text><text x="982" y="269">typed REST wrappers, mirrors of the Pydantic schemas</text>
+    <text x="982" y="247" font-weight="600">API client · core client · typed contracts</text><text x="982" y="269">typed REST wrappers, mirrors of the Pydantic schemas</text>
   </g>
 
   <!-- arrows FE <-> BE -->
@@ -41,31 +41,31 @@
 
   <!-- Backend -->
   <rect x="40" y="355" width="1520" height="330" rx="14" fill="#eef7ee" stroke="#4c8c4a" stroke-width="2"/>
-  <text x="60" y="383" font-size="17" font-weight="700" fill="#2e6b2c">BACKEND · FastAPI (backend/app)</text>
+  <text x="60" y="383" font-size="17" font-weight="700" fill="#2e6b2c">BACKEND · FastAPI</text>
   <g font-size="14" fill="#102a43">
     <rect x="60" y="398" width="1480" height="52" rx="8" fill="#fff" stroke="#4c8c4a"/>
-    <text x="72" y="420" font-weight="600">api/ routers</text>
+    <text x="72" y="420" font-weight="600">API routers</text>
     <text x="72" y="440">health · scenarios · simulation (REST + WS /simulation/{id}/stream) · metrics · ml · datasets · patients · procedures · vessels · monitoring</text>
 
     <rect x="60" y="465" width="300" height="96" rx="8" fill="#fff" stroke="#4c8c4a"/>
-    <text x="72" y="490" font-weight="600">clinical_scenario.py</text><text x="72" y="512">SQLite vessel + lesion +</text><text x="72" y="532">deployed stent → ScenarioConfig</text>
+    <text x="72" y="490" font-weight="600">clinical scenario builder</text><text x="72" y="512">SQLite vessel + lesion +</text><text x="72" y="532">deployed stent → ScenarioConfig</text>
     <rect x="375" y="465" width="320" height="96" rx="8" fill="#fff" stroke="#4c8c4a"/>
-    <text x="387" y="490" font-weight="600">simulation_session.py</text><text x="387" y="512">SimulationSessionStore (in-memory):</text><text x="387" y="532">patient run + healthy reference run</text><text x="387" y="552">+ optional progression plan</text>
+    <text x="387" y="490" font-weight="600">simulation session store</text><text x="387" y="512">SimulationSessionStore (in-memory):</text><text x="387" y="532">patient run + healthy reference run</text><text x="387" y="552">+ optional progression plan</text>
     <rect x="710" y="465" width="300" height="96" rx="8" fill="#fff" stroke="#4c8c4a"/>
-    <text x="722" y="490" font-weight="600">healthy_reference.py</text><text x="722" y="512">same vessel, 0% stenosis,</text><text x="722" y="532">no stent</text>
+    <text x="722" y="490" font-weight="600">healthy reference</text><text x="722" y="512">same vessel, 0% stenosis,</text><text x="722" y="532">no stent</text>
     <rect x="1025" y="465" width="250" height="96" rx="8" fill="#fff" stroke="#4c8c4a"/>
-    <text x="1037" y="490" font-weight="600">progression.py</text><text x="1037" y="512">schedule, one step per</text><text x="1037" y="532">heartbeat, trend (hysteresis)</text>
+    <text x="1037" y="490" font-weight="600">progression</text><text x="1037" y="512">schedule, one step per</text><text x="1037" y="532">heartbeat, trend (hysteresis)</text>
     <rect x="1290" y="465" width="250" height="96" rx="8" fill="#fff" stroke="#4c8c4a"/>
-    <text x="1302" y="490" font-weight="600">comparison.py</text><text x="1302" y="512">ratio vs reference;</text><text x="1302" y="532">thresholds 1.08 / 3.25</text>
+    <text x="1302" y="490" font-weight="600">comparison</text><text x="1302" y="512">ratio vs reference;</text><text x="1302" y="532">thresholds 1.08 / 3.25</text>
 
     <rect x="60" y="575" width="420" height="96" rx="8" fill="#fff" stroke="#4c8c4a"/>
-    <text x="72" y="600" font-weight="600">simulation_stream.py</text><text x="72" y="622">continuous replay (whole cardiac cycles), frame</text><text x="72" y="642">building, ML per window, throttled SQLite writes,</text><text x="72" y="662">stop on disconnect</text>
+    <text x="72" y="600" font-weight="600">stream service</text><text x="72" y="622">continuous replay (whole cardiac cycles), frame</text><text x="72" y="642">building, ML per window, throttled SQLite writes,</text><text x="72" y="662">stop on disconnect</text>
     <rect x="495" y="575" width="320" height="96" rx="8" fill="#fff" stroke="#4c8c4a"/>
-    <text x="507" y="600" font-weight="600">inference.py</text><text x="507" y="622">InferenceService singleton:</text><text x="507" y="642">frozen Random Forest, 17 features</text>
+    <text x="507" y="600" font-weight="600">inference service</text><text x="507" y="622">InferenceService singleton:</text><text x="507" y="642">frozen Random Forest, 17 features</text>
     <rect x="830" y="575" width="340" height="96" rx="8" fill="#fff" stroke="#4c8c4a"/>
-    <text x="842" y="600" font-weight="600">*_repository.py (sqlite3, no ORM)</text><text x="842" y="622">patient · procedure · vessel ·</text><text x="842" y="642">monitoring (measurements,</text><text x="842" y="662">predictions, events)</text>
+    <text x="842" y="600" font-weight="600">repositories (sqlite3, no ORM)</text><text x="842" y="622">patient · procedure · vessel ·</text><text x="842" y="642">monitoring (measurements,</text><text x="842" y="662">predictions, events)</text>
     <rect x="1185" y="575" width="355" height="96" rx="8" fill="#fff" stroke="#4c8c4a"/>
-    <text x="1197" y="600" font-weight="600">patient_overview.py · scenario_registry.py</text><text x="1197" y="622">patient list rows (status, narrowing);</text><text x="1197" y="642">5 preset scenarios validated at startup</text>
+    <text x="1197" y="600" font-weight="600">patient overview · scenario registry</text><text x="1197" y="622">patient list rows (status, narrowing);</text><text x="1197" y="642">5 preset scenarios validated at startup</text>
   </g>
 
   <!-- arrows BE -> packages -->
@@ -77,22 +77,22 @@
   <text x="60" y="768" font-size="17" font-weight="700" fill="#8a5a12">CORE PYTHON PACKAGES (no HTTP code)</text>
   <g font-size="14" fill="#102a43">
     <rect x="60" y="780" width="420" height="58" rx="8" fill="#fff" stroke="#b5832e"/>
-    <text x="72" y="803" font-weight="600">simulation/stentguard_sim</text><text x="72" y="825">0D algebraic model: Hagen–Poiseuille resistance, stent</text>
+    <text x="72" y="803" font-weight="600">simulation package</text><text x="72" y="825">0D algebraic model: Hagen–Poiseuille resistance, stent</text>
     <rect x="495" y="780" width="530" height="58" rx="8" fill="#fff" stroke="#b5832e"/>
-    <text x="507" y="803" font-weight="600">datasets/stentguard_datasets · ml/stentguard_ml</text><text x="507" y="825">windowing + 17 features · training, selection, persistence</text>
+    <text x="507" y="803" font-weight="600">dataset and ML packages</text><text x="507" y="825">windowing + 17 features · training, selection, persistence</text>
   </g>
 
   <!-- Storage -->
   <rect x="1060" y="740" width="500" height="230" rx="14" fill="#f3eefa" stroke="#7a55a8" stroke-width="2"/>
   <text x="1080" y="768" font-size="17" font-weight="700" fill="#5b3a85">STORAGE</text>
   <g font-size="14" fill="#102a43">
-    <text x="1080" y="798" font-weight="600">data/core/stentguard_core.sqlite3</text><text x="1080" y="818">patients … stents, monitoring_sessions, measurements, predictions, events</text>
-    <text x="1080" y="850" font-weight="600">models/random_forest_v1/</text><text x="1080" y="870">model.joblib + manifest.json (frozen)</text>
-    <text x="1080" y="902" font-weight="600">config/scenarios/*.yaml</text><text x="1080" y="922">5 preset scenarios</text>
-    <text x="1080" y="952" font-weight="600">experiments/</text><text x="1180" y="952">manifests, metrics.json, plots</text>
+    <text x="1080" y="798" font-weight="600">SQLite database file</text><text x="1080" y="818">patients … stents, monitoring_sessions, measurements, predictions, events</text>
+    <text x="1080" y="850" font-weight="600">frozen model artifact</text><text x="1080" y="870">model.joblib + manifest.json (frozen)</text>
+    <text x="1080" y="902" font-weight="600">scenario configuration files</text><text x="1080" y="922">5 preset scenarios</text>
+    <text x="1080" y="952" font-weight="600">experiments</text><text x="1180" y="952">manifests, metrics.json, plots</text>
   </g>
   <line x1="1310" y1="687" x2="1310" y2="736" stroke="#37474f" stroke-width="2.5" marker-end="url(#a)"/>
   <text x="1322" y="717" font-size="13" fill="#37474f">reads / writes</text>
 
-  <text x="40" y="985" font-size="13" fill="#52606d">Sources: PROJECT_CONTEXT.md §3; docs/architecture.md §1–§9; backend/app/services/*.py. In-memory session store is lost on backend restart (docs/limitations.md).</text>
+  <text x="40" y="985" font-size="13" fill="#52606d">Synthetic, non-clinical research prototype. In-memory session store is lost on backend restart. Source map: Appendix D.</text>
 </svg>

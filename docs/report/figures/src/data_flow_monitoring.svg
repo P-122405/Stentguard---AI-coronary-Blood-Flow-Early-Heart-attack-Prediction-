@@ -49,7 +49,7 @@
     <rect x="60" y="480" width="300" height="70" rx="8" fill="#fff" stroke="#4a78b5"/>
     <text x="72" y="505" font-weight="600">4. Open WebSocket</text><text x="72" y="527">WS /simulation/{id}/stream</text>
     <rect x="420" y="470" width="380" height="250" rx="8" fill="#fff" stroke="#4c8c4a"/>
-    <text x="432" y="495" font-weight="600">5. simulation_stream, every tick (25 Hz)</text>
+    <text x="432" y="495" font-weight="600">5. stream service, every tick (25 Hz)</text>
     <text x="432" y="520">• pick the sample for elapsed time</text>
     <text x="446" y="540">(whole-cycle loop / progression step)</text>
     <text x="432" y="562">• readings: pressure, flow, velocity,</text>
@@ -86,5 +86,5 @@
     <text x="432" y="785" font-weight="600">8. Stop / back / close tab</text><text x="432" y="807">session stopped; monitoring session</text><text x="432" y="829">gets an end time (disconnect also</text><text x="432" y="851">stops it)</text>
     <line x1="360" y1="815" x2="415" y2="815" stroke="#37474f" stroke-width="2" marker-end="url(#a)"/>
   </g>
-  <text x="40" y="985" font-size="13" fill="#52606d">Sources: PROJECT_CONTEXT.md §4; docs/architecture.md §11; docs/simulation_methodology.md §4–§6; backend/app/services/simulation_stream.py.</text>
+  <text x="40" y="985" font-size="13" fill="#52606d">Synthetic, non-clinical research prototype. Source map: Appendix D.</text>
 </svg>

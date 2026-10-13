@@ -1,0 +1,49 @@
+# Appendix D — Source map
+
+This appendix records, for each section of the report, the repository files that implement it or document it. The chapter text refers to this appendix in place of file paths. Paths are relative to the repository root. Files under `docs/report/` belong to the report itself, and the rest belong to the software.
+
+*Table D.1 Report sections and the repository files that implement or document them.*
+
+| Report section | Repository files |
+|---|---|
+| 1.1 Background | `frontend/src/components/DisclaimerBanner.tsx`; `docs/presentation_visuals/stentguard-coronary-flow-illustration.svg`; `docs/presentation_visuals/stentguard-vessel-scenarios.svg` |
+| 1.2 Motivation | `docs/STENTGUARD_ARCHITECTURE_DRAFT.md` §2 and §3; `docs/architecture.md` §1; `docs/report/measurements/load_2026-10-13.md`; `docs/report/measurements/check_ch5_equations.py` |
+| 1.3 Problem statement | `docs/STENTGUARD_ARCHITECTURE_DRAFT.md` §4 and §6; `docs/mathematical_model.md` §5 |
+| 1.4 Objectives | `README.md` "What's implemented"; `simulation/stentguard_sim/`; `datasets/stentguard_datasets/`; `ml/stentguard_ml/training/model_selection.py`; `backend/app/services/simulation_stream.py`, `healthy_reference.py`, `comparison.py`, `progression.py`; `frontend/src/`; `tests/` |
+| 1.5 Scope | `docs/mathematical_model.md` §4 and §6; `docs/dataset_methodology.md` §3; `docs/limitations.md`; `backend/app/core/db.py` |
+| 2.1 Stenosis and restenosis | `simulation/stentguard_sim/physics/stent.py`; `docs/mathematical_model.md` §3; `docs/limitations.md` ("Simulated progression limitations"); `backend/app/services/comparison.py`; `docs/report/references.md` [1]–[6] |
+| 2.2 Reduced-order models and CFD | `docs/mathematical_model.md` §1, §3, §4; `docs/STENTGUARD_ARCHITECTURE_DRAFT.md` §11 (equations 2 and 6); `docs/architecture.md` §16 A, §17, §18; `docs/report/references.md` [7]–[14] |
+| 2.3 Machine learning | `docs/ml_methodology.md` §1, §3, §5, §6, §7; `docs/dataset_methodology.md` §3, §8, §10; `docs/limitations.md`; `docs/report/references.md` [15]–[18] |
+| 2.4 Existing tools | `docs/architecture.md` §18 ("Claims audit"); `docs/simulation_methodology.md` §5 |
+| 2.5 Research gap | `docs/architecture.md` §18; `docs/limitations.md`; `docs/report/chapters/ch02_literature_survey.md` |
+| 3.1 Hardware | `docs/report/measurements/load_2026-10-13.md` (machine table, disk footprint, addenda); `docs/report/measurements/measure_load.py`; `docs/report/measurements/check_ch5_equations.py` and its recorded output `check_ch5_equations_2026-10-13.txt`; `docs/report/measurements/switch_jump.py` |
+| 3.2 Software | `pyproject.toml`; `requirements-lock.txt`; `frontend/package.json`; installed frontend packages under `frontend/node_modules/`; `README.md` "Getting started" and "Testing" |
+| 3.3 Functional requirements | `backend/app/main.py`; `backend/app/api/*.py`; `frontend/src/components/*.tsx`; `frontend/src/hooks/*.ts`; `scripts/seed_demo_patients.py` |
+| 3.4 Non-functional requirements | `backend/app/schemas/inference.py` (`NON_CLINICAL_DISCLAIMER`); `backend/app/services/simulation_stream.py` (`BACKEND_EMIT_HZ`, `MEASUREMENT_RECORD_INTERVAL_S`); `backend/app/services/progression.py` (`MAX_STEP_PP`); `frontend/src/hooks/useSessionTrace.ts`; `frontend/src/components/AlertBanner.tsx`; `datasets/stentguard_datasets/validation.py`; `docs/simulation_methodology.md` §5; `docs/dataset_methodology.md` §8 and §11; `docs/ml_methodology.md` §9 |
+| 4.1 System architecture | `docs/architecture.md` §1, §3, §5, §6, §12; `docs/report/figures/src/architecture_detailed.svg`; `docs/presentation_visuals/stentguard-architecture.svg` |
+| 4.2 Module design | `simulation/stentguard_sim/`; `datasets/stentguard_datasets/`; `ml/stentguard_ml/`; `backend/app/`; `frontend/src/`; `backend/app/services/simulation_session.py` (`get_session_store`); `backend/app/core/db.py` (`get_connection`); `backend/app/services/inference.py` (`get_inference_service`) |
+| 4.3 Data flow | `docs/report/figures/src/data_flow_monitoring.svg`; `docs/architecture.md` §11; `docs/simulation_methodology.md` §4–§6; `backend/app/services/simulation_stream.py`; `backend/app/services/clinical_scenario.py`; `backend/app/services/monitoring_repository.py`; `backend/app/schemas/monitoring.py` |
+| 4.4 Database design | `backend/app/core/db.py`; `backend/app/services/monitoring_repository.py`; `backend/app/services/simulation_stream.py` (write throttling); `frontend/src/hooks/useSessionTrace.ts`; `frontend/src/hooks/useMetricsHistory.ts` |
+| 4.5 API design | `backend/app/api/*.py`; `backend/app/schemas/simulation.py` (`StreamFrame`, `StreamControlMessage`); `backend/app/services/simulation_stream.py` (close codes); `docs/api.md` |
+| 4.6 Frontend design | `frontend/src/App.tsx`; `frontend/src/components/SimulationPanel.tsx`, `PatientList.tsx`, `ClinicalContextPanel.tsx`, `VesselCanvas.tsx`, `MetricsPanel.tsx`, `ComparisonPanel.tsx`, `AlertBanner.tsx`, `MLPredictionPanel.tsx`, `StatusOverview.tsx`; `frontend/src/components/core/*.tsx`; `frontend/src/hooks/useSimulation.ts`, `useSimulationStream.ts`, `useSessionTrace.ts`, `useMetricsHistory.ts`; `frontend/src/index.css`; `frontend/package.json`; `docs/report/figures/fig_08_add_patient_form.png` |
+| 5.1 Physics model | `simulation/stentguard_sim/parameters.py`; `simulation/stentguard_sim/physics/geometry.py`, `resistance.py`, `waveform.py`, `stent.py`; `simulation/stentguard_sim/solver.py`; `simulation/stentguard_sim/units.py`; `docs/mathematical_model.md` §3–§6 and §10; `docs/presentation_visuals/stentguard-vessel-scenarios.svg`; `docs/report/measurements/check_ch5_equations.py` |
+| 5.2 Dataset generation | `datasets/stentguard_datasets/sampling.py`, `windowing.py`, `features.py`, `splitting.py`, `validation.py`, `manifest.py`, `schema.py`; `scripts/generate_dataset.py`; `experiments/exp_0.1.0_medium_seed20260823/manifest.json`; `docs/dataset_methodology.md` §3–§14; `docs/presentation_visuals/stentguard-methodology.svg` (Fig. 5.1); `docs/presentation_visuals/stentguard-vessel-flow-closeup.svg` (Fig. 5.2) |
+| 5.3 ML pipeline | `ml/stentguard_ml/features/loader.py` (`MODEL_FEATURE_COLUMNS`); `ml/stentguard_ml/training/baseline.py`, `random_forest.py`, `gradient_boosting.py`, `model_selection.py`; `ml/stentguard_ml/evaluation/importance.py`, `calibration.py`; `ml/stentguard_ml/persistence.py`; `experiments/exp_0.1.0_random_forest_v1/metrics.json`; `docs/ml_methodology.md` §3–§7 |
+| 5.4 Healthy reference and comparison | `backend/app/services/healthy_reference.py`; `backend/app/services/comparison.py` (`status_for_pressure_drop_ratio`, thresholds and module docstring); `docs/mathematical_model.md` §3, §4 and §7 |
+| 5.5 Continuous streaming | `backend/app/services/simulation_stream.py` (`compute_loop_segment`, `stream_position`, `ml_window_position`, disconnect handling); `backend/app/services/simulation_session.py`; `docs/simulation_methodology.md` §4–§6; `docs/api.md` (WebSocket section) |
+| 5.6 Progression model | `backend/app/services/progression.py` (schedule, plan, trend, hysteresis); `backend/app/services/simulation_stream.py` (`TREND_WARNING_S`); `scripts/seed_demo_patients.py` (Patient E settings); `simulation/stentguard_sim/physics/stent.py`; `tests/backend/test_progression_stream.py`; `docs/limitations.md` ("Simulated progression limitations"); `docs/report/measurements/switch_jump.py` |
+| 6 Implementation (planned) | `README.md` "Repository layout"; `scripts/seed_demo_patients.py` |
+| 7 Testing (planned) | `tests/`; `frontend/src/**/*.test.ts(x)`; `docs/report/measurements/` |
+| References | `docs/report/references.md` |
+| Figures and tables | `docs/report/figures_and_tables.md` |
+
+*Table D.2 Measurement and check records used in the report.*
+
+| Record | Contents |
+|---|---|
+| `docs/report/measurements/load_2026-10-13.md` | Machine, measured streaming load (two runs), simulator timing, progression-plan timing, disk footprint, switch jump |
+| `docs/report/measurements/measure_load.py` | Script for the streaming load: start time, frame rate, CPU time, peak memory |
+| `docs/report/measurements/check_ch5_equations.py` | Independent check of the Chapter 5 equations and the derived numbers against the code |
+| `docs/report/measurements/check_ch5_equations_2026-10-13.txt` | Recorded output of the equation check on 2026-10-13 |
+| `docs/report/measurements/switch_jump.py` | Largest jump at a progression switch against the largest jump inside a beat |
+| `docs/report/chapters/checklist_ch01-03.md`, `checklist_ch04-05.md` | Source of every number, equation, citation, figure and table in the chapters |

@@ -58,8 +58,9 @@ design-rationale context.
 
 ## Current capabilities
 
-Every item below is exercised by an automated test (`tests/`, 1689 passing
-as of 2026-10-09 — see [Testing](#testing)):
+Every item below is exercised by an automated test: 1,694 backend, simulation
+and machine-learning tests (`tests/`) and 395 frontend tests
+(`frontend/src/`), all passing as of 2026-10-13 — see [Testing](#testing):
 
 - **Clinical record-keeping** — create/retrieve patients, procedures, and
   vessels (with lesions/stents), and a `MonitoringSession` lifecycle
@@ -153,7 +154,7 @@ as of 2026-10-09 — see [Testing](#testing)):
 
 ## Getting started
 
-Prerequisites: Ubuntu Linux, Python 3.11 or newer (developed and tested on 3.11.9), Node.js 24.18.0 / npm 11.16.0.
+Prerequisites: Ubuntu Linux, Python 3.11 or newer (developed and tested on 3.11.9), Node.js 24.11.1 / npm 11.6.2 (the versions on which the frontend tests passed on 2026-10-13).
 
 **Backend** (all commands from the repository root):
 
@@ -329,9 +330,10 @@ npm run typecheck # tsc -b
 npm run build     # tsc -b && vite build
 ```
 
-As of 2026-10-13, `pytest` reports **1694 passed** and `npm test`
-(`frontend/`) reports **395 passed** — a snapshot at the time this document
-was written, not a guaranteed count going forward.
+As of 2026-10-13, `pytest` reports **1694 passed** (Python 3.11.9) and `npm test`
+(`frontend/`) reports **395 passed** (Node.js 24.11.1, npm 11.6.2; Windows 11) —
+a snapshot at the time this document was written, not a guaranteed count going
+forward.
 
 ## ML / evaluation artifacts
 
