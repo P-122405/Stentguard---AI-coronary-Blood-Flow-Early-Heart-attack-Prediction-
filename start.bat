@@ -47,7 +47,7 @@ if errorlevel 1 (
 )
 
 :install_packages
-echo       Installing pinned packages from requirements-lock.txt (this can take a few minutes)...
+echo       Installing pinned packages from requirements-lock.txt - this can take a few minutes...
 "%VENV_PY%" -m pip install --upgrade pip --quiet
 if errorlevel 1 (
     echo       [FAILED] Could not upgrade pip inside .venv.
@@ -66,14 +66,41 @@ echo       Python packages installed.
 rem --------------------------------------------------------------- 2. Frontend
 echo.
 echo [2/5] Frontend build
-set "FRONTEND_STATE=fresh"
-if not exist "frontend\dist\index.html" set "FRONTEND_STATE=missing"
-if "!FRONTEND_STATE!"=="fresh" (
-    for /f "usebackq delims=" %%S in (`powershell -NoProfile -Command "$src = (Get-ChildItem -Path 'frontend\src' -Recurse -File | Measure-Object -Property LastWriteTime -Maximum).Maximum; $dist = (Get-Item 'frontend\dist\index.html').LastWriteTime; if ($src -gt $dist) { 'stale' } else { 'fresh' }"`) do set "FRONTEND_STATE=%%S"
-)
-if "!FRONTEND_STATE!"=="fresh" (
-    echo       Build is present and up to date - skipping.
-    goto :after_frontend
+set "FRONTEND_STATE=missing"
+for /f "delims=" %%S in ('powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0scripts\frontend_is_stale.ps1"') do set "FRONTEND_STATE=%%S"
+if "!FRONTEND_STATE!"=="fresh" goto :frontend_ok
+if "!FRONTEND_STATE!"=="missing" echo       No frontend build found. Building the frontend...
+if "!FRONTEND_STATE!"=="stale" echo       The frontend build is older than the source. Rebuilding...
+where npm >nul 2>nul
+if errorlevel 1 goto :fail_npm
+pushd frontend
+if not exist "node_modules\" goto :npm_install
+goto :npm_build
+:npm_install
+echo       Installing frontend packages with npm install - first run only...
+call npm install
+if errorlevel 1 goto :fail_npm_install
+:npm_build
+call npm run build
+if errorlevel 1 goto :fail_npm_build
+popd
+echo       Frontend built into frontend\dist.
+goto :frontend_ok
+:fail_npm
+echo       [FAILED] npm was not found. Install Node.js 24 LTS from https://nodejs.org and run start.bat again.
+goto :fail
+:fail_npm_install
+popd
+echo       [FAILED] npm install failed. The message above says why.
+goto :fail
+:fail_npm_build
+popd
+echo       [FAILED] npm run build failed. The message above says why.
+goto :fail
+:frontend_ok
+echo       Frontend build is ready.
+
+
 )
 echo       Build is !FRONTEND_STATE!. Building the frontend...
 where npm >nul 2>nul
@@ -83,7 +110,7 @@ if errorlevel 1 (
 )
 pushd frontend
 if not exist "node_modules" (
-    echo       Installing frontend packages with npm install (first run only)...
+    echo       Installing frontend packages with npm install - first run only...
     call npm install
     if errorlevel 1 (
         popd
@@ -100,7 +127,7 @@ if errorlevel 1 (
 popd
 echo       Frontend built into frontend\dist.
 
-:after_frontend
+
 
 rem ---------------------------------------------------------- 3. Trained model
 echo.
@@ -109,7 +136,7 @@ if exist "models\random_forest_v1\model.joblib" (
     echo       Trained model found - skipping training.
     goto :after_model
 )
-echo       No trained model found. Generating the dataset (medium, seed 20260823)...
+echo       No trained model found. Generating the dataset - medium size, seed 20260823...
 "%VENV_PY%" -m scripts.generate_dataset --size medium --seed 20260823 --write
 if errorlevel 1 (
     echo       [FAILED] Dataset generation failed. The message above says why.
@@ -137,7 +164,7 @@ if errorlevel 1 (
 rem ------------------------------------------------- 5. Backend and browser
 echo.
 echo [5/5] Backend
-echo       Starting the backend in its own window (close that window to stop StentGuard)...
+echo       Starting the backend in its own window - close that window to stop StentGuard...
 start "StentGuard backend" /min cmd /k ""%VENV_PY%" -m uvicorn backend.app.main:app --host 127.0.0.1 --port 8000"
 set "WAIT_OK="
 for /l %%I in (1,1,60) do (
@@ -184,7 +211,7 @@ exit /b 1
 
 :fail_python
 echo       [FAILED] Python 3.11 or newer was not found.
-echo       Install Python 3.11 from https://www.python.org/downloads/ (tick "Add python.exe to PATH"),
+echo       Install Python 3.11 from https://www.python.org/downloads/ - tick Add python.exe to PATH -
 echo       then run start.bat again.
 goto :fail
 
