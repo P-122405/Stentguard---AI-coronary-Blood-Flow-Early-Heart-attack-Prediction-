@@ -166,7 +166,7 @@ No. They prove the code does what the design says. Whether the design matches bi
 The Chapter 5 equations were checked against the code, with 76 checks passing and none failing, and the dataset was regenerated to match the recorded manifest.
 
 **Q50. How was the clean first run verified?**
-A fresh clone was made in a temporary folder and the launcher was run. The first run took 5 min 35 s and the second run about 6 s. The first run now leaves tracked files unchanged.
+A fresh clone was made in a temporary folder and the launcher was run. After the fix, git status in that clone showed nothing modified. An earlier first run, before the fix, took 5 min 35 s, and a second run in the same copy took about 6 s.
 
 **Q51. What did the tests miss?**
 Browser-side behaviour: the tab-close check was run against the server with a WebSocket client, because the browser tab froze during testing. Linux and macOS launch paths were checked for syntax only.
@@ -305,7 +305,7 @@ Do:
 - Stream rate: about 25 frames per second, paced to simulated time. Measured 24.7 and 24.8 per second.
 - Simulator call: 1.4 to 2.1 ms for a 10 s trajectory.
 - Python tests: 1,708 (backend, simulation and ML). Frontend tests: 400 in 27 files.
-- First run: 5 min 35 s. Second run: about 6 s.
+- First run: 5 min 35 s (measured before the fix). Second run: about 6 s.
 - Python 3.11 or newer; Node.js 24 for the frontend.
 - Database: SQLite, nine tables.
 - Port 8000 serves the dashboard, the API and the documentation at /docs.
