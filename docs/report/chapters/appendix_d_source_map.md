@@ -46,4 +46,3 @@ This appendix records, for each section of the report, the repository files that
 | `docs/report/measurements/check_ch5_equations.py` | Independent check of the Chapter 5 equations and the derived numbers against the code |
 | `docs/report/measurements/check_ch5_equations_2026-10-13.txt` | Recorded output of the equation check on 2026-10-13 |
 | `docs/report/measurements/switch_jump.py` | Largest jump at a progression switch against the largest jump inside a beat |
-| `docs/report/chapters/checklist_ch01-03.md`, `checklist_ch04-05.md` | Source of every number, equation, citation, figure and table in the chapters |
