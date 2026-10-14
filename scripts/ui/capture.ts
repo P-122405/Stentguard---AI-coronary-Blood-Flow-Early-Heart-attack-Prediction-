@@ -52,6 +52,8 @@ const size = arg("size", "1366x768")!;
 const baseUrl = arg("url", "http://127.0.0.1:8000")!;
 const defaultTheme = (arg("theme", "light") as "light" | "dark");
 const only = arg("only");
+// --viewport-only true saves exactly the viewport (what a user sees), not the whole page.
+const viewportOnly = arg("viewport-only") === "true";
 
 if (!planPath) {
   console.error("capture: --plan <file.json> is required");
@@ -114,7 +116,7 @@ async function runShot(browser: import("playwright").Browser, shot: Shot): Promi
   }
 
   const file = join(outDir, `${shot.name}.png`);
-  await page.screenshot({ path: file, fullPage: true, animations: "disabled" });
+  await page.screenshot({ path: file, fullPage: !viewportOnly, animations: "disabled" });
   await context.close();
   return file;
 }
