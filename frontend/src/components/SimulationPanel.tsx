@@ -305,6 +305,13 @@ export function SimulationPanel() {
     simulation.stop();
   }
 
+  // Success notices (start, stop) clear on their own; error alerts stay until resolved.
+  useEffect(() => {
+    if (notice === null) return;
+    const timer = window.setTimeout(() => setNotice(null), 4000);
+    return () => window.clearTimeout(timer);
+  }, [notice]);
+
   function reloadPatients() {
     setPatientsVersion((v) => v + 1);
   }
@@ -460,7 +467,7 @@ export function SimulationPanel() {
         {monitoringSession && (
           <span className="status-badge" data-status={monitoringSession.status} data-testid="monitor-header-monitoring-status">
             <span className="chip-dot" />
-            {`Monitoring: ${monitoringSession.status}`}
+            {`${monitoringSession.status.charAt(0).toUpperCase()}${monitoringSession.status.slice(1)}`}
           </span>
         )}
       </div>

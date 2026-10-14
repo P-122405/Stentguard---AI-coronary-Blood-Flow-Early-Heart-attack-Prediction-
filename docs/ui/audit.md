@@ -134,3 +134,11 @@ Captures: `docs/ui/progress/part-d/1366x768/` and `docs/ui/progress/part-d/1920x
 - Item 12 (disabled Start styling): **fixed in Part D**. Disabled primary buttons are a neutral dashed style, so they no longer look enabled.
 - Deviation chart title repeated by its caption: **fixed in Part D**. Filtered chart rows show the caption only.
 - Open from the screenshots: the "Monitoring started" notice stays on screen for the whole run. It should clear after a few seconds; not done in this part.
+
+## Part E status (partial; final polish not finished)
+
+- Item 6 (page length): **not fixed, by decision**. The event timeline stays in More detail. The alert banner surfaces each status change at the top of the monitor.
+- Item 9 (developer copy): **fixed in Part E**. The header uses "Running", "Paused", "Stopped" and "Connecting...", with no "Monitoring:" prefix.
+- The "Monitoring started" notice clears on its own after about four seconds. Error alerts stay until resolved.
+- Layout check: the capture script now reports horizontal scroll and anything drawn past the viewport edge. The patient list at 1366 passes.
+- Not done in this part: item 2 (the comparison and ML panels still repeat the overall status), item 7 (the comparison panel still repeats chart readouts), the axe accessibility run, the full review of docs/ui/after, the keyboard-only walkthrough, the 90-second run, and the final audit counts.

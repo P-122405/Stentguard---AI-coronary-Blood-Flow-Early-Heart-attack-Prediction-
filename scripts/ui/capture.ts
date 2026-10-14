@@ -163,6 +163,26 @@ async function runShot(browser: import("playwright").Browser, shot: Shot): Promi
     await page.waitForTimeout(shot.waitMs);
   }
 
+  // Layout check: no horizontal scroll, and nothing drawn past the right edge of the viewport.
+  const layout = await page.evaluate(() => {
+    const limit = document.documentElement.clientWidth;
+    const offenders: string[] = [];
+    for (const el of Array.from(document.body.querySelectorAll<HTMLElement>("*"))) {
+      const rect = el.getBoundingClientRect();
+      if (rect.width === 0 && rect.height === 0) continue;
+      if (rect.right > limit + 1 || rect.left < -1) {
+        const label = el.getAttribute("data-testid") ?? el.className?.toString().slice(0, 40) ?? el.tagName;
+        offenders.push(`${el.tagName.toLowerCase()} ${label} (${Math.round(rect.left)}..${Math.round(rect.right)})`);
+      }
+    }
+    return { scrollWidth: document.documentElement.scrollWidth, limit, offenders: offenders.slice(0, 10) };
+  });
+  const horizontalScroll = layout.scrollWidth > layout.limit + 1;
+  if (horizontalScroll || layout.offenders.length > 0) {
+    console.error(`LAYOUT ${shot.name}: scrollWidth ${layout.scrollWidth} > ${layout.limit}; past edge: ${layout.offenders.join("; ") || "none"}`);
+    layoutFailures += 1;
+  }
+
   const file = join(outDir, `${shot.name}.png`);
   await page.screenshot({ path: file, fullPage: !viewportOnly, animations: "disabled" });
   await context.close();
@@ -171,6 +191,7 @@ async function runShot(browser: import("playwright").Browser, shot: Shot): Promi
 
 const browser = await chromium.launch({ headless: true });
 let failures = 0;
+let layoutFailures = 0;
 try {
   for (const shot of shots) {
     if (only && shot.name !== only) continue;
@@ -185,4 +206,5 @@ try {
 } finally {
   await browser.close();
 }
-process.exit(failures > 0 ? 1 : 0);
+if (layoutFailures > 0) console.error(`${layoutFailures} screen(s) failed the layout check`);
+process.exit(failures + layoutFailures > 0 ? 1 : 0);

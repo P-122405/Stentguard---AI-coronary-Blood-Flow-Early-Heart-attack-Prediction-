@@ -410,7 +410,7 @@ describe("SimulationPanel (patient-first monitoring dashboard)", () => {
     expect(MockWebSocket.latest().url).toBe("ws://localhost:8000/simulation/session-1/stream");
     expect(screen.getByTestId("simulation-status").textContent).toBe("Connecting");
     await waitFor(() => expect(screen.getByTestId("monitoring-session-id").textContent).toBe("mon-1"));
-    expect(screen.getByTestId("monitor-header-monitoring-status").textContent).toBe("Monitoring: running");
+    expect(screen.getByTestId("monitor-header-monitoring-status").textContent).toBe("Running");
   });
   it("All patients stops the running analysis, stops the MonitoringSession, and returns to the list", async () => {
     installFetch();
@@ -854,6 +854,13 @@ describe("SimulationPanel (patient-first monitoring dashboard)", () => {
       expect(screen.getByTestId("action-notice").textContent).toMatch(/^Monitoring started for /);
       fireEvent.click(screen.getByRole("button", { name: "Stop" }));
       expect(screen.getByTestId("action-notice").textContent).toBe("Monitoring stopped.");
+    });
+
+    it("clears the start notice on its own after about four seconds", async () => {
+      installFetch();
+      await startSession();
+      expect(screen.getByTestId("action-notice")).toBeTruthy();
+      await waitFor(() => expect(screen.queryByTestId("action-notice")).toBeNull(), { timeout: 6000 });
     });
 
     it("says why Start is unavailable while monitoring runs, in visible text", async () => {
