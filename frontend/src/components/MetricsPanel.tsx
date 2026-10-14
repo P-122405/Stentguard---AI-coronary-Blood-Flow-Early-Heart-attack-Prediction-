@@ -860,7 +860,7 @@ export function MetricsPanel({ history, sessionMetrics, metricsError, trace, cha
 
   return (
     <section aria-label="Simulation metrics" data-testid="metrics-panel" className="card">
-      <h2>{heading ?? "Metrics"}</h2>
+      {(charts === undefined || charts.includes("table")) && <h2>{heading ?? "Metrics"}</h2>}
       {charts === undefined && (
         <p className="card-note">
           Charts are ordered by what separates the patient from the healthy reference: pressure drop and velocity at the

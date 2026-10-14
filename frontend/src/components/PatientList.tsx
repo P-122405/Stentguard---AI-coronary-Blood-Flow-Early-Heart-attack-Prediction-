@@ -13,14 +13,20 @@
  * selected (to see why), but is marked "Cannot be monitored" with the
  * backend's own reason; the parent disables Start Monitoring for it.
  */
+import { useState } from "react";
+
 import type { PatientOverviewEntry } from "../api/coreTypes";
 import { PROGRESSION_LABEL } from "../progression";
 import { STATUS_TONE, StatusIcon } from "./ComparisonPanel";
+
+export const SEED_COMMAND = "python scripts/seed_demo_patients.py";
 
 export interface PatientListProps {
   patients: PatientOverviewEntry[];
   loading: boolean;
   error: string | null;
+  /** Retries the patient-list request after an error. */
+  onRetry?: () => void;
   selectedPatientId: string | null;
   onSelect: (entry: PatientOverviewEntry) => void;
   /** Selection is locked while a monitoring session is active. */
@@ -52,7 +58,45 @@ function formatEffectiveness(value: number | null): string {
   return value === null ? "--" : value.toFixed(2);
 }
 
-export function PatientList({ patients, loading, error, selectedPatientId, onSelect, disabled }: PatientListProps) {
+/** Placeholder cards with the same footprint as the real ones, shown while the list loads. */
+function PatientListSkeleton() {
+  return (
+    <div className="patient-list patient-list-skeleton" aria-busy="true" data-testid="patient-list-skeleton">
+      <span className="visually-hidden">Loading patients...</span>
+      {[0, 1, 2].map((i) => (
+        <div key={i} className="skeleton-card" aria-hidden="true">
+          <span className="skeleton-line skeleton-line-title" />
+          <span className="skeleton-line skeleton-line-badge" />
+          <span className="skeleton-line" />
+          <span className="skeleton-line" />
+        </div>
+      ))}
+    </div>
+  );
+}
+
+/** The seed command, in a code block with a copy button. Copy is best-effort: if the clipboard is blocked, the command stays selectable. */
+export function CopyCommand({ command }: { command: string }) {
+  const [copied, setCopied] = useState(false);
+  const copy = async () => {
+    try {
+      await navigator.clipboard.writeText(command);
+      setCopied(true);
+    } catch {
+      setCopied(false);
+    }
+  };
+  return (
+    <div className="copy-command">
+      <code data-testid="copy-command-text">{command}</code>
+      <button type="button" className="btn" onClick={copy} data-testid="copy-command-button">
+        {copied ? "Copied" : "Copy command"}
+      </button>
+    </div>
+  );
+}
+
+export function PatientList({ patients, loading, error, onRetry, selectedPatientId, onSelect, disabled }: PatientListProps) {
   const sorted = sortPatientsBySeverity(patients);
   return (
     <section aria-label="Patients" className="card" data-testid="patient-list">
@@ -65,15 +109,23 @@ export function PatientList({ patients, loading, error, selectedPatientId, onSel
       </p>
 
       {error && (
-        <p role="alert" className="alert">
-          Could not load patients: {error}
-        </p>
+        <div role="alert" className="alert state-message" data-testid="patient-list-error">
+          <span>
+            Could not load patients. Check that the backend is running. Details: {error}
+          </span>
+          {onRetry && (
+            <button type="button" className="btn" onClick={onRetry} data-testid="patient-list-retry">
+              Retry
+            </button>
+          )}
+        </div>
       )}
-      {loading && !error && <p className="ml-placeholder">Loading patients...</p>}
+      {loading && !error && patients.length === 0 && <PatientListSkeleton />}
       {!loading && !error && patients.length === 0 && (
-        <p className="ml-placeholder" data-testid="patient-list-empty">
-          No patients yet. Run <code>python scripts/seed_demo_patients.py</code> to add the demonstration patients.
-        </p>
+        <div className="state-message" data-testid="patient-list-empty">
+          <p>No patients yet. Add the five demonstration patients from the repository root with this command:</p>
+          <CopyCommand command={SEED_COMMAND} />
+        </div>
       )}
 
       {sorted.length > 0 && (

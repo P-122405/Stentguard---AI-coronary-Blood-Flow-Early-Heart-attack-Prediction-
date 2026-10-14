@@ -172,7 +172,9 @@ interface FetchLog {
   startCount: number;
 }
 
-function installFetch(options: { patients?: unknown[]; failStart?: boolean; failMonitoringStop?: boolean } = {}): FetchLog {
+function installFetch(
+  options: { patients?: unknown[]; failStart?: boolean; failMonitoringStop?: boolean; patientMissing?: boolean } = {}
+): FetchLog {
   const log: FetchLog = { createBodies: [], startCount: 0 };
   const patients = options.patients ?? [PATIENT_ROW, NOT_MONITORABLE_ROW];
   vi.stubGlobal(
@@ -202,6 +204,9 @@ function installFetch(options: { patients?: unknown[]; failStart?: boolean; fail
       }
       if (url.endsWith("/monitoring/patient-overview")) return Promise.resolve(jsonResponse({ patients }));
       if (url.endsWith("/patients") && method === "GET") return Promise.resolve(jsonResponse({ patients: [] }));
+      if (url.endsWith("/patients/p1") && options.patientMissing) {
+        return Promise.resolve(jsonResponse({ detail: "Patient not found" }, 404));
+      }
       if (url.endsWith("/patients/p1")) {
         return Promise.resolve(
           jsonResponse({
@@ -644,7 +649,7 @@ describe("SimulationPanel (patient-first monitoring dashboard)", () => {
     await waitFor(() => expect(screen.queryByTestId("session-id")).toBeNull());
     expect(socket.readyState).toBe(MockWebSocket.CLOSED);
     expect(screen.getByTestId("simulation-status").textContent).toBe("Stopped");
-    await waitFor(() => expect(screen.getByTestId("monitoring-status").textContent).toBe("Status: stopped"));
+    await waitFor(() => expect(screen.getByTestId("monitoring-status").textContent).toBe("Stopped"));
   });
 
   it("if the backend already stopped the MonitoringSession, re-reads it instead of leaving it stale", async () => {
@@ -654,7 +659,7 @@ describe("SimulationPanel (patient-first monitoring dashboard)", () => {
       MockWebSocket.latest().emitOpen();
       MockWebSocket.latest().emitClose(1000, "", true);
     });
-    await waitFor(() => expect(screen.getByTestId("monitoring-status").textContent).toBe("Status: stopped"));
+    await waitFor(() => expect(screen.getByTestId("monitoring-status").textContent).toBe("Stopped"));
     expect(fetchCalls().some((u) => u.endsWith("/monitoring/sessions/mon-1"))).toBe(true);
   });
 
@@ -675,7 +680,8 @@ describe("SimulationPanel (patient-first monitoring dashboard)", () => {
     act(() => MockWebSocket.latest().emitClose(4404, "unknown session id", false));
     await waitFor(() => expect(screen.getByTestId("simulation-status").textContent).toBe("Error"));
     for (const alert of screen.getAllByRole("alert")) {
-      expect(alert.textContent).toBe("This simulation session no longer exists.");
+      // The alert carries the safe message (and, here, a Reconnect button); never a raw error.
+      expect(alert.textContent).toContain("This simulation session no longer exists.");
     }
   });
 
@@ -829,6 +835,58 @@ describe("SimulationPanel (patient-first monitoring dashboard)", () => {
     openAndSend(frame(65.0));
     expect(screen.getByTestId("monitor-header-clock").textContent).toBe("01:05");
     expect(screen.queryByTestId("elapsed-clock")).toBeNull();
+  });
+
+  describe("loading, error and feedback states", () => {
+    it("says Connecting... while the stream connects, then Running once it opens", async () => {
+      installFetch();
+      await startSession();
+      expect(screen.getByTestId("simulation-status").textContent).toBe("Connecting");
+      expect(screen.getByTestId("monitor-header-status").textContent).toContain("Connecting...");
+      act(() => MockWebSocket.latest().emitOpen());
+      expect(screen.getByTestId("monitor-header-status").textContent).not.toContain("Connecting");
+      expect(screen.getByTestId("simulation-status").textContent).toBe("Running");
+    });
+
+    it("confirms a start and a stop with an inline notice", async () => {
+      installFetch();
+      await startSession();
+      expect(screen.getByTestId("action-notice").textContent).toMatch(/^Monitoring started for /);
+      fireEvent.click(screen.getByRole("button", { name: "Stop" }));
+      expect(screen.getByTestId("action-notice").textContent).toBe("Monitoring stopped.");
+    });
+
+    it("says why Start is unavailable while monitoring runs, in visible text", async () => {
+      installFetch();
+      await startSession();
+      act(() => MockWebSocket.latest().emitOpen());
+      expect(screen.getByTestId("action-reason").textContent).toBe("Monitoring is running. Stop it before starting again.");
+      expect((screen.getByRole("button", { name: "Start Monitoring" }) as HTMLButtonElement).disabled).toBe(true);
+    });
+
+    it("offers Reconnect when the stream drops unexpectedly, and Reconnect starts monitoring again", async () => {
+      const log = installFetch();
+      await startSession();
+      act(() => MockWebSocket.latest().emitOpen());
+      act(() => MockWebSocket.latest().emitClose(1006, "", false));
+      await waitFor(() => expect(screen.getByTestId("simulation-status").textContent).toBe("Error"));
+      const reconnect = screen.getByTestId("reconnect");
+      expect(reconnect.textContent).toBe("Reconnect");
+      expect(log.createBodies).toHaveLength(1);
+      fireEvent.click(reconnect);
+      await waitFor(() => expect(log.createBodies).toHaveLength(2));
+    });
+
+    it("shows Patient not found with a Retry that asks for the patient again", async () => {
+      const log = installFetch({ patientMissing: true });
+      await startSession();
+      expect(screen.getByTestId("patient-not-found").textContent).toContain("Patient not found.");
+      const lookups = () => vi.mocked(fetch).mock.calls.filter(([url]) => String(url).endsWith("/patients/p1")).length;
+      const before = lookups();
+      fireEvent.click(screen.getByTestId("patient-retry"));
+      await waitFor(() => expect(lookups()).toBeGreaterThan(before));
+      expect(log.createBodies.length).toBeGreaterThanOrEqual(1);
+    });
   });
 });
 

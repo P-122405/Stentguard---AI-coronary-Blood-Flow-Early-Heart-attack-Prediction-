@@ -139,6 +139,10 @@ export function SimulationPanel() {
 
   const [monitoringSession, setMonitoringSession] = useState<MonitoringSession | null>(null);
   const [startError, setStartError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+  const [patientsVersion, setPatientsVersion] = useState(0);
+  const [patientReloadKey, setPatientReloadKey] = useState(0);
+  const [patientNotFound, setPatientNotFound] = useState(false);
   const [starting, setStarting] = useState(false);
   const [analysisOpen, setAnalysisOpen] = useState(false);
   const [modelVersion, setModelVersion] = useState<string | null>(null);
@@ -203,7 +207,7 @@ export function SimulationPanel() {
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [patientsVersion]);
 
 
   // Selecting a patient loads the records the CLINICAL STATUS section
@@ -214,8 +218,11 @@ export function SimulationPanel() {
     setVesselState(null);
     if (!selectedEntry) return;
     let cancelled = false;
+    setPatientNotFound(false);
     getPatient(selectedEntry.patient_id).then((result) => {
-      if (!cancelled && result.ok) setSelectedPatient(result.data);
+      if (cancelled) return;
+      if (result.ok) setSelectedPatient(result.data);
+      else if (result.error.status === 404) setPatientNotFound(true);
     });
     if (selectedEntry.procedure_id) {
       getProcedure(selectedEntry.procedure_id).then((result) => {
@@ -230,7 +237,7 @@ export function SimulationPanel() {
     return () => {
       cancelled = true;
     };
-  }, [selectedEntry?.patient_id, selectedEntry?.procedure_id, selectedEntry?.vessel_id]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [selectedEntry?.patient_id, selectedEntry?.procedure_id, selectedEntry?.vessel_id, patientReloadKey]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Event history: re-read when the session changes and whenever the
   // stream reports a new comparison status or ML class (the two things
@@ -293,9 +300,19 @@ export function SimulationPanel() {
     if (selectedEntry) void startMonitoringFor(selectedEntry);
   }
 
+  function handleStop() {
+    setNotice("Monitoring stopped.");
+    simulation.stop();
+  }
+
+  function reloadPatients() {
+    setPatientsVersion((v) => v + 1);
+  }
+
   async function startMonitoringFor(entry: PatientOverviewEntry) {
     if (!entry.monitorable || !entry.vessel_id || sessionActive || starting) return;
     setStartError(null);
+    setNotice(null);
     setMonitoringSession(null);
     setStarting(true);
 
@@ -320,6 +337,7 @@ export function SimulationPanel() {
       return;
     }
     setMonitoringSession(started.data);
+    setNotice(`Monitoring started for ${entry.label}.`);
     simulation.startExisting(
       started.data.simulation_session_id,
       `Clinical: ${entry.vessel_name ?? "vessel"}`,
@@ -389,7 +407,12 @@ export function SimulationPanel() {
 
       <div className="monitor-header-status-group">
         <span className="header-status" data-tone={headerStatusTone} data-testid="monitor-header-status">
-          {headerStatus ? (
+          {simulation.status === "connecting" || starting ? (
+            <>
+              <span className="spinner" aria-hidden="true" />
+              Connecting...
+            </>
+          ) : headerStatus ? (
             <>
               <StatusIcon status={headerStatus} />{" "}
               {headerStatus}
@@ -421,7 +444,7 @@ export function SimulationPanel() {
             <button
               type="button"
               className="btn btn-danger"
-              onClick={simulation.stop}
+              onClick={handleStop}
               disabled={simulation.sessionId === null || simulation.status === "stopping"}
             >
               Stop
@@ -453,6 +476,7 @@ export function SimulationPanel() {
           error={patientsError}
           selectedPatientId={selectedEntry?.patient_id ?? null}
           onSelect={handleSelect}
+          onRetry={reloadPatients}
           disabled={busy}
         />
       </div>
@@ -468,15 +492,64 @@ export function SimulationPanel() {
         onDismiss={(key) => setDismissedAlerts((current) => new Set([...current, key]))}
       />
 
-      {(startBlockedReason !== null && !sessionActive) || simulation.error || startError ? (
+      {(startBlockedReason !== null && !sessionActive) ||
+      simulation.error ||
+      startError ||
+      notice ||
+      patientNotFound ||
+      starting ||
+      sessionActive ? (
         <div className="analysis-messages">
+          {notice && (
+            <p role="status" className="inline-notice" data-testid="action-notice">
+              {notice}
+            </p>
+          )}
           {startBlockedReason && !sessionActive && (
             <p className="start-blocked" data-testid="start-blocked-reason">
               {startBlockedReason}
             </p>
           )}
-          {simulation.error && <p role="alert" className="alert">{simulation.error}</p>}
-          {startError && <p role="alert" className="alert">{startError}</p>}
+          {starting && (
+            <p className="start-blocked" data-testid="action-reason">
+              Starting monitoring. Start and Stop are unavailable until this finishes.
+            </p>
+          )}
+          {!starting && sessionActive && (
+            <p className="start-blocked" data-testid="action-reason">
+              {simulation.status === "stopping"
+                ? "Stopping monitoring. Stop is unavailable until this finishes."
+                : "Monitoring is running. Stop it before starting again."}
+            </p>
+          )}
+          {patientNotFound && (
+            <div role="alert" className="alert state-message" data-testid="patient-not-found">
+              <span>Patient not found. It may have been removed from the database.</span>
+              <button type="button" className="btn" onClick={() => setPatientReloadKey((k) => k + 1)} data-testid="patient-retry">
+                Retry
+              </button>
+            </div>
+          )}
+          {simulation.error && (
+            <div role="alert" className="alert state-message" data-testid="stream-error">
+              <span>{simulation.error}</span>
+              {simulation.status === "error" && selectedEntry?.monitorable && (
+                <button type="button" className="btn btn-primary" onClick={handleStart} disabled={starting} data-testid="reconnect">
+                  Reconnect
+                </button>
+              )}
+            </div>
+          )}
+          {startError && (
+            <div role="alert" className="alert state-message" data-testid="start-error">
+              <span>{startError}</span>
+              {selectedEntry?.monitorable && (
+                <button type="button" className="btn" onClick={handleStart} disabled={starting} data-testid="start-retry">
+                  Retry
+                </button>
+              )}
+            </div>
+          )}
         </div>
       ) : null}
 

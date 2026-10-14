@@ -18,6 +18,7 @@ type Loadable<T> =
 
 function useLoadable<T>(load: () => Promise<{ ok: boolean; data?: T; error?: { message: string } }>) {
   const [state, setState] = useState<Loadable<T>>({ status: "loading" });
+  const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
     let cancelled = false;
@@ -33,9 +34,15 @@ function useLoadable<T>(load: () => Promise<{ ok: boolean; data?: T; error?: { m
       cancelled = true;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [attempt]);
 
-  return state;
+  /** Sends the request again; the state goes back to loading while it runs. */
+  const retry = () => {
+    setState({ status: "loading" });
+    setAttempt((a) => a + 1);
+  };
+
+  return { ...state, retry };
 }
 
 function dotState(status: Loadable<unknown>["status"]): "is-ok" | "is-warn" | "is-error" {
@@ -58,13 +65,24 @@ export function StatusOverview() {
           <span className={`chip-dot ${dotState(health.status)}`} style={{ display: "inline-block", marginRight: "0.4rem" }} />
           {health.status === "loading" && <span className="status-row-value">Checking backend health...</span>}
           {health.status === "error" && (
-            <span className="status-row-value" role="alert">
-              Backend unreachable: {health.message}
+            <span className="status-row-value state-message" role="alert">
+              <span>Backend unreachable: {health.message}</span>
+              <button type="button" className="btn" onClick={health.retry} data-testid="health-retry">
+                Retry
+              </button>
             </span>
           )}
           {health.status === "success" && (
             <span className="status-row-value">
               Backend {health.data.status === "ok" ? "online" : health.data.status}, model {health.data.model_service_loaded ? "loaded" : "not loaded"}
+            </span>
+          )}
+          {health.status === "success" && !health.data.model_service_loaded && (
+            <span className="status-row-value state-message" role="alert" data-testid="model-not-loaded">
+              <span>Model not loaded. Monitoring cannot run until the model is available.</span>
+              <button type="button" className="btn" onClick={health.retry} data-testid="health-retry">
+                Retry
+              </button>
             </span>
           )}
         </div>
@@ -73,8 +91,11 @@ export function StatusOverview() {
           <div className="status-row-label">Model</div>
           {models.status === "loading" && <div className="status-row-value">Loading model info...</div>}
           {models.status === "error" && (
-            <div className="status-row-value" role="alert">
-              Could not load model info: {models.message}
+            <div className="status-row-value state-message" role="alert">
+              <span>Could not load model info: {models.message}</span>
+              <button type="button" className="btn" onClick={models.retry} data-testid="models-retry">
+                Retry
+              </button>
             </div>
           )}
           {models.status === "success" &&
@@ -91,8 +112,11 @@ export function StatusOverview() {
           <div className="status-row-label">Dataset</div>
           {datasets.status === "loading" && <div className="status-row-value">Loading dataset info...</div>}
           {datasets.status === "error" && (
-            <div className="status-row-value" role="alert">
-              Could not load dataset info: {datasets.message}
+            <div className="status-row-value state-message" role="alert">
+              <span>Could not load dataset info: {datasets.message}</span>
+              <button type="button" className="btn" onClick={datasets.retry} data-testid="datasets-retry">
+                Retry
+              </button>
             </div>
           )}
           {datasets.status === "success" &&

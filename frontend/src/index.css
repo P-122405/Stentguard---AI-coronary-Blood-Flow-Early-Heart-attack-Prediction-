@@ -1750,3 +1750,136 @@ svg {
   }
 }
 
+/* ---------- Part D: loading, error, empty and feedback states ---------- */
+
+.spinner {
+  display: inline-block;
+  width: 0.9em;
+  height: 0.9em;
+  margin-right: var(--space-2);
+  border: 2px solid var(--border-strong);
+  border-top-color: var(--accent);
+  border-radius: 50%;
+  vertical-align: -0.1em;
+  animation: spin 0.9s linear infinite;
+}
+
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.skeleton-card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  padding: var(--space-5);
+  background: var(--surface-sunken);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+}
+
+.skeleton-line {
+  display: block;
+  height: 0.8rem;
+  width: 100%;
+  border-radius: var(--radius-sm);
+  background: linear-gradient(90deg, var(--border) 25%, var(--surface) 50%, var(--border) 75%);
+  background-size: 200% 100%;
+  animation: shimmer 1.4s ease-in-out infinite;
+}
+
+.skeleton-line-title {
+  width: 70%;
+  height: 1.1rem;
+}
+
+.skeleton-line-badge {
+  width: 45%;
+}
+
+@keyframes shimmer {
+  from {
+    background-position: 100% 0;
+  }
+  to {
+    background-position: -100% 0;
+  }
+}
+
+.state-message {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3);
+}
+
+.copy-command {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3);
+  margin-top: var(--space-3);
+}
+
+.copy-command code {
+  padding: var(--space-2) var(--space-3);
+  background: var(--surface-sunken);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  color: var(--text);
+  overflow-wrap: anywhere;
+}
+
+.inline-notice {
+  margin: 0;
+  padding: var(--space-2) var(--space-4);
+  border-left: 4px solid var(--ok);
+  background: var(--ok-soft);
+  color: var(--text);
+  border-radius: var(--radius-sm);
+}
+
+/* Disabled primary buttons look disabled: neutral fill, muted text, dashed edge. */
+.btn-primary:disabled {
+  background: var(--neutral-soft);
+  border: 1px dashed var(--border-strong);
+  color: var(--text-muted);
+  opacity: 1;
+  cursor: not-allowed;
+}
+
+/* The brand line sits on one row: name, subtitle and research tag. */
+.brand-text {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  column-gap: var(--space-3);
+  row-gap: 0;
+}
+
+.brand-text p {
+  margin: 0;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .spinner,
+  .skeleton-line {
+    animation: none;
+  }
+}
+
+/* Health line: the status dot and its message sit on one row. */
+[data-testid="health-status"] {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+/* One font family everywhere, including inline code such as the seed command. */
+code {
+  font-family: inherit;
+}
+

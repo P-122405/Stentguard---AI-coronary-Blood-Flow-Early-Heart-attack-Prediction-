@@ -121,3 +121,16 @@ Captures: `docs/ui/progress/part-c2/1366x768/` and `docs/ui/progress/part-c2/192
 - Item 6 (page length): **partly fixed**. The primary charts are in rows; More detail holds the rest.
 - Item 7 (readings repeated): **not fixed**.
 - Open from this part: the deviation chart's section heading and its figure caption repeat the same title.
+
+## Part D status (loading, error and empty states; open items)
+
+Captures: `docs/ui/progress/part-d/1366x768/` and `docs/ui/progress/part-d/1920x1080/`. Part C2 screens were recaptured on the same build: `docs/ui/progress/part-c2/`.
+
+- Item 2 (overall status repeated in several places): **not fixed**. The header badge, the comparison panel and the ML card each show it. Keeping one needs a decision on which one stays.
+- Item 3 (brand block above the header): **partly fixed**. The brand is one row (name, subtitle and research tag). It still sits above the monitoring header, which is deliberate: it identifies the product.
+- Item 6 (page length): **not fixed**. The clinical status and the events list still sit below the charts; More detail is closed at 1366 width.
+- Item 7 (repeated readings): **not fixed**. The live readings above each vessel repeat values in the charts and the comparison table. Choosing which to keep is a product decision.
+- Item 9 (developer copy): **partly fixed**. MonitoringStatus now reads "Running" and "Stopped"; the header badge still reads "Monitoring: running".
+- Item 12 (disabled Start styling): **fixed in Part D**. Disabled primary buttons are a neutral dashed style, so they no longer look enabled.
+- Deviation chart title repeated by its caption: **fixed in Part D**. Filtered chart rows show the caption only.
+- Open from the screenshots: the "Monitoring started" notice stays on screen for the whole run. It should clear after a few seconds; not done in this part.

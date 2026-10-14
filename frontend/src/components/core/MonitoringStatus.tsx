@@ -21,7 +21,7 @@ export function MonitoringStatus({ status }: MonitoringStatusProps) {
   return (
     <span className="status-badge" data-status={status} data-testid="monitoring-status">
       <span className="chip-dot" />
-      {`Status: ${status}`}
+      {`${status.charAt(0).toUpperCase()}${status.slice(1)}`}
     </span>
   );
 }

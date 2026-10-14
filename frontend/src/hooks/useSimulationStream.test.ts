@@ -367,4 +367,17 @@ describe("useSimulationStream", () => {
     // A late event after unmount must not throw (no React state update on an unmounted hook).
     expect(() => socket.emitMessage(VALID_FRAME)).not.toThrow();
   });
+
+  it("treats a server internal-error close (1011) as an unexpected drop even when the close was clean", () => {
+    const { result } = renderHook(() => useSimulationStream());
+
+    act(() => {
+      result.current.connect("/simulation/abc-123/stream");
+      MockWebSocket.latest().emitOpen();
+      MockWebSocket.latest().emitClose(1011, "", true);
+    });
+
+    expect(result.current.connectionState).toBe("closed");
+    expect(result.current.closeInfo?.reason).toBe("abnormal");
+  });
 });

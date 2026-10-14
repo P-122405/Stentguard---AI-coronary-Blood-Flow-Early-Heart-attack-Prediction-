@@ -39,7 +39,7 @@ export function EventTimeline({ events }: EventTimelineProps) {
       <h2>Events</h2>
       {events.length === 0 ? (
         <p className="ml-placeholder" data-testid="event-timeline-empty">
-          No events recorded for this session.
+          No events yet. Events appear here when the stream reports a change in status.
         </p>
       ) : (
         <ul className="chart-legend" style={{ flexDirection: "column", alignItems: "flex-start", gap: "0.5rem" }}>

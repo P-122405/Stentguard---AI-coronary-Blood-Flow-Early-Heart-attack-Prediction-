@@ -285,6 +285,10 @@ function describeClose(code: number, wasClean: boolean): StreamCloseInfo {
   if (code === WS_CLOSE_SESSION_ALREADY_STOPPED) {
     return { code, reason: "session_already_stopped", message: "This simulation session has already stopped." };
   }
+  // 1011 is the server reporting an internal error: an unexpected drop even when the close handshake completed.
+  if (code === 1011) {
+    return { code, reason: "abnormal", message: "The simulation stream closed unexpectedly." };
+  }
   if (code === WS_CLOSE_NORMAL || wasClean) {
     return { code, reason: "normal", message: "The simulation stream ended." };
   }

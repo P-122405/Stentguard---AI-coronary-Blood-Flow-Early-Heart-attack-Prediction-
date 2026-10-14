@@ -11,7 +11,7 @@ describe("MonitoringStatus", () => {
 
   it.each(["created", "running", "stopped"] as const)("renders 'Status: %s'", (status) => {
     render(<MonitoringStatus status={status} />);
-    expect(screen.getByTestId("monitoring-status").textContent).toBe(`Status: ${status}`);
+    expect(screen.getByTestId("monitoring-status").textContent).toBe(`${status.charAt(0).toUpperCase()}${status.slice(1)}`);
   });
 
   it("exposes the status via data-status for CSS/test hooks", () => {

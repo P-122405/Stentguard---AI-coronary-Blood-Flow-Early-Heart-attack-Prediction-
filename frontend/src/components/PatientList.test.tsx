@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import type { PatientOverviewEntry } from "../api/coreTypes";
@@ -135,7 +135,7 @@ describe("PatientList", () => {
     rerender(
       <PatientList patients={[]} loading={false} error="boom" selectedPatientId={null} onSelect={vi.fn()} disabled={false} />
     );
-    expect(screen.getByRole("alert").textContent).toBe("Could not load patients: boom");
+    expect(screen.getByRole("alert").textContent).toContain("Details: boom");
     rerender(
       <PatientList patients={[]} loading={false} error={null} selectedPatientId={null} onSelect={vi.fn()} disabled={false} />
     );
@@ -211,3 +211,51 @@ describe("PatientList: progressive tag", () => {
     );
   });
 });
+
+describe("PatientList loading, error and empty states", () => {
+  afterEach(() => {
+    cleanup();
+    vi.unstubAllGlobals();
+  });
+
+  it("shows skeleton cards while the list loads, announced as busy", () => {
+    render(<PatientList patients={[]} loading error={null} selectedPatientId={null} onSelect={vi.fn()} disabled={false} />);
+    const skeleton = screen.getByTestId("patient-list-skeleton");
+    expect(skeleton.getAttribute("aria-busy")).toBe("true");
+    expect(skeleton.querySelectorAll(".skeleton-card").length).toBeGreaterThan(0);
+    expect(screen.getByText("Loading patients...")).toBeTruthy();
+  });
+
+  it("shows the error with a Retry that asks for the list again", () => {
+    const onRetry = vi.fn();
+    render(
+      <PatientList patients={[]} loading={false} error="backend unreachable" onRetry={onRetry} selectedPatientId={null} onSelect={vi.fn()} disabled={false} />
+    );
+    const alert = screen.getByTestId("patient-list-error");
+    expect(alert.getAttribute("role")).toBe("alert");
+    expect(alert.textContent).toContain("Could not load patients. Check that the backend is running. Details: backend unreachable");
+    fireEvent.click(screen.getByTestId("patient-list-retry"));
+    expect(onRetry).toHaveBeenCalledTimes(1);
+  });
+
+  it("shows the exact seed command in the empty state, with a copy button that copies it", async () => {
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    vi.stubGlobal("navigator", { clipboard: { writeText } });
+    render(<PatientList patients={[]} loading={false} error={null} selectedPatientId={null} onSelect={vi.fn()} disabled={false} />);
+    expect(screen.getByTestId("copy-command-text").textContent).toBe("python scripts/seed_demo_patients.py");
+    fireEvent.click(screen.getByTestId("copy-command-button"));
+    await waitFor(() => expect(writeText).toHaveBeenCalledWith("python scripts/seed_demo_patients.py"));
+    await waitFor(() => expect(screen.getByTestId("copy-command-button").textContent).toBe("Copied"));
+  });
+
+  it("keeps the command selectable when the clipboard is blocked", async () => {
+    vi.stubGlobal("navigator", { clipboard: { writeText: vi.fn().mockRejectedValue(new Error("blocked")) } });
+    render(<PatientList patients={[]} loading={false} error={null} selectedPatientId={null} onSelect={vi.fn()} disabled={false} />);
+    await act(async () => {
+      fireEvent.click(screen.getByTestId("copy-command-button"));
+    });
+    expect(screen.getByTestId("copy-command-text").textContent).toBe("python scripts/seed_demo_patients.py");
+    expect(screen.getByTestId("copy-command-button").textContent).toBe("Copy command");
+  });
+});
+

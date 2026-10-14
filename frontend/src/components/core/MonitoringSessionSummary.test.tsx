@@ -39,7 +39,7 @@ describe("MonitoringSessionSummary", () => {
 
   it("renders the MonitoringStatus badge reflecting the session's status", () => {
     render(<MonitoringSessionSummary session={SESSION} />);
-    expect(screen.getByTestId("monitoring-status").textContent).toBe("Status: running");
+    expect(screen.getByTestId("monitoring-status").textContent).toBe("Running");
   });
 
   it("does not render a status badge when there is no session", () => {

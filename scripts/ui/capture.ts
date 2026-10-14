@@ -39,6 +39,18 @@ type Shot = {
   waitSec?: number;
   theme?: "light" | "dark";
   abortRoutes?: string[];
+  /** URL globs whose requests never get a response (keeps a loading state on screen). */
+  holdRoutes?: string[];
+  /** Canned JSON responses, e.g. an empty patient list or a model that is not loaded. */
+  mockRoutes?: { pattern: string; status?: number; json: unknown }[];
+  /** Replaces the WebSocket with one that never opens, so "Connecting..." stays on screen. */
+  stubWebSocket?: boolean;
+  /** Closes the live stream abnormally after this many milliseconds. */
+  dropStreamMs?: number;
+  /** Extra wait before the screenshot, for states driven by time rather than by the clock. */
+  waitMs?: number;
+  /** Clicks the first element with this text (e.g. "More detail") before the screenshot. */
+  clickText?: string;
 };
 
 function arg(name: string, fallback?: string): string | undefined {
@@ -74,7 +86,35 @@ async function runShot(browser: import("playwright").Browser, shot: Shot): Promi
   for (const glob of shot.abortRoutes ?? []) {
     await page.route(glob, (route) => route.abort());
   }
-  await page.goto(baseUrl, { waitUntil: "networkidle" });
+  for (const glob of shot.holdRoutes ?? []) {
+    await page.route(glob, () => undefined);
+  }
+  for (const mock of shot.mockRoutes ?? []) {
+    await page.route(mock.pattern, (route) =>
+      route.fulfill({ status: mock.status ?? 200, contentType: "application/json", body: JSON.stringify(mock.json) })
+    );
+  }
+  if (shot.stubWebSocket) {
+    await context.addInitScript(() => {
+      class NeverOpeningSocket {
+        readyState = 0;
+        send() {}
+        close() {}
+        addEventListener() {}
+        removeEventListener() {}
+      }
+      (window as unknown as { WebSocket: unknown }).WebSocket = NeverOpeningSocket;
+    });
+  }
+  if (shot.dropStreamMs !== undefined) {
+    const dropMs = shot.dropStreamMs;
+    await page.routeWebSocket(/.*/, (ws) => {
+      ws.connectToServer();
+      setTimeout(() => ws.close({ code: 1011, reason: "dropped for capture" }), dropMs);
+    });
+  }
+  // Held requests never finish, so "networkidle" would never fire; wait for the page load instead.
+  await page.goto(baseUrl, { waitUntil: shot.holdRoutes ? "load" : "networkidle" });
 
   if (shot.view === "list") {
     await page.waitForSelector('[data-testid="patient-list"]', { timeout: 15000 }).catch(() => undefined);
@@ -113,6 +153,14 @@ async function runShot(browser: import("playwright").Browser, shot: Shot): Promi
       );
     }
     await page.waitForTimeout(600);
+  }
+
+  if (shot.clickText) {
+    await page.getByText(shot.clickText, { exact: true }).first().click();
+    await page.waitForTimeout(300);
+  }
+  if (shot.waitMs) {
+    await page.waitForTimeout(shot.waitMs);
   }
 
   const file = join(outDir, `${shot.name}.png`);

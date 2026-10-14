@@ -1,0 +1,10 @@
+[
+  { "name": "01-patient-list-loading", "view": "list", "holdRoutes": ["**/monitoring/patient-overview"] },
+  { "name": "02-connecting", "view": "monitor", "patient": "Patient A", "waitSec": 0, "stubWebSocket": true },
+  { "name": "03-error-backend-unreachable", "view": "list", "abortRoutes": ["**/monitoring/patient-overview", "**/health", "**/ml/models", "**/datasets", "**/patients"] },
+  { "name": "04-error-model-not-loaded", "view": "list", "mockRoutes": [{ "pattern": "**/health", "json": { "status": "ok", "model_service_loaded": false } }] },
+  { "name": "05-error-stream-dropped", "view": "monitor", "patient": "Patient A", "waitSec": 0, "dropStreamMs": 2500, "waitMs": 4000 },
+  { "name": "06-error-patient-not-found", "view": "monitor", "patient": "Patient A", "waitSec": 0, "mockRoutes": [{ "pattern": "**/patients/**", "status": 404, "json": { "detail": "Patient not found" } }] },
+  { "name": "07-empty-no-patients", "view": "list", "mockRoutes": [{ "pattern": "**/monitoring/patient-overview", "json": { "patients": [] } }] },
+  { "name": "08-empty-no-events", "view": "monitor", "patient": "Patient A", "waitSec": 0, "clickText": "More detail" }
+]

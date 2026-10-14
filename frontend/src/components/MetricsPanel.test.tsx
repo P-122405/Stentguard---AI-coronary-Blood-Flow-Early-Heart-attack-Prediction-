@@ -624,7 +624,8 @@ describe("chart tooltip, keyboard stepping and chart filter", () => {
 
   it("renders only the charts it is given, so each one can sit in its own row", () => {
     render(<MetricsPanel history={history} sessionMetrics={null} metricsError={null} charts={["flow"]} heading="Flow only" />);
-    expect(screen.getByRole("heading", { name: "Flow only" })).toBeTruthy();
+    // A filtered chart row carries no heading of its own: the figure caption names the chart.
+    expect(screen.queryByRole("heading", { name: "Flow only" })).toBeNull();
     expect(screen.queryByTestId("pressure-drop-chart")).toBeNull();
     expect(screen.queryByTestId("velocity-chart")).toBeNull();
     expect(screen.queryByTestId("metrics-empty")).toBeNull();
