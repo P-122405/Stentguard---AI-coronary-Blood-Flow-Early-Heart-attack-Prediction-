@@ -87,3 +87,21 @@ Marked after the token change, the theme toggle and the chart and canvas token w
 - Item 12 (Start button looks disabled while enabled): **not fixed**. Needs the Part C button redesign and a Part E check.
 - Item 16 (inconsistent button styles): **not fixed**. Part C.
 - Items 1 to 9, 17 to 27: outside Part B's scope (layout, copy, chart axes, states, keyboard), recorded in their own parts.
+
+## Part C1 status (patient list, monitoring header, disclaimer bar)
+
+Captures: `docs/ui/progress/part-c1/1366x768/` and `docs/ui/progress/part-c1/1920x1080/` (light theme).
+
+- Item 1 (can someone tell who this is and whether they are OK in 3 seconds): **fixed in Part C1**. The header shows the patient name, vessel, stent summary, a large status badge and the clock.
+- Item 3 (alert banner pushes the header off-screen): **partly fixed**. The banner now sits under the header. The app title and the status-overview card still stack above the header; that is Part C2/D.
+- Item 4 (disclaimer as a large block): **fixed in Part C1**. It is a one-line bar with the full notice in a disclosure.
+- Item 5 (extra "No patient selected" strip on the list): **not fixed**. It is still the list header; removal is a Part C2 decision.
+- Item 8 (repeated stent and vessel facts on each card): **fixed in Part C1**. Cards show vessel, stent, effectiveness and narrowing after stent only; lesion and deployment are dropped.
+- Item 9 (developer copy): **partly fixed**. The header and disclaimer copy changed. "Status: ok (model loaded: true)" and the session ID still read as developer output.
+- Item 11 (ad hoc "!" and "!!" markers): **not fixed**. Still used; the icon set is a later decision.
+- Item 12 (Start button looks disabled while running): **not fixed**. It is disabled while running, which is correct, but it looks like the enabled style; Part D adds the reason.
+- Item 14 (amber used for both the disclaimer and deviating): **fixed in Part C1**. The disclaimer is a neutral bar with an accent edge; amber now means deviation.
+- Item 16 (inconsistent button styles): **not fixed**.
+- Item 26 (no scroll reset on patient click): **not fixed**.
+- Item 27 (keyboard focus): **partly fixed**. Patient cards have a visible focus ring. A full keyboard check is Part E.
+- Items 2, 6, 7, 10, 13, 15, 17 to 25: unchanged in this part (layout below the header, charts, states, and Part B items already recorded above).

@@ -334,6 +334,8 @@ npm run typecheck # tsc -b
 npm run build     # tsc -b && vite build
 ```
 
+On machines with limited memory, run pytest one folder at a time (for example `pytest tests/ml -q`) and add up the counts; the folders together make up the full suite.
+
 As of the single-command release (v1.1), `pytest` reports **1707 passed** (Python 3.11.9) and `npm test`
 (`frontend/`) reports **399 passed** in 27 files (Node.js 24.11.1, npm 11.6.2; Windows 11) —
 a snapshot at the time this document was written, not a guaranteed count going

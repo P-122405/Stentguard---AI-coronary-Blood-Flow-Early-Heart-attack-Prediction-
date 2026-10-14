@@ -356,32 +356,6 @@ svg {
 
 /* ---------- Disclaimer banner ---------- */
 
-.disclaimer-banner {
-  display: flex;
-  gap: var(--space-4);
-  align-items: flex-start;
-  background: var(--warn-soft);
-  border: 1px solid color-mix(in srgb, var(--warn) 40%, transparent);
-  border-radius: var(--radius);
-  padding: var(--space-4) var(--space-5);
-}
-
-.disclaimer-icon {
-  color: var(--warn);
-  flex-shrink: 0;
-  margin-top: var(--space-1);
-}
-
-.disclaimer-banner p {
-  font-size: var(--text-sm);
-  line-height: 1.55;
-  color: var(--text);
-}
-
-.disclaimer-banner strong {
-  color: var(--warn);
-}
-
 /* ---------- Monitoring dashboard shell ---------- */
 
 .monitor-shell {
@@ -393,22 +367,6 @@ svg {
 /* HEADER: current patient/procedure/monitoring status -- deliberately
    the most visually prominent element after the vessel itself, per
    "the current patient being monitored should be visually obvious". */
-.monitor-header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-5);
-  flex-wrap: wrap;
-  padding: var(--space-4) var(--space-6);
-}
-
-.monitor-header-identity {
-  display: flex;
-  align-items: baseline;
-  gap: var(--space-3);
-  flex-wrap: wrap;
-}
-
 .monitor-header-eyebrow {
   font-size: var(--text-xs);
   font-weight: 700;
@@ -445,11 +403,6 @@ svg {
    reference side by side -- two equal columns, so both vessel canvases
    get the same size and therefore one shared mm->px scale -- then the
    comparison and ML panels as a second row. */
-.analysis-toolbar {
-  display: flex;
-  align-items: center;
-}
-
 .analysis-run-note {
   align-self: center;
   font-size: var(--text-sm);
@@ -1100,81 +1053,6 @@ svg {
 
 /* ---------- Monitoring redesign: patient list ---------- */
 
-.patient-list {
-  list-style: none;
-  margin: var(--space-4) 0 0;
-  padding: 0;
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
-  gap: var(--space-3);
-}
-
-.patient-row {
-  width: 100%;
-  height: 100%;
-  text-align: left;
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-2);
-  padding: var(--space-4) var(--space-4);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-sm);
-  background: var(--surface-sunken);
-  color: var(--text);
-  font: inherit;
-  cursor: pointer;
-}
-
-.patient-row:hover:not(:disabled) {
-  border-color: var(--border-strong);
-}
-
-.patient-row[data-selected="true"] {
-  border: 2px solid var(--accent);
-  background: var(--accent-soft);
-  padding: calc(0.75rem - 1px) calc(0.85rem - 1px);
-}
-
-.patient-row:disabled {
-  cursor: not-allowed;
-  opacity: 0.55;
-}
-
-.patient-row-label {
-  font-weight: 600;
-}
-
-.patient-row-facts {
-  margin: 0;
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: var(--space-1) var(--space-4);
-  font-size: var(--text-sm);
-}
-
-.patient-row-facts dt {
-  color: var(--text-faint);
-  font-size: var(--text-xs);
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
-}
-
-.patient-row-facts dd {
-  margin: 0;
-  color: var(--text-muted);
-  overflow-wrap: anywhere;
-}
-
-.patient-row-residual dd {
-  color: var(--text);
-  font-weight: 700;
-}
-
-.patient-row-warning {
-  font-size: var(--text-sm);
-  color: var(--warn);
-}
-
 .start-blocked {
   font-size: var(--text-sm);
   color: var(--text-muted);
@@ -1546,3 +1424,243 @@ svg {
 .status-row-value {
   font-variant-numeric: tabular-nums;
 }
+
+/* ---------- Part C1: monitoring header, patient cards, disclaimer bar ---------- */
+
+/* Header: identity on the left; status and clock on the right; actions on their own row. */
+.monitor-header {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--space-4) var(--space-6);
+  padding: var(--space-5) var(--space-6);
+}
+
+.monitor-header-identity {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  min-width: 0;
+}
+
+.monitor-header-eyebrow {
+  font-size: var(--text-xs);
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: var(--text-faint);
+}
+
+.monitor-header-patient {
+  font-size: var(--text-xl);
+  font-weight: 700;
+  color: var(--text);
+}
+
+.monitor-header-procedure,
+.monitor-header-stent {
+  font-size: var(--text-sm);
+  color: var(--text-muted);
+}
+
+.monitor-header-status-group {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-5);
+  justify-self: end;
+}
+
+.header-status {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-3) var(--space-5);
+  border: 2px solid var(--border-strong);
+  border-radius: var(--radius-pill);
+  background: var(--neutral-soft);
+  color: var(--neutral);
+  font-size: var(--text-xl);
+  font-weight: 700;
+}
+
+.header-status[data-tone="ok"] {
+  background: var(--ok-soft);
+  border-color: var(--ok);
+  color: var(--ok);
+}
+
+.header-status[data-tone="warn"] {
+  background: var(--warn-soft);
+  border-color: var(--warn);
+  color: var(--warn);
+}
+
+.header-status[data-tone="danger"] {
+  background: var(--danger-soft);
+  border-color: var(--danger);
+  color: var(--danger);
+}
+
+.header-clock {
+  font-size: var(--text-2xl);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  color: var(--text);
+}
+
+.monitor-header-actions {
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+}
+
+@media (max-width: 760px) {
+  .monitor-header {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .monitor-header-status-group {
+    justify-self: start;
+  }
+}
+
+/* Patient cards: a responsive grid; the whole card is the button. */
+.patient-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+  gap: var(--space-5);
+}
+
+.patient-list li {
+  min-width: 0;
+}
+
+.patient-row {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  width: 100%;
+  height: 100%;
+  padding: var(--space-5);
+  text-align: left;
+  font: inherit;
+  color: var(--text);
+  background: var(--surface-sunken);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow-card);
+  cursor: pointer;
+  transition: border-color 0.12s ease, box-shadow 0.12s ease;
+}
+
+.patient-row:hover:not(:disabled) {
+  border-color: var(--accent);
+}
+
+.patient-row:focus-visible {
+  outline: 3px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.patient-row[data-selected="true"] {
+  border: 2px solid var(--accent);
+  background: var(--accent-soft);
+}
+
+.patient-row:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.patient-row-top {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+}
+
+.patient-row-label {
+  font-size: var(--text-lg);
+  font-weight: 700;
+}
+
+.patient-row-facts {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--space-3) var(--space-4);
+  margin: 0;
+}
+
+.patient-row-facts div {
+  min-width: 0;
+}
+
+.patient-row-facts dt {
+  font-size: var(--text-xs);
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--text-faint);
+}
+
+.patient-row-facts dd {
+  margin: 0;
+  font-size: var(--text-sm);
+  color: var(--text);
+  font-variant-numeric: tabular-nums;
+}
+
+.patient-row-residual dd {
+  font-weight: 700;
+}
+
+.patient-row-warning {
+  font-size: var(--text-sm);
+  color: var(--warn);
+}
+
+/* Disclaimer: a thin, neutral bar. Amber stays reserved for deviation. */
+.disclaimer-banner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-4);
+  padding: var(--space-2) var(--space-5);
+  background: var(--surface-sunken);
+  border: 1px solid var(--border);
+  border-left: 4px solid var(--accent);
+  border-radius: var(--radius-sm);
+}
+
+.disclaimer-icon {
+  display: inline-flex;
+  color: var(--accent);
+}
+
+.disclaimer-summary {
+  margin: 0;
+  font-size: var(--text-sm);
+  color: var(--text);
+}
+
+.disclaimer-details {
+  font-size: var(--text-sm);
+}
+
+.disclaimer-details summary {
+  cursor: pointer;
+  font-weight: 600;
+  color: var(--accent);
+}
+
+.disclaimer-details p {
+  margin: var(--space-2) 0 0;
+  line-height: 1.55;
+  color: var(--text);
+}
+

@@ -66,20 +66,38 @@ function renderList(props: Partial<React.ComponentProps<typeof PatientList>> = {
 describe("PatientList", () => {
   afterEach(cleanup);
 
-  it("shows every required fact per patient", () => {
+  it("shows the name, vessel, stent summary and narrowing after stent per patient", () => {
     renderList();
     const row = screen.getByTestId("patient-row-p1");
-    for (const text of ["Patient A - well-deployed stent", "LAD segment 1", "80%", "DES 3.0x18mm (well deployed)", "0.95", "deployed"]) {
+    for (const text of ["Patient A - well-deployed stent", "LAD segment 1", "DES 3.0x18mm (well deployed)", "0.95", "Narrowing after stent4%"]) {
       expect(row.textContent).toContain(text);
     }
+    expect(row.querySelector('[data-testid="patient-residual-stenosis"]')?.textContent).toBe("4%");
   });
 
-  it("shows the lesion before the stent next to the narrowing left after it", () => {
-    renderList();
+  it("is a native button, so the whole card is clickable and keyboard-focusable", () => {
+    const onSelect = renderList();
     const row = screen.getByTestId("patient-row-p1");
-    expect(row.textContent).toContain("Lesion before stent80%");
-    expect(row.textContent).toContain("Narrowing after stent4%");
-    expect(row.querySelector('[data-testid="patient-residual-stenosis"]')?.textContent).toBe("4%");
+    expect(row.tagName).toBe("BUTTON");
+    row.focus();
+    expect(document.activeElement).toBe(row);
+    row.click();
+    expect(onSelect).toHaveBeenCalledTimes(1);
+  });
+
+  it("sorts most serious first, then by name, with patients that cannot be monitored last", () => {
+    render(
+      <PatientList
+        patients={[NO_VESSEL, ROW, { ...ROW, patient_id: "pz", label: "Patient Z", comparison_status: "deviating" }, { ...ROW, patient_id: "pd", label: "Patient D", comparison_status: "significantly deviating" }, { ...ROW, patient_id: "pc", label: "Patient C", comparison_status: "deviating" }]}
+        loading={false}
+        error={null}
+        selectedPatientId={null}
+        onSelect={vi.fn()}
+        disabled={false}
+      />
+    );
+    const order = screen.getAllByRole("option").map((el) => el.getAttribute("data-testid"));
+    expect(order).toEqual(["patient-row-pd", "patient-row-pc", "patient-row-pz", "patient-row-p1", "patient-row-p2"]);
   });
 
   it("shows a placeholder for the narrowing after stent when the patient cannot be monitored", () => {
@@ -151,12 +169,13 @@ describe("PatientList: physics status badge", () => {
       />
     );
     const badges = screen.getAllByTestId("patient-status");
+    // Sorted most serious first: significantly deviating, deviating, then within healthy range.
     expect(badges.map((b) => b.textContent)).toEqual([
-      "✓ within healthy range (pressure drop 1.03x)",
-      "! deviating (pressure drop 1.10x)",
       "!! significantly deviating (pressure drop 4.85x)",
+      "! deviating (pressure drop 1.10x)",
+      "✓ within healthy range (pressure drop 1.03x)",
     ]);
-    expect(badges.map((b) => b.getAttribute("data-tone"))).toEqual(["ok", "warn", "danger"]);
+    expect(badges.map((b) => b.getAttribute("data-tone"))).toEqual(["danger", "warn", "ok"]);
   });
 });
 

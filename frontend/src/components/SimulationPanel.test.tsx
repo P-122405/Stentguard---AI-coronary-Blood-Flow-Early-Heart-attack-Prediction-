@@ -332,16 +332,15 @@ describe("SimulationPanel (patient-first monitoring dashboard)", () => {
     expect(fetchCalls().some((u) => u.endsWith("/scenarios"))).toBe(false);
   });
 
-  it("lists patients with vessel, lesion, stent model, effectiveness and deployment state", async () => {
+  it("lists patients with vessel, stent model, effectiveness and narrowing after stent", async () => {
     installFetch();
     render(<SimulationPanel />);
     const row = await screen.findByTestId("patient-row-p1");
     expect(row.textContent).toContain("Patient C - under-expanded stent");
     expect(row.textContent).toContain("LAD segment 1");
-    expect(row.textContent).toContain("80%");
     expect(row.textContent).toContain("DES 3.0x18mm (under-expanded)");
     expect(row.textContent).toContain("0.60");
-    expect(row.textContent).toContain("deployed");
+    expect(row.textContent).toContain("Narrowing after stent");
   });
 
   it("opens on the patient list: no analysis view and no Start button until a card is clicked", async () => {
@@ -546,9 +545,10 @@ describe("SimulationPanel (patient-first monitoring dashboard)", () => {
     expect(banner.getAttribute("data-level")).toBe("significant");
     expect(banner.textContent).toContain("Status changed from deviating to significantly deviating");
     expect(banner.textContent).toContain("(100.40 s)");
-    // At the top of the monitor, above the patient header.
+    // Directly under the patient header.
     const header = screen.getByTestId("monitor-header");
-    expect(banner.compareDocumentPosition(header) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(header.compareDocumentPosition(banner) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(header.nextElementSibling?.contains(banner)).toBe(true);
     expect(screen.getByTestId("deviation-chart-status-marker").textContent).toContain("significantly deviating");
 
     fireEvent.click(screen.getByRole("button", { name: "Dismiss alert: status changed to significantly deviating" }));

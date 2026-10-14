@@ -30,6 +30,16 @@ describe("DisclaimerBanner", () => {
     expect(text).toMatch(/substitute for a qualified clinician/i);
   });
 
+  it("shows a one-line summary, with the full notice in a disclosure", () => {
+    render(<DisclaimerBanner />);
+    const banner = screen.getByTestId("disclaimer-banner");
+    const details = banner.querySelector("details");
+    expect(details).toBeTruthy();
+    expect(details?.querySelector("summary")?.textContent).toBe("Full notice");
+    expect(details?.open).toBe(false);
+    expect(banner.querySelector(".disclaimer-summary")?.textContent).toMatch(/Not a medical device/);
+  });
+
   it("renders identically regardless of any prediction state (it takes no props)", () => {
     const { unmount } = render(<DisclaimerBanner />);
     const first = screen.getByTestId("disclaimer-banner").textContent;

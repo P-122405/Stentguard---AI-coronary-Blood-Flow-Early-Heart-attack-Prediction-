@@ -62,7 +62,7 @@ import { useMetricsHistory } from "../hooks/useMetricsHistory";
 import { useSessionTrace } from "../hooks/useSessionTrace";
 import { AlertBanner } from "./AlertBanner";
 import { useSimulation } from "../hooks/useSimulation";
-import { ComparisonPanel } from "./ComparisonPanel";
+import { ComparisonPanel, formatElapsed, STATUS_SYMBOL, STATUS_TONE } from "./ComparisonPanel";
 import { EventTimeline } from "./core/EventTimeline";
 import { MonitoringSessionSummary } from "./core/MonitoringSessionSummary";
 import { PatientHeader } from "./core/PatientHeader";
@@ -325,6 +325,20 @@ export function SimulationPanel() {
   const comparison = frame?.comparison ?? null;
   const view = analysisOpen && selectedEntry ? "analysis" : "patients";
 
+  const headerStatus = comparison?.status ?? selectedEntry?.comparison_status ?? null;
+  const headerStatusTone = headerStatus ? STATUS_TONE[headerStatus] : "neutral";
+  const stentSummary = selectedEntry
+    ? [
+        selectedEntry.stent_model ?? "No stent",
+        selectedEntry.stent_effectiveness !== null ? `effectiveness ${selectedEntry.stent_effectiveness.toFixed(2)}` : null,
+        selectedEntry.residual_stenosis_pct !== null
+          ? `narrowing after stent ${selectedEntry.residual_stenosis_pct.toFixed(0)}%`
+          : null,
+      ]
+        .filter(Boolean)
+        .join(" · ")
+    : null;
+
   const header = (
     <header className="monitor-header card" aria-label="Currently monitoring" data-testid="monitor-header">
       <div className="monitor-header-identity">
@@ -337,6 +351,9 @@ export function SimulationPanel() {
             <span className="monitor-header-procedure" data-testid="monitor-header-procedure">
               {selectedEntry.vessel_name ?? "No vessel"} &middot; compared with: {REFERENCE_LABEL}
             </span>
+            <span className="monitor-header-stent" data-testid="monitor-header-stent">
+              {stentSummary}
+            </span>
           </>
         ) : (
           <span className="monitor-header-eyebrow" data-testid="monitor-header-no-patient">
@@ -344,12 +361,55 @@ export function SimulationPanel() {
           </span>
         )}
       </div>
-      {monitoringSession && (
-        <span className="status-badge" data-status={monitoringSession.status} data-testid="monitor-header-monitoring-status">
-          <span className="chip-dot" />
-          {`Monitoring: ${monitoringSession.status}`}
+
+      <div className="monitor-header-status-group">
+        <span className="header-status" data-tone={headerStatusTone} data-testid="monitor-header-status">
+          {headerStatus ? (
+            <>
+              <span aria-hidden="true">{STATUS_SYMBOL[headerStatus]} </span>
+              {headerStatus}
+            </>
+          ) : (
+            "Not monitoring yet"
+          )}
         </span>
-      )}
+        <span className="header-clock" data-testid="monitor-header-clock" aria-label="Elapsed monitoring time">
+          {frame?.t === undefined || frame?.t === null ? "--:--" : formatElapsed(frame.t)}
+        </span>
+      </div>
+
+      <div className="monitor-header-actions">
+        {view === "analysis" && (
+          <>
+            <button type="button" className="btn" onClick={handleBack} disabled={starting} data-testid="back-to-patients">
+              &larr; All patients
+            </button>
+            <button
+              type="button"
+              className="btn btn-primary"
+              onClick={handleStart}
+              disabled={startBlockedReason !== null || sessionActive || starting}
+              title={startBlockedReason ?? undefined}
+            >
+              Start Monitoring
+            </button>
+            <button
+              type="button"
+              className="btn btn-danger"
+              onClick={simulation.stop}
+              disabled={simulation.sessionId === null || simulation.status === "stopping"}
+            >
+              Stop
+            </button>
+          </>
+        )}
+        {monitoringSession && (
+          <span className="status-badge" data-status={monitoringSession.status} data-testid="monitor-header-monitoring-status">
+            <span className="chip-dot" />
+            {`Monitoring: ${monitoringSession.status}`}
+          </span>
+        )}
+      </div>
     </header>
   );
 
@@ -372,37 +432,15 @@ export function SimulationPanel() {
 
   return (
     <div className="monitor-shell" data-testid="analysis-view">
+      {header}
       <AlertBanner
         changes={trace.statusChanges}
         dismissed={dismissedAlerts}
         onDismiss={(key) => setDismissedAlerts((current) => new Set([...current, key]))}
       />
-      <div className="analysis-toolbar">
-        <button type="button" className="btn" onClick={handleBack} disabled={starting} data-testid="back-to-patients">
-          &larr; All patients
-        </button>
-      </div>
-
-      {header}
 
       <section className="card" aria-label="Analysis controls" data-testid="analysis-controls">
         <div className="btn-row">
-          <button
-            type="button"
-            className="btn btn-primary"
-            onClick={handleStart}
-            disabled={startBlockedReason !== null || sessionActive || starting}
-          >
-            Start Monitoring
-          </button>
-          <button
-            type="button"
-            className="btn btn-danger"
-            onClick={simulation.stop}
-            disabled={simulation.sessionId === null || simulation.status === "stopping"}
-          >
-            Stop
-          </button>
           <button type="button" className="btn" onClick={simulation.pause} disabled={simulation.status !== "running"}>
             Pause
           </button>
