@@ -447,15 +447,19 @@ describe("SimulationPanel (patient-first monitoring dashboard)", () => {
     expect(MockWebSocket.latest().readyState).not.toBe(MockWebSocket.CLOSED);
     expect(fetchCalls().some((u) => u.endsWith("/stop"))).toBe(false);
   });
-  it("shows the Comparison panel with backend comparison numbers, overall status and a running clock", async () => {
+  it("shows the Comparison panel's differences once, with the overall status only in the header and a running clock", async () => {
     installFetch();
     await startSession();
     expect(screen.getByTestId("comparison-empty")).toBeTruthy();
     openAndSend(frame(65.4));
-    await waitFor(() => expect(screen.getByTestId("comparison-status").textContent).toContain("deviating"));
+    await waitFor(() => expect(screen.getByTestId("monitor-header-status").textContent).toContain("deviating"));
+    // The overall status is shown once, by the header badge; the panel does not repeat it.
+    expect(screen.queryByTestId("comparison-status")).toBeNull();
+    expect(screen.queryByTestId("comparison-sentence")).toBeNull();
     expect(screen.getByTestId("comparison-pressure-diff").textContent).toBe("+0.18 mmHg (+0.30%)");
     expect(screen.getByTestId("comparison-flow-diff").textContent).toBe("0.00 mL/s (0.00%)");
-    expect(screen.getByTestId("comparison-ratio").textContent).toBe("1.55x");
+    // The pressure-drop ratio is a difference-table entry; the charts carry the raw pressure drops.
+    expect(screen.getByTestId("comparison-row-pressure-drop").textContent).toMatch(/\d\.\d{2}x$/);
     expect(screen.getByTestId("monitor-header-clock").textContent).toBe("01:05");
   });
 

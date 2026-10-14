@@ -2,7 +2,7 @@ import { cleanup, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
 
 import { comparisonFor } from "../testUtils/comparisonFixtures";
-import { ComparisonPanel, formatElapsed, LIMITATION_ANCHOR_ID, statusSentence } from "./ComparisonPanel";
+import { ComparisonPanel, formatElapsed, LIMITATION_ANCHOR_ID } from "./ComparisonPanel";
 
 describe("formatElapsed", () => {
   it.each([
@@ -13,14 +13,6 @@ describe("formatElapsed", () => {
     [3725, "1:02:05"],
   ])("%s s -> %s", (t, expected) => {
     expect(formatElapsed(t)).toBe(expected);
-  });
-});
-
-describe("statusSentence", () => {
-  it("states the backend ratio in plain language", () => {
-    expect(statusSentence(4.852)).toBe("Pressure drop is 4.85 times the healthy reference.");
-    expect(statusSentence(1.0266)).toBe("Pressure drop is 1.03 times the healthy reference.");
-    expect(statusSentence(1.0)).toBe("Pressure drop is the same as the healthy reference.");
   });
 });
 
@@ -35,66 +27,69 @@ describe("ComparisonPanel", () => {
     expect(screen.getByTestId("comparison-empty").textContent).toMatch(/Waiting for the first frame/);
   });
 
-  it("leads with a large status badge and a plain-language sentence", () => {
-    render(<ComparisonPanel comparison={comparisonFor("D")} active />);
-    const badge = screen.getByTestId("comparison-status");
-    expect(badge.textContent).toContain("significantly deviating");
-    expect(badge.querySelector("svg.status-icon")?.getAttribute("data-shape")).toBe("octagon");
-    expect(screen.getByTestId("comparison-sentence").textContent).toBe(
-      "Pressure drop is 4.85 times the healthy reference."
-    );
-    expect(screen.queryByTestId("elapsed-clock")).toBeNull();
-    // The badge comes before the table of differences.
-    const table = screen.getByTestId("comparison-table");
-    expect(badge.compareDocumentPosition(table) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-  });
+  it.each(["A", "B", "D"] as const)(
+    "Patient %s: shows no status badge, icon or sentence (the header badge owns the overall status)",
+    (patient) => {
+      const { container } = render(<ComparisonPanel comparison={comparisonFor(patient)} active />);
+      expect(screen.queryByTestId("comparison-status")).toBeNull();
+      expect(screen.queryByTestId("comparison-sentence")).toBeNull();
+      expect(container.querySelector("svg.status-icon")).toBeNull();
+      expect(container.querySelector("[data-tone]")).toBeNull();
+    }
+  );
 
-  it.each([
-    ["A", "within healthy range", "ok", "check"],
-    ["B", "deviating", "warn", "triangle"],
-    ["D", "significantly deviating", "danger", "octagon"],
-  ] as const)("Patient %s: conveys '%s' by text and icon shape, not colour alone", (patient, status, tone, symbol) => {
-    render(<ComparisonPanel comparison={comparisonFor(patient)} active />);
-    const badge = screen.getByTestId("comparison-status");
-    expect(badge.getAttribute("data-tone")).toBe(tone);
-    expect(badge.textContent).toContain(status);
-    expect(badge.querySelector("svg.status-icon")?.getAttribute("data-shape")).toBe(symbol);
-  });
-
-  it("shows each differing quantity as patient, reference and difference (Patient D)", () => {
+  it("shows each difference and ratio once, with the table ahead of the disagreement and limitation notes (Patient D)", () => {
     render(<ComparisonPanel comparison={comparisonFor("D")} active />);
     const cells = (key: string) =>
       Array.from(screen.getByTestId(`comparison-row-${key}`).querySelectorAll("td")).map((td) => td.textContent);
-    expect(cells("narrowing")).toEqual(["56.0 %", "0.0 %", "+56.0 percentage points"]);
-    expect(cells("lumen-area")).toEqual(["2.43 mm²", "12.57 mm²", "-10.13 mm² (19.4% of healthy)"]);
-    expect(cells("pressure-drop")).toEqual(["2.271 mmHg", "0.468 mmHg", "+1.803 mmHg (4.85x)"]);
-    expect(cells("velocity")).toEqual(["1.151 m/s", "0.223 m/s", "+0.928 m/s (5.17x)"]);
-    expect(cells("resistance")).toEqual(["1.081e+8 Pa·s/m³", "2.228e+7 Pa·s/m³", "4.85x"]);
+    expect(cells("narrowing")).toEqual(["+56.0 percentage points", "--"]);
+    expect(cells("lumen-area")).toEqual(["-10.13 mm²", "19.4% of healthy"]);
+    expect(cells("pressure-drop")).toEqual(["+1.803 mmHg", "4.85x"]);
+    expect(cells("velocity")).toEqual(["+0.928 m/s", "5.17x"]);
+    expect(cells("resistance")).toEqual(["--", "4.85x"]);
   });
 
-  it("shows the physics comparison and the ML classifier as two separately labelled results", () => {
+  it("gives the lumen area its own mm² values, since no chart reads them out", () => {
     render(<ComparisonPanel comparison={comparisonFor("D")} active />);
-    const physics = screen.getByTestId("physics-result");
-    const ml = screen.getByTestId("ml-result");
-    expect(physics.textContent).toContain("Physics comparison");
-    expect(physics.textContent).toContain("significantly deviating");
-    expect(screen.getByTestId("comparison-ratio").textContent).toBe("4.85x");
-    expect(physics.textContent).toContain("thresholds 1.08 and 3.25");
-    expect(ml.textContent).toContain("ML classifier");
-    expect(screen.getByTestId("comparison-ml").textContent).toBe("moderate (confidence 1.00)");
+    const label = screen.getByTestId("comparison-row-lumen-area").querySelector("th")?.textContent ?? "";
+    expect(label).toContain("patient 2.43 mm², healthy reference 12.57 mm²");
   });
 
-  it("shows a neutral disagreement note for a Patient B frame, keeping both results visible", () => {
+  it("does not repeat raw values that the pressure-drop, velocity and narrowing charts already read out", () => {
+    render(<ComparisonPanel comparison={comparisonFor("D")} active />);
+    const rowText = (key: string) => screen.getByTestId(`comparison-row-${key}`).textContent ?? "";
+    expect(rowText("pressure-drop")).not.toMatch(/2\.271|0\.468/);
+    expect(rowText("velocity")).not.toMatch(/1\.151|0\.223/);
+    expect(rowText("narrowing")).not.toMatch(/56\.0 %|0\.0 %/);
+    expect(screen.queryByTestId("comparison-pressure-drops")).toBeNull();
+    expect(screen.queryByTestId("comparison-velocity")).toBeNull();
+  });
+
+  it("no longer repeats the physics status or the ML class in a result block; the ML card owns the ML reading", () => {
+    render(<ComparisonPanel comparison={comparisonFor("D")} active />);
+    expect(screen.queryByTestId("physics-result")).toBeNull();
+    expect(screen.queryByTestId("ml-result")).toBeNull();
+    expect(screen.queryByTestId("comparison-ml")).toBeNull();
+    expect(screen.queryByTestId("comparison-ratio")).toBeNull();
+  });
+
+  it("states the physics thresholds once, in the footer note", () => {
+    render(<ComparisonPanel comparison={comparisonFor("D")} active />);
+    expect(screen.getByTestId("comparison-panel").querySelector(".card-note")?.textContent).toMatch(
+      /within healthy range up to 1\.08x, deviating up to 3\.25x/
+    );
+  });
+
+  it("shows a neutral disagreement note for a Patient B frame, naming both results", () => {
     render(<ComparisonPanel comparison={comparisonFor("B")} active />);
     const note = screen.getByTestId("method-disagreement");
     expect(note.textContent).toContain("The two methods disagree");
     expect(note.textContent).toContain("near the healthy/mild boundary");
+    expect(note.textContent).toContain("deviating");
+    expect(note.textContent).toContain("healthy");
     expect(note.getAttribute("role")).toBe("note");
     expect(note.querySelector("a")?.getAttribute("href")).toBe(`#${LIMITATION_ANCHOR_ID}`);
     expect(document.getElementById(LIMITATION_ANCHOR_ID)).not.toBeNull();
-    // Neither result is hidden.
-    expect(screen.getByTestId("physics-result").textContent).toContain("deviating");
-    expect(screen.getByTestId("comparison-ml").textContent).toBe("healthy (confidence 0.68)");
   });
 
   it("shows no disagreement note for a Patient D frame", () => {
@@ -110,10 +105,9 @@ describe("ComparisonPanel", () => {
       />
     );
     expect(screen.queryByTestId("method-disagreement")).toBeNull();
-    expect(screen.getByTestId("comparison-ml").textContent).toBe("warming up");
   });
 
-  it("still shows the live per-frame values with signs", () => {
+  it("still shows the live absolute pressure and flow differences with signs", () => {
     render(
       <ComparisonPanel
         comparison={comparisonFor("C", { pressure_difference_mmhg: 0.18, pressure_difference_pct: 0.3 })}
@@ -122,8 +116,13 @@ describe("ComparisonPanel", () => {
     );
     expect(screen.getByTestId("comparison-pressure-diff").textContent).toBe("+0.18 mmHg (+0.30%)");
     expect(screen.getByTestId("comparison-flow-diff").textContent).toBe("0.00 mL/s (0.00%)");
-    expect(screen.getByTestId("comparison-pressure-drops").textContent).toBe("0.726 / 0.468 mmHg");
-    expect(screen.getByTestId("comparison-velocity").textContent).toBe("+0.259 m/s (2.16x)");
+  });
+
+  it("keeps the velocity difference and ratio in the table, with its sign", () => {
+    render(<ComparisonPanel comparison={comparisonFor("C")} active />);
+    const cells = Array.from(screen.getByTestId("comparison-row-velocity").querySelectorAll("td")).map((td) => td.textContent ?? "");
+    expect(cells[0]).toMatch(/^\+\d\.\d{3} m\/s$/);
+    expect(cells[1]).toMatch(/^\d\.\d{2}x$/);
   });
 
   it("states that the thresholds are synthetic and non-clinical", () => {

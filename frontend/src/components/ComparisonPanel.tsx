@@ -2,21 +2,20 @@
  * Monitoring redesign / comparison view: patient vs. "Healthy reference
  * (simulated)". Displays the backend-computed `StreamFrame.comparison`
  * block (and its per-session `summary`) as-is -- nothing here is
- * recomputed; the only work is formatting and choosing which sentence
- * to show.
+ * recomputed; the only work is formatting.
  *
- * Layout, most informative first:
- *  1. The overall (physics) status as a large badge -- icon, label and
- *     a plain-language sentence, never colour alone.
- *  2. The numbers that actually differ, each as patient / reference /
- *     difference: narrowing after the stent, lumen area, peak pressure
- *     drop, peak velocity at the narrowing, resistance.
- *  3. Two separate results -- "Physics comparison" (the threshold
- *     status) and "ML classifier" (class and confidence) -- with a
- *     neutral note when the backend reports that they disagree, linking
- *     to the known limitation. Neither result is ever hidden.
- *  4. The live per-frame values (pressure drop now, ratio, absolute
- *     pressure and flow differences).
+ * The overall status is shown once, by the monitoring header badge, and
+ * the ML class once, by the ML Assessment card. This panel shows only
+ * what the charts do not:
+ *  1. The differences and ratios: narrowing after the stent, lumen area
+ *     (mm² and % of healthy), peak pressure drop and peak velocity as
+ *     differences, and resistance as a ratio. Raw values that a chart
+ *     already reads out live are left to the chart.
+ *  2. The trend and simulated progression, when the backend sends them.
+ *  3. A neutral note when the physics status and the ML class disagree,
+ *     linking to the known limitation. Both results stay visible in
+ *     the header and the ML card.
+ *  4. The absolute pressure and flow differences per frame.
  *
  * The thresholds are synthetic and non-clinical
  * (backend/app/services/comparison.py).
@@ -63,13 +62,12 @@ export function StatusIcon({ status }: { status: ComparisonStatus }) {
   );
 }
 
+const ML_LEVEL: Record<string, number> = { healthy: 0, mild: 1, moderate: 2, severe: 2 };
 const STATUS_LEVEL: Record<ComparisonStatus, number> = {
   "within healthy range": 0,
   deviating: 1,
   "significantly deviating": 2,
 };
-
-const ML_LEVEL: Record<string, number> = { healthy: 0, mild: 1, moderate: 2, severe: 2 };
 
 export const LIMITATION_ANCHOR_ID = "limitation-class-boundary";
 
@@ -86,16 +84,6 @@ export function formatElapsed(t: number): string {
 function signed(value: number, digits: number): string {
   const text = value.toFixed(digits);
   return value > 0 ? `+${text}` : text;
-}
-
-function sci(value: number): string {
-  return value.toExponential(3);
-}
-
-/** The plain-language sentence under the status badge, from the backend's ratio. */
-export function statusSentence(ratio: number): string {
-  if (Math.abs(ratio - 1) < 0.005) return "Pressure drop is the same as the healthy reference.";
-  return `Pressure drop is ${ratio.toFixed(2)} times the healthy reference.`;
 }
 
 const TREND_SYMBOL: Record<TrendFrame["direction"], string> = { rising: "↑", stable: "→", falling: "↓" };
@@ -131,54 +119,53 @@ function disagreementBoundary(status: ComparisonStatus, mlClass: string | null):
 interface Row {
   key: string;
   label: string;
-  patient: string;
-  reference: string;
-  difference: string;
+  /** Extra raw values, only where no chart shows them. */
+  detail?: string;
+  /** `null` when the quantity has no difference to show. */
+  difference: string | null;
+  /** `null` when the quantity has no ratio to show. */
+  ratio: string | null;
 }
 
+/** Only differences and ratios, plus lumen area, which no chart reads out. The pressure drop and velocity charts show both patient and reference live. */
 function summaryRows(s: ComparisonSummary): Row[] {
   return [
     {
       key: "narrowing",
       label: "Narrowing after stent",
-      patient: `${s.patient_stenosis_pct.toFixed(1)} %`,
-      reference: `${s.reference_stenosis_pct.toFixed(1)} %`,
       difference: `${signed(s.stenosis_difference_pct_points, 1)} percentage points`,
+      ratio: null,
     },
     {
       key: "lumen-area",
       label: "Lumen area at the narrowest section",
-      patient: `${s.patient_lumen_area_mm2.toFixed(2)} mm²`,
-      reference: `${s.reference_lumen_area_mm2.toFixed(2)} mm²`,
-      difference: `${signed(s.lumen_area_difference_mm2, 2)} mm² (${s.lumen_area_pct_of_reference.toFixed(1)}% of healthy)`,
+      detail: `patient ${s.patient_lumen_area_mm2.toFixed(2)} mm², healthy reference ${s.reference_lumen_area_mm2.toFixed(2)} mm²`,
+      difference: `${signed(s.lumen_area_difference_mm2, 2)} mm²`,
+      ratio: `${s.lumen_area_pct_of_reference.toFixed(1)}% of healthy`,
     },
     {
       key: "pressure-drop",
       label: "Peak pressure drop",
-      patient: `${s.patient_peak_pressure_drop_mmhg.toFixed(3)} mmHg`,
-      reference: `${s.reference_peak_pressure_drop_mmhg.toFixed(3)} mmHg`,
-      difference: `${signed(s.peak_pressure_drop_difference_mmhg, 3)} mmHg (${s.peak_pressure_drop_ratio.toFixed(2)}x)`,
+      difference: `${signed(s.peak_pressure_drop_difference_mmhg, 3)} mmHg`,
+      ratio: `${s.peak_pressure_drop_ratio.toFixed(2)}x`,
     },
     {
       key: "velocity",
       label: "Peak velocity at the narrowing",
-      patient: `${s.patient_peak_stenosis_velocity_m_s.toFixed(3)} m/s`,
-      reference: `${s.reference_peak_stenosis_velocity_m_s.toFixed(3)} m/s`,
-      difference: `${signed(s.peak_stenosis_velocity_difference_m_s, 3)} m/s (${s.peak_stenosis_velocity_ratio.toFixed(2)}x)`,
+      difference: `${signed(s.peak_stenosis_velocity_difference_m_s, 3)} m/s`,
+      ratio: `${s.peak_stenosis_velocity_ratio.toFixed(2)}x`,
     },
     {
       key: "resistance",
       label: "Resistance",
-      patient: `${sci(s.patient_resistance_pa_s_m3)} Pa·s/m³`,
-      reference: `${sci(s.reference_resistance_pa_s_m3)} Pa·s/m³`,
-      difference: `${s.resistance_ratio.toFixed(2)}x`,
+      difference: null,
+      ratio: `${s.resistance_ratio.toFixed(2)}x`,
     },
   ];
 }
 
 export interface ComparisonPanelProps {
   comparison: ComparisonFrame | null;
-  /** The latest frame's `t`, or `null` before the first frame. */
   /** True while a session is starting/running/paused. */
   active: boolean;
 }
@@ -200,24 +187,6 @@ export function ComparisonPanel({ comparison, active }: ComparisonPanelProps) {
 
       {comparison && (
         <>
-          <div
-            className="comparison-badge"
-            data-tone={STATUS_TONE[comparison.status]}
-            data-testid="comparison-status"
-            role="status"
-          >
-            <span className="comparison-badge-icon" aria-hidden="true">
-              <StatusIcon status={comparison.status} />
-            </span>
-            <span className="comparison-badge-text">
-              <span className="comparison-badge-kicker">Overall status (physics comparison)</span>
-              <strong className="comparison-badge-label">{comparison.status}</strong>
-            </span>
-          </div>
-          <p className="comparison-sentence" data-testid="comparison-sentence">
-            {statusSentence(comparison.pressure_drop_ratio)}
-          </p>
-
           {(comparison.trend || comparison.progression) && (
             <dl className="comparison-live">
               {comparison.trend && (
@@ -250,54 +219,26 @@ export function ComparisonPanel({ comparison, active }: ComparisonPanelProps) {
                 <tr>
                   <th scope="col">What differs</th>
                   <th scope="col" className="num">
-                    Patient
-                  </th>
-                  <th scope="col" className="num">
-                    Healthy reference
-                  </th>
-                  <th scope="col" className="num">
                     Difference
+                  </th>
+                  <th scope="col" className="num">
+                    Ratio
                   </th>
                 </tr>
               </thead>
               <tbody>
                 {summaryRows(comparison.summary).map((row) => (
                   <tr key={row.key} data-testid={`comparison-row-${row.key}`}>
-                    <th scope="row">{row.label}</th>
-                    <td className="num">{row.patient}</td>
-                    <td className="num">{row.reference}</td>
-                    <td className="num metric-diff differs">{row.difference}</td>
+                    <th scope="row">
+                      {row.label}
+                      {row.detail && <span className="comparison-row-detail">{row.detail}</span>}
+                    </th>
+                    <td className="num metric-diff differs">{row.difference ?? "--"}</td>
+                    <td className="num">{row.ratio ?? "--"}</td>
                   </tr>
                 ))}
               </tbody>
             </table>
-          </div>
-
-          <div className="method-results">
-            <div className="method-result" data-testid="physics-result">
-              <h3>Physics comparison</h3>
-              <p className="method-result-value">
-                <span aria-hidden="true">
-                  <StatusIcon status={comparison.status} />{" "}
-                </span>
-                {comparison.status}
-              </p>
-              <p className="method-result-detail">
-                Pressure-drop ratio{" "}
-                <span data-testid="comparison-ratio">{comparison.pressure_drop_ratio.toFixed(2)}x</span> against
-                thresholds {comparison.summary.within_healthy_range_max_ratio} and{" "}
-                {comparison.summary.deviating_max_ratio}.
-              </p>
-            </div>
-            <div className="method-result" data-testid="ml-result">
-              <h3>ML classifier</h3>
-              <p className="method-result-value" data-testid="comparison-ml">
-                {comparison.ml_flow_state === null
-                  ? "warming up"
-                  : `${comparison.ml_flow_state} (confidence ${(comparison.ml_confidence ?? 0).toFixed(2)})`}
-              </p>
-              <p className="method-result-detail">Random forest trained on synthetic simulations of the patient.</p>
-            </div>
           </div>
 
           {comparison.ml_agrees_with_status === false && (
@@ -325,20 +266,6 @@ export function ComparisonPanel({ comparison, active }: ComparisonPanelProps) {
           <h3 className="comparison-subhead">Right now</h3>
           <dl className="comparison-grid">
             <div className="comparison-item">
-              <dt>Pressure drop, patient / reference</dt>
-              <dd data-testid="comparison-pressure-drops">
-                {comparison.patient_pressure_drop_mmhg.toFixed(3)} / {comparison.reference_pressure_drop_mmhg.toFixed(3)}{" "}
-                mmHg
-              </dd>
-            </div>
-            <div className="comparison-item">
-              <dt>Velocity at the narrowing, difference (ratio)</dt>
-              <dd data-testid="comparison-velocity">
-                {signed(comparison.stenosis_velocity_difference_m_s, 3)} m/s (
-                {comparison.stenosis_velocity_ratio.toFixed(2)}x)
-              </dd>
-            </div>
-            <div className="comparison-item">
               <dt>Absolute pressure difference</dt>
               <dd data-testid="comparison-pressure-diff">
                 {signed(comparison.pressure_difference_mmhg, 2)} mmHg ({signed(comparison.pressure_difference_pct, 2)}%)
@@ -353,7 +280,8 @@ export function ComparisonPanel({ comparison, active }: ComparisonPanelProps) {
           </dl>
 
           <p className="card-note">
-            The overall status comes from synthetic, non-clinical thresholds on the pressure-drop ratio -- not a
+            Physics status thresholds on the pressure-drop ratio: within healthy range up to {comparison.summary.within_healthy_range_max_ratio}x,
+            deviating up to {comparison.summary.deviating_max_ratio}x. These are synthetic, non-clinical thresholds, not a
             diagnosis. Flow is the imposed input of this 0D model, so patient and reference flow are identical and the
             flow difference is always zero.
           </p>

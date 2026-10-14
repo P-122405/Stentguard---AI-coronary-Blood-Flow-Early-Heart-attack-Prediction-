@@ -142,3 +142,11 @@ Captures: `docs/ui/progress/part-d/1366x768/` and `docs/ui/progress/part-d/1920x
 - The "Monitoring started" notice clears on its own after about four seconds. Error alerts stay until resolved.
 - Layout check: the capture script now reports horizontal scroll and anything drawn past the viewport edge. The patient list at 1366 passes.
 - Not done in this part: item 2 (the comparison and ML panels still repeat the overall status), item 7 (the comparison panel still repeats chart readouts), the axe accessibility run, the full review of docs/ui/after, the keyboard-only walkthrough, the 90-second run, and the final audit counts.
+
+## Part E2 status (items 2 and 7)
+
+Captures: `docs/ui/progress/part-e2/1920x1080/patient-e-0120.png` (full page, Patient E at 01:20, light theme). The plan is `scripts/ui/plans/part-e2.json`.
+
+- Item 2 (overall status repeated in several places): **fixed in Part E2**. The header badge is the one place the overall status is shown. The comparison panel no longer shows its own status badge, its status sentence, or the physics result block. The ML card shows the ML flow state once and no status. The physics-vs-ML disagreement note stays, with its link to the known limitation.
+- Item 7 (readings repeated): **fixed in Part E2**. The charts keep their live readouts. The comparison panel shows only what the charts do not: narrowing after stent, lumen area (mm² and % of healthy), peak pressure drop and peak velocity as differences and ratios, resistance as a ratio, and the absolute pressure and flow differences. The raw pressure drop, velocity and narrowing values, and the duplicate ML class, were removed from the panel.
+- Not changed in this part: the alert banners still name the status at each change, by design. The monitor status band still shows its own "Running" and "Connected" chips and the ML chip. Both are outside items 2 and 7 and are left for a later decision.

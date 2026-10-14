@@ -181,6 +181,17 @@ describe("MLPredictionPanel", () => {
     expect(screen.getByText(/not a diagnostic probability/i)).toBeTruthy();
   });
 
+  it("shows the ML flow state once and repeats no overall (physics) status badge or sentence", () => {
+    const { container } = render(
+      <MLPredictionPanel status="running" prediction={PREDICTION} error={null} modelVersion="random_forest_v1" />
+    );
+
+    expect(screen.getAllByTestId("ml-flow-state")).toHaveLength(1);
+    expect(container.querySelector('[role="status"]')).toBeNull();
+    expect(container.querySelector("svg.status-icon")).toBeNull();
+    expect(container.textContent).not.toMatch(/within healthy range|significantly deviating|deviating/);
+  });
+
   it("never calls fetch() or constructs a WebSocket", () => {
     render(<MLPredictionPanel status="running" prediction={PREDICTION} error={null} modelVersion="random_forest_v1" />);
 
