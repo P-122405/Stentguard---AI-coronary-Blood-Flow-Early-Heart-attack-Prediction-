@@ -1,0 +1,138 @@
+/**
+ * Screenshot capture for the StentGuard dashboard (Playwright, Chromium).
+ *
+ * Runs against an app that is already started (backend on http://127.0.0.1:8000
+ * serves the built frontend). Each shot in the plan gets a fresh page so every
+ * monitoring run starts its clock from zero.
+ *
+ * Usage (from the repository root):
+ *
+ *     node scripts/ui/capture.ts --plan scripts/ui/plans/audit.json --out docs/ui/before --size 1366x768
+ *     node scripts/ui/capture.ts --plan scripts/ui/plans/audit.json --out docs/ui/before --size 1920x1080 --only patient-list
+ *
+ * Plan file: a JSON array of shots, each one of
+ *   { "name": "02-patient-a",         "view": "monitor", "patient": "Patient A", "waitSec": 5 }
+ *   { "name": "03-patient-e-0030",    "view": "monitor", "patient": "Patient E", "waitSec": 30 }
+ *   { "name": "01-patient-list",      "view": "list" }
+ *   { "name": "04-add-patient",       "view": "add-patient" }
+ *   { "name": "err-backend-down",     "view": "list", "abortRoutes": ["**\/api\/**"] }
+ *
+ *   view        "list" (patient list), "monitor" (select patient, start, wait), "add-patient"
+ *   patient     patient name as shown on the card (monitor view only)
+ *   waitSec     simulated elapsed seconds to wait for before the screenshot (monitor view only)
+ *   theme       optional "light" | "dark" (defaults to the --theme flag, then light)
+ *   abortRoutes optional URL globs whose requests are aborted, to reproduce error states
+ *
+ * Playwright is a frontend dev dependency, so it is resolved from frontend/node_modules.
+ */
+import { createRequire } from "node:module";
+import { mkdir, readFile } from "node:fs/promises";
+import { join } from "node:path";
+
+const require = createRequire(new URL("../../frontend/package.json", import.meta.url));
+const { chromium } = require("playwright");
+
+type Shot = {
+  name: string;
+  view: "list" | "monitor" | "add-patient";
+  patient?: string;
+  waitSec?: number;
+  theme?: "light" | "dark";
+  abortRoutes?: string[];
+};
+
+function arg(name: string, fallback?: string): string | undefined {
+  const i = process.argv.indexOf(`--${name}`);
+  return i >= 0 && i + 1 < process.argv.length ? process.argv[i + 1] : fallback;
+}
+
+const planPath = arg("plan");
+const outDir = arg("out", "docs/ui/capture");
+const size = arg("size", "1366x768")!;
+const baseUrl = arg("url", "http://127.0.0.1:8000")!;
+const defaultTheme = (arg("theme", "light") as "light" | "dark");
+const only = arg("only");
+
+if (!planPath) {
+  console.error("capture: --plan <file.json> is required");
+  process.exit(2);
+}
+
+const [width, height] = size.split("x").map(Number);
+const shots = JSON.parse(await readFile(planPath, "utf8")) as Shot[];
+await mkdir(outDir, { recursive: true });
+
+async function runShot(browser: import("playwright").Browser, shot: Shot): Promise<string> {
+  const context = await browser.newContext({
+    viewport: { width, height },
+    colorScheme: shot.theme ?? defaultTheme,
+    deviceScaleFactor: 1,
+  });
+  const page = await context.newPage();
+  for (const glob of shot.abortRoutes ?? []) {
+    await page.route(glob, (route) => route.abort());
+  }
+  await page.goto(baseUrl, { waitUntil: "networkidle" });
+
+  if (shot.view === "list") {
+    await page.waitForSelector('[data-testid="patient-list"]', { timeout: 15000 }).catch(() => undefined);
+  }
+
+  if (shot.view === "add-patient") {
+    const opener = page.getByRole("button", { name: /add patient/i });
+    if (await opener.count()) {
+      await opener.first().click();
+    } else {
+      await page.locator('[data-testid="add-patient-section"] summary').first().click();
+    }
+    await page.waitForTimeout(400);
+  }
+
+  if (shot.view === "monitor") {
+    if (!shot.patient) throw new Error(`shot ${shot.name}: monitor view needs "patient"`);
+    const row = page.locator('[data-testid^="patient-row-"]').filter({ hasText: shot.patient }).first();
+    await row.waitFor({ timeout: 15000 });
+    await row.click();
+    const start = page.getByRole("button", { name: "Start Monitoring" });
+    await start.waitFor({ timeout: 15000 });
+    if (await start.isEnabled()) await start.click();
+    const target = shot.waitSec ?? 0;
+    if (target > 0) {
+      await page.waitForFunction(
+        (sec: number) => {
+          const el = document.querySelector('[data-testid="elapsed-clock"]');
+          const text = el?.textContent?.trim() ?? "";
+          if (!/^\d+(:\d{2}){1,2}$/.test(text)) return false;
+          const seconds = text.split(":").map(Number).reduce((acc, p) => acc * 60 + p, 0);
+          return seconds >= sec;
+        },
+        target,
+        { timeout: (target + 60) * 1000, polling: 250 },
+      );
+    }
+    await page.waitForTimeout(600);
+  }
+
+  const file = join(outDir, `${shot.name}.png`);
+  await page.screenshot({ path: file, fullPage: true, animations: "disabled" });
+  await context.close();
+  return file;
+}
+
+const browser = await chromium.launch({ headless: true });
+let failures = 0;
+try {
+  for (const shot of shots) {
+    if (only && shot.name !== only) continue;
+    try {
+      const file = await runShot(browser, shot);
+      console.log(`captured ${file} (${width}x${height})`);
+    } catch (err) {
+      failures += 1;
+      console.error(`FAILED ${shot.name}: ${(err as Error).message.split("\n")[0]}`);
+    }
+  }
+} finally {
+  await browser.close();
+}
+process.exit(failures > 0 ? 1 : 0);

@@ -88,8 +88,13 @@ else
     (
         cd frontend || exit 1
         if [ ! -d node_modules ]; then
-            echo "      Installing frontend packages with npm install (first run only)..."
-            if [ -f package-lock.json ]; then npm ci || exit 1; else npm install || exit 1; fi
+            if [ -f package-lock.json ]; then
+                echo "      Installing frontend packages with npm ci from package-lock.json (first run only)..."
+                npm ci || exit 1
+            else
+                echo "      No package-lock.json found - installing frontend packages with npm install (first run only)..."
+                npm install || exit 1
+            fi
         fi
         npm run build || exit 1
     ) || { echo "      [FAILED] The frontend build failed. The message above says why."; fail; }

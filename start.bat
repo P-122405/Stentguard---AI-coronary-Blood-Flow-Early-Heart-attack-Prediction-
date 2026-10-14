@@ -77,8 +77,13 @@ pushd frontend
 if not exist "node_modules\" goto :npm_install
 goto :npm_build
 :npm_install
-echo       Installing frontend packages with npm install - first run only...
-if exist package-lock.json (call npm ci) else (call npm install)
+if exist package-lock.json (
+  echo       Installing frontend packages with npm ci from package-lock.json - first run only...
+  call npm ci
+) else (
+  echo       No package-lock.json found - installing frontend packages with npm install - first run only...
+  call npm install
+)
 if errorlevel 1 goto :fail_npm_install
 :npm_build
 call npm run build
