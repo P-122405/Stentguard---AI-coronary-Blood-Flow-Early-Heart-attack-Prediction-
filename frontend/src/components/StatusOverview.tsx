@@ -64,7 +64,7 @@ export function StatusOverview() {
           )}
           {health.status === "success" && (
             <span className="status-row-value">
-              Status: {health.data.status} (model loaded: {String(health.data.model_service_loaded)})
+              Backend {health.data.status === "ok" ? "online" : health.data.status}, model {health.data.model_service_loaded ? "loaded" : "not loaded"}
             </span>
           )}
         </div>

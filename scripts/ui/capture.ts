@@ -102,7 +102,7 @@ async function runShot(browser: import("playwright").Browser, shot: Shot): Promi
     if (target > 0) {
       await page.waitForFunction(
         (sec: number) => {
-          const el = document.querySelector('[data-testid="elapsed-clock"]');
+          const el = document.querySelector('[data-testid="monitor-header-clock"]');
           const text = el?.textContent?.trim() ?? "";
           if (!/^\d+(:\d{2}){1,2}$/.test(text)) return false;
           const seconds = text.split(":").map(Number).reduce((acc, p) => acc * 60 + p, 0);

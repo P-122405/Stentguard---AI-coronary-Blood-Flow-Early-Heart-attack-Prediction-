@@ -105,3 +105,19 @@ Captures: `docs/ui/progress/part-c1/1366x768/` and `docs/ui/progress/part-c1/192
 - Item 26 (no scroll reset on patient click): **not fixed**.
 - Item 27 (keyboard focus): **partly fixed**. Patient cards have a visible focus ring. A full keyboard check is Part E.
 - Items 2, 6, 7, 10, 13, 15, 17 to 25: unchanged in this part (layout below the header, charts, states, and Part B items already recorded above).
+
+## Part C2 status (monitoring layout, charts, leftovers)
+
+Captures: `docs/ui/progress/part-c2/1366x768/` and `docs/ui/progress/part-c2/1920x1080/` (light, plus Patient E at 01:20 in dark).
+
+- Item 3 (app title and status card sitting above the header): **partly fixed**. The status card moved to the bottom of the page. The brand block still sits above the header, at about 180 px at 1366 wide.
+- Item 5 ("No patient selected" strip): **fixed in Part C2**. The list has no header; the header only appears once a patient is open.
+- Item 9 (developer copy): **partly fixed**. The status overview now reads "Backend online, model loaded". The band reads "Running" and "Connected", and the session ID is inside More detail. The core MonitoringStatus component still shows "Status: stopped".
+- Item 11 ("!" and "!!" markers): **fixed in Part C2**. Each status has its own icon shape: a check, a triangle, or an octagon, each with text.
+- Item 12 (Start looks disabled while enabled): **partly fixed**. While monitoring, Start is disabled and the reason is shown as its title and in the messages area. The style is unchanged.
+- Item 16 (button styles): **fixed in Part C2**. Back, Start, Stop, Pause and Resume share one control height. Start is primary, Stop is danger, the others are secondary.
+- Item 26 (no scroll to top on patient open): **fixed in Part C2**.
+- Item 2 (overall status repeated in several places): **not fixed**. The comparison and ML panels still repeat the overall status.
+- Item 6 (page length): **partly fixed**. The primary charts are in rows; More detail holds the rest.
+- Item 7 (readings repeated): **not fixed**.
+- Open from this part: the deviation chart's section heading and its figure caption repeat the same title.

@@ -170,10 +170,10 @@ describe("PatientList: physics status badge", () => {
     );
     const badges = screen.getAllByTestId("patient-status");
     // Sorted most serious first: significantly deviating, deviating, then within healthy range.
-    expect(badges.map((b) => b.textContent)).toEqual([
-      "!! significantly deviating (pressure drop 4.85x)",
-      "! deviating (pressure drop 1.10x)",
-      "✓ within healthy range (pressure drop 1.03x)",
+    expect(badges.map((b) => b.textContent?.trim())).toEqual([
+      "significantly deviating (pressure drop 4.85x)",
+      "deviating (pressure drop 1.10x)",
+      "within healthy range (pressure drop 1.03x)",
     ]);
     expect(badges.map((b) => b.getAttribute("data-tone"))).toEqual(["danger", "warn", "ok"]);
   });

@@ -36,7 +36,7 @@
  * the healthy reference (`SessionMetrics.reference`) row by row, with a
  * Difference column (patient minus reference).
  */
-import type { ReactNode } from "react";
+import { useState, type KeyboardEvent, type PointerEvent, type ReactNode } from "react";
 
 import type { ComparisonSummary, SessionMetrics, StreamFrame } from "../api/types";
 import type { SessionTrace, StatusChange } from "../hooks/useSessionTrace";
@@ -196,6 +196,11 @@ interface LegendEntry {
   width?: number;
   /** Current-value readout, units included. */
   current: string;
+  /** One value per plotted time, for the hover tooltip and keyboard stepping. */
+  values?: number[];
+  /** Decimal places and unit used in the tooltip. */
+  digits?: number;
+  unit?: string;
 }
 
 function LegendSwatch({ color, dash, width }: { color: string; dash?: string; width?: number }) {
@@ -226,17 +231,77 @@ function ChartFigure({
   note?: ReactNode;
   children: ReactNode;
 }) {
+  // Index of the point under the pointer or the keyboard cursor; null when neither is active.
+  const [hover, setHover] = useState<number | null>(null);
+  const n = times.length;
   const t0 = times[0];
-  const t1 = times[times.length - 1];
+  const t1 = times[n - 1];
   const timeTicks = t1 > t0 ? [t0, (t0 + t1) / 2, t1] : [t0];
   const bottom = PLOT.top + PLOT_H;
+  const tracked = legend.filter((s) => s.values !== undefined && s.values.length === n);
+
+  const nearestIndex = (svgX: number): number => {
+    let best = 0;
+    let bestDistance = Infinity;
+    for (let k = 0; k < n; k += 1) {
+      const distance = Math.abs(xPx(times[k], t0, t1) - svgX);
+      if (distance < bestDistance) {
+        best = k;
+        bestDistance = distance;
+      }
+    }
+    return best;
+  };
+
+  const handlePointerMove = (event: PointerEvent<SVGRectElement>) => {
+    const svg = event.currentTarget.ownerSVGElement;
+    if (!svg || n === 0) return;
+    const rect = svg.getBoundingClientRect();
+    if (rect.width === 0) return;
+    setHover(nearestIndex(((event.clientX - rect.left) * CHART_WIDTH) / rect.width));
+  };
+
+  const handleKeyDown = (event: KeyboardEvent<SVGSVGElement>) => {
+    if (n === 0) return;
+    const current = hover ?? n - 1;
+    let next: number | null = null;
+    if (event.key === "ArrowRight") next = Math.min(n - 1, current + 1);
+    else if (event.key === "ArrowLeft") next = Math.max(0, current - 1);
+    else if (event.key === "Home") next = 0;
+    else if (event.key === "End") next = n - 1;
+    if (next !== null) {
+      event.preventDefault();
+      setHover(next);
+    } else if (event.key === "Escape") {
+      setHover(null);
+    }
+  };
+
+  const i = hover !== null && hover < n ? hover : null;
+  const cursorX = i === null ? 0 : xPx(times[i], t0, t1);
+  const tooltipLines =
+    i === null
+      ? []
+      : [
+          `t = ${times[i].toFixed(2)} s`,
+          ...tracked.map((s) => `${s.label}: ${s.values![i].toFixed(s.digits ?? 2)}${s.unit ? ` ${s.unit}` : ""}`),
+        ];
+  const tooltipWidth = tooltipLines.length === 0 ? 0 : Math.max(...tooltipLines.map((l) => l.length)) * 5.6 + 12;
+  const tooltipHeight = tooltipLines.length * 13 + 8;
+  const tooltipX = cursorX + 8 + tooltipWidth > PLOT.left + PLOT_W ? cursorX - 8 - tooltipWidth : cursorX + 8;
+
   return (
     <figure className="chart-figure" data-testid={testId}>
       <figcaption>{title}</figcaption>
       <svg
         viewBox={`0 0 ${CHART_WIDTH} ${CHART_HEIGHT}`}
         role="img"
-        aria-label={`${title}: ${yLabel} against ${TIME_AXIS_LABEL}, axis ${formatBound(axis.min)} to ${formatBound(axis.max)}${axis.log ? ", log scale" : ""}${axis.broken ? ", axis does not start at zero" : ""}`}
+        tabIndex={0}
+        aria-label={`${title}: ${yLabel} against ${TIME_AXIS_LABEL}, axis ${formatBound(axis.min)} to ${formatBound(axis.max)}${axis.log ? ", log scale" : ""}${axis.broken ? ", axis does not start at zero" : ""}. Use the left and right arrow keys to step through points.`}
+        onKeyDown={handleKeyDown}
+        onFocus={() => setHover((current) => current ?? n - 1)}
+        onBlur={() => setHover(null)}
+        data-testid={`${testId}-svg`}
       >
         {children}
         {axis.ticks.map((v) => (
@@ -258,13 +323,13 @@ function ChartFigure({
             fill="none"
           />
         )}
-        {timeTicks.map((t, i) => (
+        {timeTicks.map((t, k) => (
           <text
-            key={i}
+            key={k}
             x={xPx(t, t0, t1)}
             y={bottom + 13}
             fontSize={10}
-            textAnchor={i === 0 ? "start" : i === timeTicks.length - 1 ? "end" : "middle"}
+            textAnchor={k === 0 ? "start" : k === timeTicks.length - 1 ? "end" : "middle"}
             fill="currentColor"
             opacity={0.7}
           >
@@ -294,6 +359,37 @@ function ChartFigure({
         >
           {yLabel}
         </text>
+        {i !== null && (
+          <g data-testid={`${testId}-cursor`} pointerEvents="none">
+            <line x1={cursorX} y1={PLOT.top} x2={cursorX} y2={bottom} stroke="currentColor" strokeOpacity={0.55} strokeWidth={1} />
+            {tracked.map((s) => (
+              <circle key={s.id} cx={cursorX} cy={yPx(axis, s.values![i])} r={3.5} style={{ fill: s.color }} />
+            ))}
+            <rect
+              x={tooltipX}
+              y={PLOT.top + 4}
+              width={tooltipWidth}
+              height={tooltipHeight}
+              rx={4}
+              style={{ fill: "var(--surface)", stroke: "var(--border-strong)" }}
+            />
+            {tooltipLines.map((line, k) => (
+              <text key={k} x={tooltipX + 6} y={PLOT.top + 4 + 13 + k * 13} fontSize={10} fill="currentColor">
+                {line}
+              </text>
+            ))}
+          </g>
+        )}
+        <rect
+          data-testid={`${testId}-hit-area`}
+          x={PLOT.left}
+          y={PLOT.top}
+          width={PLOT_W}
+          height={PLOT_H}
+          fill="transparent"
+          onPointerMove={handlePointerMove}
+          onPointerLeave={() => setHover(null)}
+        />
       </svg>
       <ul className="chart-legend">
         {legend.map((s) => (
@@ -349,6 +445,9 @@ function ComparisonLineChart({
     id: s.id,
     ...SERIES_STYLE[s.id],
     current: `current ${s.values[s.values.length - 1].toFixed(digits)} ${unit}`,
+    values: s.values,
+    digits,
+    unit,
   }));
   return (
     <ChartFigure testId={testId} title={title} yLabel={yLabel} axis={axis} times={times} legend={legend} note={note}>
@@ -410,6 +509,9 @@ function DeviationChart({
       color: PATIENT_COLOR,
       width: 2.25,
       current: `current ${current.toFixed(2)}x`,
+      values: ratios,
+      digits: 2,
+      unit: "x",
     },
     {
       id: "reference",
@@ -418,6 +520,9 @@ function DeviationChart({
       width: 1.75,
       dash: REFERENCE_DASH,
       current: "1.00x",
+      values: ratios.map(() => 1),
+      digits: 2,
+      unit: "x",
     },
   ];
   const thresholds = [
@@ -529,8 +634,8 @@ function NarrowingChart({
       axis={axis}
       times={times}
       legend={[
-        { id: "patient", ...SERIES_STYLE.patient, current: `current ${current.toFixed(1)} %` },
-        { id: "reference", ...SERIES_STYLE.reference, current: "0.0 % (no narrowing)" },
+        { id: "patient", ...SERIES_STYLE.patient, current: `current ${current.toFixed(1)} %`, values: narrowing, digits: 1, unit: "%" },
+        { id: "reference", ...SERIES_STYLE.reference, current: "0.0 % (no narrowing)", values: narrowing.map(() => 0), digits: 1, unit: "%" },
       ]}
       note={
         progressive
@@ -579,6 +684,9 @@ function FlowChart({ times, flow }: { times: number[]; flow: number[] }) {
           color: FLOW_COLOR,
           width: 2.25,
           current: `patient and reference: current ${flow[flow.length - 1].toFixed(2)} mL/s`,
+          values: flow,
+          digits: 2,
+          unit: "mL/s",
         },
       ]}
       note="Flow proximal = distal for this single-segment model, and the same waveform drives patient and reference, so there is nothing to compare here."
@@ -682,8 +790,15 @@ function unitLabel(metrics: SessionMetrics, category: UnitCategory): string {
   return metrics.units[category] ?? "";
 }
 
+/** The charts and table MetricsPanel can render, so the dashboard can place each one in its row. */
+export type MetricsChartKey = "pressure-drop" | "velocity" | "deviation" | "narrowing" | "pressure" | "flow" | "table";
+
 export interface MetricsPanelProps {
   history: StreamFrame[];
+  /** Which charts to render; all of them when omitted. */
+  charts?: MetricsChartKey[];
+  /** Card heading; "Metrics" when omitted. */
+  heading?: string;
   sessionMetrics: SessionMetrics | null;
   metricsError: string | null;
   /** Whole-session trace (deviation and narrowing charts); the other charts use `history`. */
@@ -704,8 +819,11 @@ function absolutePressureCaption(distal: number, summary: ComparisonSummary | nu
   return `${differ}, which is why the difference charts are shown first. ${outlet}`;
 }
 
-export function MetricsPanel({ history, sessionMetrics, metricsError, trace }: MetricsPanelProps) {
+export function MetricsPanel({ history, sessionMetrics, metricsError, trace, charts, heading }: MetricsPanelProps) {
+  const show = (key: MetricsChartKey) => charts === undefined || charts.includes(key);
   if (history.length === 0) {
+    // A chart filtered into a row renders nothing without data; the dashboard shows one empty state.
+    if (charts !== undefined) return null;
     return (
       <section aria-label="Simulation metrics" data-testid="metrics-panel" className="card">
         <h2>Metrics</h2>
@@ -742,13 +860,15 @@ export function MetricsPanel({ history, sessionMetrics, metricsError, trace }: M
 
   return (
     <section aria-label="Simulation metrics" data-testid="metrics-panel" className="card">
-      <h2>Metrics</h2>
-      <p className="card-note">
-        Charts are ordered by what separates the patient from the healthy reference: pressure drop and velocity at the
-        narrowing first, then the deviation ratio, then absolute pressure and flow.
-      </p>
+      <h2>{heading ?? "Metrics"}</h2>
+      {charts === undefined && (
+        <p className="card-note">
+          Charts are ordered by what separates the patient from the healthy reference: pressure drop and velocity at the
+          narrowing first, then the deviation ratio, then absolute pressure and flow.
+        </p>
+      )}
 
-      {hasComparison &&
+      {show("pressure-drop") && hasComparison &&
         (() => {
           const series: Series[] = [
             { id: "patient", values: history.map((f) => f.comparison!.patient_pressure_drop_mmhg) },
@@ -769,7 +889,7 @@ export function MetricsPanel({ history, sessionMetrics, metricsError, trace }: M
           );
         })()}
 
-      {hasVelocity &&
+      {show("velocity") && hasVelocity &&
         (() => {
           const series = withReference(
             history.map((f) => f.velocity!.stenosis_m_s),
@@ -792,6 +912,7 @@ export function MetricsPanel({ history, sessionMetrics, metricsError, trace }: M
 
       {hasComparison &&
         summary &&
+        (show("deviation") || show("narrowing")) &&
         (() => {
           const full = trace !== undefined && trace.points.length >= 2;
           const traceTimes = full ? trace.points.map((p) => p.t) : times;
@@ -799,15 +920,15 @@ export function MetricsPanel({ history, sessionMetrics, metricsError, trace }: M
           const currentNarrowing = progression?.residual_stenosis_pct ?? summary.patient_stenosis_pct;
           return (
             <>
-              <DeviationChart
+              {show("deviation") && <DeviationChart
                 times={traceTimes}
                 ratios={full ? trace.points.map((p) => p.ratio) : history.map((f) => f.comparison!.pressure_drop_ratio)}
                 summary={summary}
                 current={latest.comparison!.pressure_drop_ratio}
                 markers={trace?.statusChanges ?? []}
                 fullSession={full}
-              />
-              <NarrowingChart
+              />}
+              {show("narrowing") && <NarrowingChart
                 times={traceTimes}
                 narrowing={
                   full
@@ -818,12 +939,12 @@ export function MetricsPanel({ history, sessionMetrics, metricsError, trace }: M
                 }
                 current={currentNarrowing}
                 progressive={progression !== null}
-              />
+              />}
             </>
           );
         })()}
 
-      <ComparisonLineChart
+      {show("pressure") && <ComparisonLineChart
         testId="pressure-chart"
         title="Absolute pressure (inlet)"
         yLabel="Pressure (mmHg)"
@@ -838,10 +959,11 @@ export function MetricsPanel({ history, sessionMetrics, metricsError, trace }: M
             {pressureAxis.broken && ` The axis starts at ${formatTick(pressureAxis.min, pressureAxis.ticks)} mmHg, not 0 (marked by the break).`}
           </>
         }
-      />
+      />}
 
-      <FlowChart times={times} flow={history.map((f) => f.flow.proximal)} />
+      {show("flow") && <FlowChart times={times} flow={history.map((f) => f.flow.proximal)} />}
 
+      {show("table") && (
       <div className="derived-metrics" data-testid="derived-metrics">
         <h3>Session metrics{metricsReference ? ": patient vs healthy reference" : ""}</h3>
         {metricsError && (
@@ -921,6 +1043,7 @@ export function MetricsPanel({ history, sessionMetrics, metricsError, trace }: M
           </p>
         )}
       </div>
+      )}
     </section>
   );
 }

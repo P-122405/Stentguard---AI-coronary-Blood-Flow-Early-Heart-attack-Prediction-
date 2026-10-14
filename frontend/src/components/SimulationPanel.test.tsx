@@ -286,6 +286,9 @@ function fetchCalls(): string[] {
   return (fetch as ReturnType<typeof vi.fn>).mock.calls.map(([u]) => String(u));
 }
 
+// jsdom does not implement scrolling; opening a patient calls window.scrollTo(top).
+window.scrollTo = vi.fn() as unknown as typeof window.scrollTo;
+
 describe("SimulationPanel (patient-first monitoring dashboard)", () => {
   beforeEach(() => {
     MockWebSocket.reset();
@@ -400,7 +403,7 @@ describe("SimulationPanel (patient-first monitoring dashboard)", () => {
     await startSession();
     expect(log.createBodies).toEqual([{ patient_id: "p1", procedure_id: "proc-1", vessel_id: "v1" }]);
     expect(MockWebSocket.latest().url).toBe("ws://localhost:8000/simulation/session-1/stream");
-    expect(screen.getByTestId("simulation-status").textContent).toBe("Status: connecting");
+    expect(screen.getByTestId("simulation-status").textContent).toBe("Connecting");
     await waitFor(() => expect(screen.getByTestId("monitoring-session-id").textContent).toBe("mon-1"));
     expect(screen.getByTestId("monitor-header-monitoring-status").textContent).toBe("Monitoring: running");
   });
@@ -414,7 +417,7 @@ describe("SimulationPanel (patient-first monitoring dashboard)", () => {
     await waitFor(() => expect(socket.readyState).toBe(MockWebSocket.CLOSED));
     expect(fetchCalls().some((u) => u.endsWith("/simulation/session-1/stop"))).toBe(true);
     await waitFor(() => expect(fetchCalls().some((u) => u.endsWith("/monitoring/sessions/mon-1/stop"))).toBe(true));
-    expect(screen.getByTestId("monitor-header-no-patient")).toBeTruthy();
+    expect(screen.queryByTestId("monitor-header")).toBeNull();
   });
 
   it("can open another patient after going back", async () => {
@@ -434,8 +437,8 @@ describe("SimulationPanel (patient-first monitoring dashboard)", () => {
     for (const t of [9.98, 10.02, 12.0, 65.0, 130.4]) {
       act(() => MockWebSocket.latest().emitMessage(frame(t)));
     }
-    await waitFor(() => expect(screen.getByTestId("elapsed-clock").textContent).toBe("02:10"));
-    expect(screen.getByTestId("simulation-status").textContent).toBe("Status: running");
+    await waitFor(() => expect(screen.getByTestId("monitor-header-clock").textContent).toBe("02:10"));
+    expect(screen.getByTestId("simulation-status").textContent).toBe("Running");
     expect(MockWebSocket.latest().readyState).not.toBe(MockWebSocket.CLOSED);
     expect(fetchCalls().some((u) => u.endsWith("/stop"))).toBe(false);
   });
@@ -448,10 +451,10 @@ describe("SimulationPanel (patient-first monitoring dashboard)", () => {
     expect(screen.getByTestId("comparison-pressure-diff").textContent).toBe("+0.18 mmHg (+0.30%)");
     expect(screen.getByTestId("comparison-flow-diff").textContent).toBe("0.00 mL/s (0.00%)");
     expect(screen.getByTestId("comparison-ratio").textContent).toBe("1.55x");
-    expect(screen.getByTestId("elapsed-clock").textContent).toBe("01:05");
+    expect(screen.getByTestId("monitor-header-clock").textContent).toBe("01:05");
   });
 
-  it("shows the stented patient and the labelled healthy reference side by side, in two columns of one row", async () => {
+  it("stacks the stented patient above the labelled healthy reference, at one shared scale", async () => {
     installFetch();
     await startSession();
     openAndSend(frame(1.0));
@@ -459,7 +462,7 @@ describe("SimulationPanel (patient-first monitoring dashboard)", () => {
     const patientColumn = within(sideBySide).getByTestId("patient-column");
     const referenceColumn = within(sideBySide).getByTestId("reference-column");
     expect(patientColumn.parentElement).toBe(referenceColumn.parentElement);
-    expect(patientColumn.parentElement?.className).toBe("side-by-side");
+    expect(patientColumn.parentElement?.className).toBe("side-by-side-stack");
     expect(patientColumn.compareDocumentPosition(referenceColumn) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(within(patientColumn).getByTestId("vessel-canvas-title").textContent).toBe(
       "Stented patient -- Patient C - under-expanded stent"
@@ -572,7 +575,7 @@ describe("SimulationPanel (patient-first monitoring dashboard)", () => {
     installFetch();
     await startSession();
     act(() => MockWebSocket.latest().emitOpen());
-    expect(screen.getByTestId("simulation-status").textContent).toBe("Status: running");
+    expect(screen.getByTestId("simulation-status").textContent).toBe("Running");
   });
 
   it("shows a received StreamFrame in the minimal stream display", async () => {
@@ -590,7 +593,7 @@ describe("SimulationPanel (patient-first monitoring dashboard)", () => {
     await waitFor(() => expect(screen.getByTestId("ml-unavailable")).toBeTruthy());
     expect(screen.getByTestId("vessel-summary").textContent).toContain("60.5 mmHg");
     expect(screen.getByTestId("ml-status-chip").textContent).toBe("ML: unavailable");
-    expect(screen.getByTestId("connection-status").textContent).toBe("Connection: connected");
+    expect(screen.getByTestId("connection-status").textContent).toBe("Connected");
   });
 
   it("the STATUS band appears once a session starts and ML reflects a real prediction once available", async () => {
@@ -609,11 +612,12 @@ describe("SimulationPanel (patient-first monitoring dashboard)", () => {
     );
     await waitFor(() => expect(screen.getByTestId("ml-status-chip").textContent).toBe("ML: mild"));
   });
-  it("HEADER prompts for a patient before one is selected", async () => {
+  it("shows no monitoring header on the patient list", async () => {
     installFetch();
     render(<SimulationPanel />);
     await screen.findByTestId("patient-row-p1");
-    expect(screen.getByTestId("monitor-header-no-patient").textContent).toMatch(/No patient selected/i);
+    // The patient list has no header of its own; the header appears once a patient is open.
+    expect(screen.queryByTestId("monitor-header")).toBeNull();
   });
 
   it("pause and resume send the exact control payloads and toggle correctly", async () => {
@@ -622,13 +626,13 @@ describe("SimulationPanel (patient-first monitoring dashboard)", () => {
     act(() => MockWebSocket.latest().emitOpen());
     fireEvent.click(screen.getByRole("button", { name: "Pause" }));
     expect(MockWebSocket.latest().sent).toEqual([JSON.stringify({ action: "pause" })]);
-    expect(screen.getByTestId("simulation-status").textContent).toBe("Status: paused");
+    expect(screen.getByTestId("simulation-status").textContent).toBe("Paused");
     fireEvent.click(screen.getByRole("button", { name: "Resume" }));
     expect(MockWebSocket.latest().sent).toEqual([
       JSON.stringify({ action: "pause" }),
       JSON.stringify({ action: "resume" }),
     ]);
-    expect(screen.getByTestId("simulation-status").textContent).toBe("Status: running");
+    expect(screen.getByTestId("simulation-status").textContent).toBe("Running");
   });
 
   it("Stop ends the simulation session, disconnects the stream, and stops the MonitoringSession", async () => {
@@ -639,7 +643,7 @@ describe("SimulationPanel (patient-first monitoring dashboard)", () => {
     fireEvent.click(screen.getByRole("button", { name: "Stop" }));
     await waitFor(() => expect(screen.queryByTestId("session-id")).toBeNull());
     expect(socket.readyState).toBe(MockWebSocket.CLOSED);
-    expect(screen.getByTestId("simulation-status").textContent).toBe("Status: stopped");
+    expect(screen.getByTestId("simulation-status").textContent).toBe("Stopped");
     await waitFor(() => expect(screen.getByTestId("monitoring-status").textContent).toBe("Status: stopped"));
   });
 
@@ -661,7 +665,7 @@ describe("SimulationPanel (patient-first monitoring dashboard)", () => {
       MockWebSocket.latest().emitOpen();
       MockWebSocket.latest().emitClose(1000, "", true);
     });
-    await waitFor(() => expect(screen.getByTestId("simulation-status").textContent).toBe("Status: stopped"));
+    await waitFor(() => expect(screen.getByTestId("simulation-status").textContent).toBe("Stopped"));
     expect(screen.queryByTestId("session-id")).toBeNull();
   });
 
@@ -669,7 +673,7 @@ describe("SimulationPanel (patient-first monitoring dashboard)", () => {
     installFetch();
     await startSession();
     act(() => MockWebSocket.latest().emitClose(4404, "unknown session id", false));
-    await waitFor(() => expect(screen.getByTestId("simulation-status").textContent).toBe("Status: error"));
+    await waitFor(() => expect(screen.getByTestId("simulation-status").textContent).toBe("Error"));
     for (const alert of screen.getAllByRole("alert")) {
       expect(alert.textContent).toBe("This simulation session no longer exists.");
     }
@@ -718,7 +722,7 @@ describe("SimulationPanel (patient-first monitoring dashboard)", () => {
     await startSession();
     act(() => MockWebSocket.latest().emitOpen());
     fireEvent.click(screen.getByRole("button", { name: "Pause" }));
-    expect(screen.getByTestId("simulation-status").textContent).toBe("Status: paused");
+    expect(screen.getByTestId("simulation-status").textContent).toBe("Paused");
     fireEvent.click(screen.getByRole("button", { name: "Stop" }));
     await waitFor(() => expect(screen.queryByTestId("session-id")).toBeNull());
     expect(screen.getByTestId("vessel-summary").textContent).toMatch(/No simulation data yet/);
@@ -778,4 +782,53 @@ describe("SimulationPanel (patient-first monitoring dashboard)", () => {
     act(() => MockWebSocket.latest().emitOpen());
     expect(MockWebSocket.instances).toHaveLength(1);
   });
+
+  describe("More detail section", () => {
+    const setWidth = (width: number) =>
+      Object.defineProperty(window, "innerWidth", { configurable: true, writable: true, value: width });
+    afterEach(() => {
+      window.sessionStorage.clear();
+      setWidth(1024);
+    });
+
+    it("is open by default at 1920 width and closed at 1366", async () => {
+      installFetch();
+      setWidth(1920);
+      window.sessionStorage.clear();
+      await startSession();
+      expect((screen.getByTestId("more-detail") as HTMLDetailsElement).open).toBe(true);
+      cleanup();
+
+      setWidth(1366);
+      window.sessionStorage.clear();
+      await startSession("session-2");
+      expect((screen.getByTestId("more-detail") as HTMLDetailsElement).open).toBe(false);
+    });
+
+    it("remembers the choice for the session, and the session ID lives inside it", async () => {
+      installFetch();
+      setWidth(1366);
+      window.sessionStorage.clear();
+      await startSession();
+      const details = screen.getByTestId("more-detail") as HTMLDetailsElement;
+      expect(details.contains(screen.getByTestId("session-id"))).toBe(true);
+
+      details.open = true;
+      fireEvent(details, new Event("toggle"));
+      expect(window.sessionStorage.getItem("stentguard.moreDetail")).toBe("open");
+      cleanup();
+
+      await startSession("session-2");
+      expect((screen.getByTestId("more-detail") as HTMLDetailsElement).open).toBe(true);
+    });
+  });
+
+  it("shows one clock, in the header, and none in the comparison panel", async () => {
+    installFetch();
+    await startSession();
+    openAndSend(frame(65.0));
+    expect(screen.getByTestId("monitor-header-clock").textContent).toBe("01:05");
+    expect(screen.queryByTestId("elapsed-clock")).toBeNull();
+  });
 });
+

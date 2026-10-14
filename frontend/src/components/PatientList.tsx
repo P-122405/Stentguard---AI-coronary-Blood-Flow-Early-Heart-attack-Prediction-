@@ -15,7 +15,7 @@
  */
 import type { PatientOverviewEntry } from "../api/coreTypes";
 import { PROGRESSION_LABEL } from "../progression";
-import { STATUS_SYMBOL, STATUS_TONE } from "./ComparisonPanel";
+import { STATUS_TONE, StatusIcon } from "./ComparisonPanel";
 
 export interface PatientListProps {
   patients: PatientOverviewEntry[];
@@ -106,7 +106,7 @@ export function PatientList({ patients, loading, error, selectedPatientId, onSel
                       data-tone={STATUS_TONE[patient.comparison_status]}
                       data-testid="patient-status"
                     >
-                      <span aria-hidden="true">{STATUS_SYMBOL[patient.comparison_status]}</span>
+                      <StatusIcon status={patient.comparison_status} />
                       {` ${patient.comparison_status}`}
                       {patient.pressure_drop_ratio !== null && ` (pressure drop ${patient.pressure_drop_ratio.toFixed(2)}x)`}
                     </span>

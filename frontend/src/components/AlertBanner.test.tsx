@@ -50,10 +50,10 @@ describe("AlertBanner", () => {
     render(<Harness changes={[TO_DEVIATING, TO_SIGNIFICANT]} />);
     const [newest, older] = screen.getAllByTestId("alert-banner");
     expect(newest.getAttribute("data-level")).toBe("significant");
-    expect(newest.querySelector(".alert-banner-icon")?.textContent).toBe("!!");
+    expect(newest.querySelector(".alert-banner-icon svg.status-icon")?.getAttribute("data-shape")).toBe("octagon");
     expect(newest.textContent).toContain("Now significantly deviating");
     expect(older.getAttribute("data-level")).toBe("deviating");
-    expect(older.querySelector(".alert-banner-icon")?.textContent).toBe("!");
+    expect(older.querySelector(".alert-banner-icon svg.status-icon")?.getAttribute("data-shape")).toBe("triangle");
     expect(older.textContent).toContain("Now deviating");
   });
 

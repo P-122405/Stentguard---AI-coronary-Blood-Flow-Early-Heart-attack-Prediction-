@@ -23,17 +23,45 @@
  */
 import type { ComparisonFrame, ComparisonStatus, ComparisonSummary, ProgressionFrame, TrendFrame } from "../api/types";
 
-export const STATUS_SYMBOL: Record<ComparisonStatus, string> = {
-  "within healthy range": "✓", // check mark
-  deviating: "!",
-  "significantly deviating": "!!",
-};
-
 export const STATUS_TONE: Record<ComparisonStatus, string> = {
   "within healthy range": "ok",
   deviating: "warn",
   "significantly deviating": "danger",
 };
+
+/**
+ * Status as a shape, so it does not rely on colour alone: a check for within
+ * healthy range, a triangle for deviating, an octagon for significantly
+ * deviating. Drawn in the current text colour, so it follows the badge tone.
+ */
+export function StatusIcon({ status }: { status: ComparisonStatus }) {
+  const shape = status === "within healthy range" ? "check" : status === "deviating" ? "triangle" : "octagon";
+  const common = { width: 14, height: 14, viewBox: "0 0 24 24", "aria-hidden": true as const, className: "status-icon", "data-shape": shape };
+  if (status === "within healthy range") {
+    return (
+      <svg {...common}>
+        <circle cx="12" cy="12" r="10" fill="currentColor" />
+        <path d="M7 12.5l3.2 3.2L17 9" stroke="var(--on-accent)" strokeWidth={2.4} fill="none" strokeLinecap="round" strokeLinejoin="round" />
+      </svg>
+    );
+  }
+  if (status === "deviating") {
+    return (
+      <svg {...common}>
+        <path d="M12 2.5 22.5 21h-21z" fill="currentColor" />
+        <path d="M12 9v5.5" stroke="var(--on-accent)" strokeWidth={2.2} strokeLinecap="round" />
+        <circle cx="12" cy="17.6" r="1.3" fill="var(--on-accent)" />
+      </svg>
+    );
+  }
+  return (
+    <svg {...common}>
+      <path d="M8 2h8l6 6v8l-6 6H8l-6-6V8z" fill="currentColor" />
+      <path d="M12 7v6" stroke="var(--on-accent)" strokeWidth={2.4} strokeLinecap="round" />
+      <circle cx="12" cy="16.8" r="1.4" fill="var(--on-accent)" />
+    </svg>
+  );
+}
 
 const STATUS_LEVEL: Record<ComparisonStatus, number> = {
   "within healthy range": 0,
@@ -151,19 +179,15 @@ function summaryRows(s: ComparisonSummary): Row[] {
 export interface ComparisonPanelProps {
   comparison: ComparisonFrame | null;
   /** The latest frame's `t`, or `null` before the first frame. */
-  elapsedSeconds: number | null;
   /** True while a session is starting/running/paused. */
   active: boolean;
 }
 
-export function ComparisonPanel({ comparison, elapsedSeconds, active }: ComparisonPanelProps) {
+export function ComparisonPanel({ comparison, active }: ComparisonPanelProps) {
   return (
     <section aria-label="Comparison with healthy reference" className="card" data-testid="comparison-panel">
       <div className="card-header">
         <h2>Comparison with healthy reference</h2>
-        <span className="elapsed-clock" data-testid="elapsed-clock" aria-label="Elapsed monitoring time">
-          {elapsedSeconds === null ? "--:--" : formatElapsed(elapsedSeconds)}
-        </span>
       </div>
 
       {!comparison && (
@@ -183,7 +207,7 @@ export function ComparisonPanel({ comparison, elapsedSeconds, active }: Comparis
             role="status"
           >
             <span className="comparison-badge-icon" aria-hidden="true">
-              {STATUS_SYMBOL[comparison.status]}
+              <StatusIcon status={comparison.status} />
             </span>
             <span className="comparison-badge-text">
               <span className="comparison-badge-kicker">Overall status (physics comparison)</span>
@@ -253,7 +277,9 @@ export function ComparisonPanel({ comparison, elapsedSeconds, active }: Comparis
             <div className="method-result" data-testid="physics-result">
               <h3>Physics comparison</h3>
               <p className="method-result-value">
-                <span aria-hidden="true">{STATUS_SYMBOL[comparison.status]} </span>
+                <span aria-hidden="true">
+                  <StatusIcon status={comparison.status} />{" "}
+                </span>
                 {comparison.status}
               </p>
               <p className="method-result-detail">

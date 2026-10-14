@@ -4,7 +4,7 @@
  * needed (unlike `VesselCanvas`), plus explicit checks that it never
  * touches `fetch`/`WebSocket` itself.
  */
-import { cleanup, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { SessionMetrics, StreamFrame } from "../api/types";
@@ -578,3 +578,63 @@ describe("MetricsPanel: whole-session deviation and narrowing charts", () => {
     expect(screen.getByTestId("narrowing-chart").textContent).toContain("No simulated progression recorded");
   });
 });
+
+describe("chart tooltip, keyboard stepping and chart filter", () => {
+  afterEach(cleanup);
+
+  const history = [0, 1, 2].map((t) => ({
+    ...makeFrameWithReference(t),
+    comparison: comparisonFor("A"),
+    velocity: { baseline_m_s: 0.2, stenosis_m_s: 0.2 + t * 0.01 },
+  }));
+
+  it("steps through points with the arrow keys once the chart is focused, and shows time and both values", () => {
+    render(<MetricsPanel history={history} sessionMetrics={null} metricsError={null} charts={["pressure-drop"]} />);
+    const svg = screen.getByTestId("pressure-drop-chart-svg");
+    expect(screen.queryByTestId("pressure-drop-chart-cursor")).toBeNull();
+
+    act(() => svg.focus());
+    expect(screen.getByTestId("pressure-drop-chart-cursor").textContent).toContain("t = 2.00 s");
+
+    fireEvent.keyDown(svg, { key: "ArrowLeft" });
+    expect(screen.getByTestId("pressure-drop-chart-cursor").textContent).toContain("t = 1.00 s");
+    fireEvent.keyDown(svg, { key: "Home" });
+    expect(screen.getByTestId("pressure-drop-chart-cursor").textContent).toContain("t = 0.00 s");
+    fireEvent.keyDown(svg, { key: "ArrowRight" });
+    expect(screen.getByTestId("pressure-drop-chart-cursor").textContent).toContain("t = 1.00 s");
+    fireEvent.keyDown(svg, { key: "End" });
+    expect(screen.getByTestId("pressure-drop-chart-cursor").textContent).toContain("t = 2.00 s");
+
+    const tooltip = screen.getByTestId("pressure-drop-chart-cursor").textContent ?? "";
+    expect(tooltip).toMatch(/Patient: [\d.]+ mmHg/);
+    expect(tooltip).toMatch(/Healthy reference \(simulated\): [\d.]+ mmHg/);
+  });
+
+  it("clears the cursor when focus leaves the chart or Escape is pressed", () => {
+    render(<MetricsPanel history={history} sessionMetrics={null} metricsError={null} charts={["velocity"]} />);
+    const svg = screen.getByTestId("velocity-chart-svg");
+    act(() => svg.focus());
+    expect(screen.getByTestId("velocity-chart-cursor")).toBeTruthy();
+    fireEvent.keyDown(svg, { key: "Escape" });
+    expect(screen.queryByTestId("velocity-chart-cursor")).toBeNull();
+    act(() => svg.focus());
+    act(() => svg.blur());
+    expect(screen.queryByTestId("velocity-chart-cursor")).toBeNull();
+  });
+
+  it("renders only the charts it is given, so each one can sit in its own row", () => {
+    render(<MetricsPanel history={history} sessionMetrics={null} metricsError={null} charts={["flow"]} heading="Flow only" />);
+    expect(screen.getByRole("heading", { name: "Flow only" })).toBeTruthy();
+    expect(screen.queryByTestId("pressure-drop-chart")).toBeNull();
+    expect(screen.queryByTestId("velocity-chart")).toBeNull();
+    expect(screen.queryByTestId("metrics-empty")).toBeNull();
+  });
+
+  it("renders nothing for a filtered chart with no data, so the dashboard shows one empty state", () => {
+    const { container } = render(
+      <MetricsPanel history={[]} sessionMetrics={null} metricsError={null} charts={["deviation"]} />
+    );
+    expect(container.textContent).toBe("");
+  });
+});
+

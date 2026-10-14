@@ -12,7 +12,7 @@
  */
 import type { ComparisonStatus } from "../api/types";
 import type { StatusChange } from "../hooks/useSessionTrace";
-import { formatElapsed, STATUS_SYMBOL } from "./ComparisonPanel";
+import { formatElapsed, StatusIcon } from "./ComparisonPanel";
 
 const LEVEL: Record<ComparisonStatus, string> = {
   "within healthy range": "healthy",
@@ -59,7 +59,7 @@ export function AlertBanner({ changes, dismissed, onDismiss }: AlertBannerProps)
             aria-live="assertive"
           >
             <span className="alert-banner-icon" aria-hidden="true">
-              {STATUS_SYMBOL[change.to]}
+              <StatusIcon status={change.to} />
             </span>
             <div className="alert-banner-body">
               <strong className="alert-banner-headline">{HEADLINE[change.to]}</strong>

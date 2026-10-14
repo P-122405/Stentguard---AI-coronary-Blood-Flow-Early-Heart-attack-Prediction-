@@ -1664,3 +1664,89 @@ svg {
   color: var(--text);
 }
 
+/* ---------- Part C2: monitoring layout, rows, detail disclosure, status icons ---------- */
+
+.status-icon {
+  flex-shrink: 0;
+  display: inline-block;
+  vertical-align: -2px;
+}
+
+/* Row 1: deviation chart (wide) beside the stacked vessel views. */
+.main-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr);
+  gap: var(--space-6);
+  align-items: start;
+}
+
+.main-row-chart {
+  min-width: 0;
+}
+
+.vessel-card {
+  min-width: 0;
+}
+
+.side-by-side-stack {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-6);
+}
+
+/* Row 2: two charts side by side. */
+.chart-row {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-6);
+  align-items: start;
+}
+
+.chart-row > * {
+  min-width: 0;
+}
+
+/* Row 3 (comparison and ML) is .analysis-row from earlier; it already sits side by side. */
+
+.analysis-messages {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+/* More detail: a disclosure that holds the secondary charts, the timeline and the session ID. */
+.more-detail {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow-card);
+  padding: var(--space-5) var(--space-6);
+}
+
+.more-detail > summary {
+  cursor: pointer;
+  font-size: var(--text-lg);
+  font-weight: 700;
+  color: var(--text);
+}
+
+.more-detail[open] > summary {
+  margin-bottom: var(--space-5);
+}
+
+.more-detail > * + * {
+  margin-top: var(--space-6);
+}
+
+/* One button style: primary for the main action, secondary by default, danger for stop. */
+.btn {
+  min-height: var(--size-control-sm);
+}
+
+@media (max-width: 1100px) {
+  .main-row,
+  .chart-row {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+

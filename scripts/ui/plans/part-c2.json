@@ -1,0 +1,7 @@
+[
+  { "name": "01-patient-a-monitoring", "view": "monitor", "patient": "Patient A", "waitSec": 5, "theme": "light" },
+  { "name": "02-patient-d-monitoring", "view": "monitor", "patient": "Patient D", "waitSec": 5, "theme": "light" },
+  { "name": "03-patient-e-0030", "view": "monitor", "patient": "Patient E", "waitSec": 30, "theme": "light" },
+  { "name": "04-patient-e-0120", "view": "monitor", "patient": "Patient E", "waitSec": 80, "theme": "light" },
+  { "name": "05-patient-e-0120-dark", "view": "monitor", "patient": "Patient E", "waitSec": 80, "theme": "dark" }
+]

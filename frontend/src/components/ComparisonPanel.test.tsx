@@ -28,41 +28,41 @@ describe("ComparisonPanel", () => {
   afterEach(cleanup);
 
   it("prompts to select a patient when idle, and waits for a frame when active", () => {
-    const { rerender } = render(<ComparisonPanel comparison={null} elapsedSeconds={null} active={false} />);
+    const { rerender } = render(<ComparisonPanel comparison={null} active={false} />);
     expect(screen.getByTestId("comparison-empty").textContent).toMatch(/Select a patient/);
-    expect(screen.getByTestId("elapsed-clock").textContent).toBe("--:--");
-    rerender(<ComparisonPanel comparison={null} elapsedSeconds={null} active />);
+    expect(screen.queryByTestId("elapsed-clock")).toBeNull(); // the patient header owns the only clock
+    rerender(<ComparisonPanel comparison={null} active />);
     expect(screen.getByTestId("comparison-empty").textContent).toMatch(/Waiting for the first frame/);
   });
 
   it("leads with a large status badge and a plain-language sentence", () => {
-    render(<ComparisonPanel comparison={comparisonFor("D")} elapsedSeconds={125} active />);
+    render(<ComparisonPanel comparison={comparisonFor("D")} active />);
     const badge = screen.getByTestId("comparison-status");
     expect(badge.textContent).toContain("significantly deviating");
-    expect(badge.textContent).toContain("!!");
+    expect(badge.querySelector("svg.status-icon")?.getAttribute("data-shape")).toBe("octagon");
     expect(screen.getByTestId("comparison-sentence").textContent).toBe(
       "Pressure drop is 4.85 times the healthy reference."
     );
-    expect(screen.getByTestId("elapsed-clock").textContent).toBe("02:05");
+    expect(screen.queryByTestId("elapsed-clock")).toBeNull();
     // The badge comes before the table of differences.
     const table = screen.getByTestId("comparison-table");
     expect(badge.compareDocumentPosition(table) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 
   it.each([
-    ["A", "within healthy range", "ok", "✓"],
-    ["B", "deviating", "warn", "!"],
-    ["D", "significantly deviating", "danger", "!!"],
-  ] as const)("Patient %s: conveys '%s' by text and symbol, not colour alone", (patient, status, tone, symbol) => {
-    render(<ComparisonPanel comparison={comparisonFor(patient)} elapsedSeconds={1} active />);
+    ["A", "within healthy range", "ok", "check"],
+    ["B", "deviating", "warn", "triangle"],
+    ["D", "significantly deviating", "danger", "octagon"],
+  ] as const)("Patient %s: conveys '%s' by text and icon shape, not colour alone", (patient, status, tone, symbol) => {
+    render(<ComparisonPanel comparison={comparisonFor(patient)} active />);
     const badge = screen.getByTestId("comparison-status");
     expect(badge.getAttribute("data-tone")).toBe(tone);
     expect(badge.textContent).toContain(status);
-    expect(badge.textContent).toContain(symbol);
+    expect(badge.querySelector("svg.status-icon")?.getAttribute("data-shape")).toBe(symbol);
   });
 
   it("shows each differing quantity as patient, reference and difference (Patient D)", () => {
-    render(<ComparisonPanel comparison={comparisonFor("D")} elapsedSeconds={1} active />);
+    render(<ComparisonPanel comparison={comparisonFor("D")} active />);
     const cells = (key: string) =>
       Array.from(screen.getByTestId(`comparison-row-${key}`).querySelectorAll("td")).map((td) => td.textContent);
     expect(cells("narrowing")).toEqual(["56.0 %", "0.0 %", "+56.0 percentage points"]);
@@ -73,7 +73,7 @@ describe("ComparisonPanel", () => {
   });
 
   it("shows the physics comparison and the ML classifier as two separately labelled results", () => {
-    render(<ComparisonPanel comparison={comparisonFor("D")} elapsedSeconds={1} active />);
+    render(<ComparisonPanel comparison={comparisonFor("D")} active />);
     const physics = screen.getByTestId("physics-result");
     const ml = screen.getByTestId("ml-result");
     expect(physics.textContent).toContain("Physics comparison");
@@ -85,7 +85,7 @@ describe("ComparisonPanel", () => {
   });
 
   it("shows a neutral disagreement note for a Patient B frame, keeping both results visible", () => {
-    render(<ComparisonPanel comparison={comparisonFor("B")} elapsedSeconds={1} active />);
+    render(<ComparisonPanel comparison={comparisonFor("B")} active />);
     const note = screen.getByTestId("method-disagreement");
     expect(note.textContent).toContain("The two methods disagree");
     expect(note.textContent).toContain("near the healthy/mild boundary");
@@ -98,7 +98,7 @@ describe("ComparisonPanel", () => {
   });
 
   it("shows no disagreement note for a Patient D frame", () => {
-    render(<ComparisonPanel comparison={comparisonFor("D")} elapsedSeconds={1} active />);
+    render(<ComparisonPanel comparison={comparisonFor("D")} active />);
     expect(screen.queryByTestId("method-disagreement")).toBeNull();
   });
 
@@ -106,7 +106,6 @@ describe("ComparisonPanel", () => {
     render(
       <ComparisonPanel
         comparison={comparisonFor("B", { ml_flow_state: null, ml_confidence: null, ml_agrees_with_status: null })}
-        elapsedSeconds={1}
         active
       />
     );
@@ -118,7 +117,6 @@ describe("ComparisonPanel", () => {
     render(
       <ComparisonPanel
         comparison={comparisonFor("C", { pressure_difference_mmhg: 0.18, pressure_difference_pct: 0.3 })}
-        elapsedSeconds={1}
         active
       />
     );
@@ -129,7 +127,7 @@ describe("ComparisonPanel", () => {
   });
 
   it("states that the thresholds are synthetic and non-clinical", () => {
-    render(<ComparisonPanel comparison={comparisonFor("C")} elapsedSeconds={1} active />);
+    render(<ComparisonPanel comparison={comparisonFor("C")} active />);
     expect(screen.getByTestId("comparison-panel").textContent).toMatch(/synthetic, non-clinical thresholds/);
   });
 });
@@ -156,7 +154,6 @@ describe("ComparisonPanel: trend and simulated progression", () => {
           trend: { direction: "rising", rate_per_s: 0.0412, window_s: 10, next_threshold: 3.25, seconds_to_next_threshold: 41.7 },
           progression: PROGRESSION,
         })}
-        elapsedSeconds={90}
         active
       />
     );
@@ -181,7 +178,6 @@ describe("ComparisonPanel: trend and simulated progression", () => {
         comparison={comparisonFor("D", {
           trend: { direction, rate_per_s: rate, window_s: 10, next_threshold: null, seconds_to_next_threshold: null },
         })}
-        elapsedSeconds={1}
         active
       />
     );
@@ -194,7 +190,6 @@ describe("ComparisonPanel: trend and simulated progression", () => {
     render(
       <ComparisonPanel
         comparison={comparisonFor("D", { progression: { ...PROGRESSION, active: false, fraction_complete: 1 } })}
-        elapsedSeconds={1}
         active
       />
     );
