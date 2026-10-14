@@ -44,7 +44,7 @@ const NO_VESSEL: PatientOverviewEntry = {
   comparison_status: null,
   pressure_drop_ratio: null,
   monitorable: false,
-  not_monitorable_reason: "No vessel recorded for this patient -- add one under Add patient.",
+  not_monitorable_reason: "No vessel recorded for this patient.",
 };
 
 function renderList(props: Partial<React.ComponentProps<typeof PatientList>> = {}) {

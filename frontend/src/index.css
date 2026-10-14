@@ -1279,15 +1279,6 @@ svg {
   margin-top: 0.25rem;
 }
 
-.add-patient summary {
-  cursor: pointer;
-  font-weight: 600;
-}
-
-.add-patient[open] summary {
-  margin-bottom: 0.5rem;
-}
-
 .vessel-annotation {
   font-size: 0.78rem;
   font-weight: 600;

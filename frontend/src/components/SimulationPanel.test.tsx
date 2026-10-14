@@ -566,15 +566,6 @@ describe("SimulationPanel (patient-first monitoring dashboard)", () => {
     expect(screen.getByTestId("reference-vessel-canvas-annotation").textContent).toBe("Min. lumen diameter 4.00 mm");
   });
 
-  it("keeps the create forms in a secondary Add patient section", async () => {
-    installFetch();
-    render(<SimulationPanel />);
-    await screen.findByTestId("patient-row-p1");
-    const section = screen.getByTestId("add-patient-section");
-    expect(section.tagName).toBe("DETAILS");
-    expect(within(section).getByRole("button", { name: "Create patient" })).toBeTruthy();
-  });
-
   // ---- carried over from the pre-redesign suite -----------------------------
 
   it("reaches running once the socket opens", async () => {

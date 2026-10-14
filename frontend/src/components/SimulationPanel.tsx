@@ -4,9 +4,7 @@
  * same vessel.
  *
  * TWO VIEWS. The patient list view (`PatientList`, fed by
- * `GET /monitoring/patient-overview`, plus the collapsed "Add patient"
- * section with the unchanged `ClinicalContextPanel` forms) is the entry
- * point. Clicking a patient card opens that patient's analysis view and,
+ * `GET /monitoring/patient-overview`) is the entry point. Clicking a patient card opens that patient's analysis view and,
  * when the patient has a vessel with a deployed stent, starts monitoring
  * immediately: a `MonitoringSession` is created for the vessel
  * (`vessel_id`, never a scenario id) and started -- which starts the
@@ -37,7 +35,7 @@
  * stream as-is -- this component computes no physics and no comparison
  * metric of its own.
  */
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 
 import { getModels } from "../api/client";
 import {
@@ -64,7 +62,6 @@ import { useMetricsHistory } from "../hooks/useMetricsHistory";
 import { useSessionTrace } from "../hooks/useSessionTrace";
 import { AlertBanner } from "./AlertBanner";
 import { useSimulation } from "../hooks/useSimulation";
-import { ClinicalContextPanel } from "./ClinicalContextPanel";
 import { ComparisonPanel } from "./ComparisonPanel";
 import { EventTimeline } from "./core/EventTimeline";
 import { MonitoringSessionSummary } from "./core/MonitoringSessionSummary";
@@ -110,7 +107,6 @@ export function SimulationPanel() {
   const [patients, setPatients] = useState<PatientOverviewEntry[]>([]);
   const [patientsLoading, setPatientsLoading] = useState(true);
   const [patientsError, setPatientsError] = useState<string | null>(null);
-  const [overviewVersion, setOverviewVersion] = useState(0);
 
   const [selectedEntry, setSelectedEntry] = useState<PatientOverviewEntry | null>(null);
   const [selectedPatient, setSelectedPatient] = useState<Patient | null>(null);
@@ -164,8 +160,7 @@ export function SimulationPanel() {
     };
   }, []);
 
-  // The patient list: loaded on mount, and again whenever something is
-  // created under "Add patient".
+  // The patient list: loaded on mount.
   useEffect(() => {
     let cancelled = false;
     getPatientOverview().then((result) => {
@@ -184,9 +179,8 @@ export function SimulationPanel() {
     return () => {
       cancelled = true;
     };
-  }, [overviewVersion]);
+  }, []);
 
-  const refreshPatientList = useCallback(() => setOverviewVersion((v) => v + 1), []);
 
   // Selecting a patient loads the records the CLINICAL STATUS section
   // shows -- the patient, their procedure, and their vessel's state.
@@ -372,14 +366,6 @@ export function SimulationPanel() {
           onSelect={handleSelect}
           disabled={busy}
         />
-
-        <details className="card add-patient" data-testid="add-patient-section">
-          <summary>Add patient</summary>
-          <p className="card-note">
-            Create a patient, procedure, vessel, lesion and stent. New records appear in the patient list above.
-          </p>
-          <ClinicalContextPanel onContextChange={refreshPatientList} monitoringSession={null} disabled={busy} />
-        </details>
       </div>
     );
   }

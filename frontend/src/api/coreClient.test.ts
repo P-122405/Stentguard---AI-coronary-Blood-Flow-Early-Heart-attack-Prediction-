@@ -9,12 +9,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { getApiBaseUrl } from "./client";
 import {
-  createLesion,
   createMonitoringSession,
-  createPatient,
-  createProcedure,
-  createStent,
-  createVessel,
   getMonitoringSession,
   getPatient,
   getProcedure,
@@ -59,18 +54,6 @@ describe("Core API client", () => {
     vi.unstubAllGlobals();
   });
 
-  it("createPatient POSTs to /patients with the request body", async () => {
-    fetchMock.mockResolvedValueOnce(jsonResponse(PATIENT));
-    const result = await createPatient({ label: "Demo" });
-
-    expect(fetchMock).toHaveBeenCalledTimes(1);
-    const [url, init] = fetchMock.mock.calls[0];
-    expect(url).toBe(`${getApiBaseUrl()}/patients`);
-    expect(init.method).toBe("POST");
-    expect(JSON.parse(init.body)).toEqual({ label: "Demo" });
-    expect(result).toEqual({ ok: true, data: PATIENT });
-  });
-
   it("listPatients GETs /patients", async () => {
     fetchMock.mockResolvedValueOnce(jsonResponse({ patients: [PATIENT] }));
     const result = await listPatients();
@@ -84,19 +67,6 @@ describe("Core API client", () => {
     expect(fetchMock.mock.calls[0][0]).toBe(`${getApiBaseUrl()}/patients/p%201`);
   });
 
-  it("createProcedure POSTs to /procedures", async () => {
-    fetchMock.mockResolvedValueOnce(jsonResponse({}));
-    await createProcedure({
-      patient_id: "p1",
-      procedure_type: "diagnostic_angiography",
-      performed_at: "t",
-      target_vessel: "LAD",
-    });
-    const [url, init] = fetchMock.mock.calls[0];
-    expect(url).toBe(`${getApiBaseUrl()}/procedures`);
-    expect(init.method).toBe("POST");
-  });
-
   it("getProcedure GETs /procedures/{id}", async () => {
     fetchMock.mockResolvedValueOnce(jsonResponse({}));
     await getProcedure("proc1");
@@ -107,36 +77,6 @@ describe("Core API client", () => {
     fetchMock.mockResolvedValueOnce(jsonResponse({ procedures: [] }));
     await listProceduresForPatient("p1");
     expect(fetchMock.mock.calls[0][0]).toBe(`${getApiBaseUrl()}/patients/p1/procedures`);
-  });
-
-  it("createVessel POSTs to /vessels", async () => {
-    fetchMock.mockResolvedValueOnce(jsonResponse({}));
-    await createVessel({ patient_id: "p1", name: "LAD", baseline_radius_mm: 2.0, baseline_length_mm: 40.0 });
-    const [url, init] = fetchMock.mock.calls[0];
-    expect(url).toBe(`${getApiBaseUrl()}/vessels`);
-    expect(init.method).toBe("POST");
-    expect(JSON.parse(init.body)).toEqual({
-      patient_id: "p1",
-      name: "LAD",
-      baseline_radius_mm: 2.0,
-      baseline_length_mm: 40.0,
-    });
-  });
-
-  it("createLesion POSTs to /vessels/{id}/lesions", async () => {
-    fetchMock.mockResolvedValueOnce(jsonResponse({}));
-    await createLesion("v1", { severity_pct: 80.0, length_mm: 6.0 });
-    const [url, init] = fetchMock.mock.calls[0];
-    expect(url).toBe(`${getApiBaseUrl()}/vessels/v1/lesions`);
-    expect(init.method).toBe("POST");
-  });
-
-  it("createStent POSTs to /vessels/{id}/stents", async () => {
-    fetchMock.mockResolvedValueOnce(jsonResponse({}));
-    await createStent("v1", { effectiveness: 0.85 });
-    const [url, init] = fetchMock.mock.calls[0];
-    expect(url).toBe(`${getApiBaseUrl()}/vessels/v1/stents`);
-    expect(init.method).toBe("POST");
   });
 
   it("listVesselsForProcedure GETs /procedures/{id}/vessels", async () => {

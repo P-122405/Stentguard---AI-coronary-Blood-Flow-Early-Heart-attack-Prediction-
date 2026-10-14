@@ -58,8 +58,7 @@ export function PatientList({ patients, loading, error, selectedPatientId, onSel
       {loading && !error && <p className="ml-placeholder">Loading patients...</p>}
       {!loading && !error && patients.length === 0 && (
         <p className="ml-placeholder" data-testid="patient-list-empty">
-          No patients yet. Run <code>python scripts/seed_demo_patients.py</code> to add Patients A-D, or
-          add one under Add patient below.
+          No patients yet. Run <code>python scripts/seed_demo_patients.py</code> to add the demonstration patients.
         </p>
       )}
 

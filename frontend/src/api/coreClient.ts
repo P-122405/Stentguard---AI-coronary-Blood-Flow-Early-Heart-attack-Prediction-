@@ -15,36 +15,27 @@ import type { ApiResult } from "./types";
 import type {
   EventListResponse,
   Lesion,
-  LesionCreateRequest,
   Measurement,
   MeasurementListResponse,
   MonitoringSession,
   MonitoringSessionCreateRequest,
   MonitoringSessionListResponse,
   Patient,
-  PatientCreateRequest,
   PatientListResponse,
   PatientOverviewEntry,
   PatientOverviewResponse,
   Prediction,
   PredictionListResponse,
   Procedure,
-  ProcedureCreateRequest,
   ProcedureListResponse,
   SimulationClinicalContext,
   Stent,
-  StentCreateRequest,
   Vessel,
-  VesselCreateRequest,
   VesselListResponse,
   VesselState,
 } from "./coreTypes";
 
 // -- patients -----------------------------------------------------------------
-
-export function createPatient(body: PatientCreateRequest): Promise<ApiResult<Patient>> {
-  return request<Patient>("/patients", { method: "POST", body: JSON.stringify(body) });
-}
 
 export function listPatients(): Promise<ApiResult<PatientListResponse>> {
   return request<PatientListResponse>("/patients");
@@ -55,10 +46,6 @@ export function getPatient(patientId: string): Promise<ApiResult<Patient>> {
 }
 
 // -- procedures ---------------------------------------------------------------
-
-export function createProcedure(body: ProcedureCreateRequest): Promise<ApiResult<Procedure>> {
-  return request<Procedure>("/procedures", { method: "POST", body: JSON.stringify(body) });
-}
 
 export function getProcedure(procedureId: string): Promise<ApiResult<Procedure>> {
   return request<Procedure>(`/procedures/${encodeURIComponent(procedureId)}`);
@@ -76,30 +63,12 @@ export function listVesselsForProcedure(procedureId: string): Promise<ApiResult<
 
 // -- vessels --------------------------------------------------------------
 
-export function createVessel(body: VesselCreateRequest): Promise<ApiResult<Vessel>> {
-  return request<Vessel>("/vessels", { method: "POST", body: JSON.stringify(body) });
-}
-
 export function getVessel(vesselId: string): Promise<ApiResult<Vessel>> {
   return request<Vessel>(`/vessels/${encodeURIComponent(vesselId)}`);
 }
 
 export function getVesselState(vesselId: string): Promise<ApiResult<VesselState>> {
   return request<VesselState>(`/vessels/${encodeURIComponent(vesselId)}/state`);
-}
-
-export function createLesion(vesselId: string, body: LesionCreateRequest): Promise<ApiResult<Lesion>> {
-  return request<Lesion>(`/vessels/${encodeURIComponent(vesselId)}/lesions`, {
-    method: "POST",
-    body: JSON.stringify(body),
-  });
-}
-
-export function createStent(vesselId: string, body: StentCreateRequest): Promise<ApiResult<Stent>> {
-  return request<Stent>(`/vessels/${encodeURIComponent(vesselId)}/stents`, {
-    method: "POST",
-    body: JSON.stringify(body),
-  });
 }
 
 // -- monitoring sessions --------------------------------------------------------
