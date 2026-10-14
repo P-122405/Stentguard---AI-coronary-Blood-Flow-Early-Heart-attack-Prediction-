@@ -74,3 +74,16 @@ Severity: **high** = blocks a task or misleads; **medium** = slows the user or l
 - Low: 4 items.
 - Total: 27 numbered items (item 28 is a note, not a problem).
 - Items marked "to verify" (12, 13, 27) need measurement in Part E.
+
+## Part B status (design tokens and themes)
+
+Marked after the token change, the theme toggle and the chart and canvas token work. Captures: `docs/ui/progress/part-b/`.
+
+- Item 10 (monospace mixed with the proportional font): **fixed in Part B**. One family; live readouts use tabular numerals.
+- Item 13 (low-contrast uppercase labels): **fixed in Part B**. The faint text token is now 5.11:1 on the sunken surface and 5.44:1 on the surface in light mode (was about 3.3:1). Dark mode is 6.11:1 and 5.80:1.
+- Item 15 (inconsistent font sizes): **fixed in Part B**. Sizes now come from a seven-step type scale.
+- Item 14 (amber used for both the disclaimer and the deviating status): **not fixed**. The disclaimer's colour is a Part C decision because the disclaimer becomes a thin bar there.
+- Item 11 (ad hoc "!" and "!!" status markers): **not fixed**. Part B fixes the colours; the icon set is Part C.
+- Item 12 (Start button looks disabled while enabled): **not fixed**. Needs the Part C button redesign and a Part E check.
+- Item 16 (inconsistent button styles): **not fixed**. Part C.
+- Items 1 to 9, 17 to 27: outside Part B's scope (layout, copy, chart axes, states, keyboard), recorded in their own parts.

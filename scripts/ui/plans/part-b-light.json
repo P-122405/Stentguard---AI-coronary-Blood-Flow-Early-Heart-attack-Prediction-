@@ -1,0 +1,4 @@
+[
+  { "name": "01-patient-list", "view": "list", "theme": "light" },
+  { "name": "02-patient-a-monitoring", "view": "monitor", "patient": "Patient A", "waitSec": 5, "theme": "light" }
+]

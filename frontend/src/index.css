@@ -13,78 +13,188 @@
  * and are used consistently everywhere they appear.
  */
 
+/*
+ * Design tokens: the only place colours, spacing, type sizes, radii and
+ * shadows are defined. Components and the rest of this file read them
+ * with var(--name); nothing else hard-codes a visual value.
+ *
+ * Themes: light is the default. Dark applies when the system asks for it
+ * (prefers-color-scheme) unless the user picked light explicitly, or when
+ * the user picked dark explicitly (data-theme="dark" on <html>, set by the
+ * header toggle). The two dark blocks below must stay identical.
+ *
+ * Status: three monitoring states, each shown as colour + icon + text.
+ *   healthy      = within healthy range
+ *   deviating    = deviating from the healthy reference
+ *   significant  = significantly deviating
+ * The ML flow states (healthy/mild/moderate/severe) are a four-class
+ * classifier output and keep their own four tokens.
+ */
+
 :root {
+  /* Neutrals */
   --bg: #eef2f6;
   --surface: #ffffff;
   --surface-sunken: #f6f8fa;
   --border: #dbe2ea;
   --border-strong: #c3cddb;
-
   --text: #17222f;
   --text-muted: #55657a;
-  --text-faint: #8695a8;
+  --text-faint: #5b6b80;
+  --on-accent: #ffffff;
 
+  /* One accent */
   --accent: #0f6e8c;
   --accent-strong: #0a5069;
   --accent-soft: #e3f1f6;
 
-  --ok: #1a8a5f;
-  --ok-soft: #e3f6ee;
-  --warn: #b3760a;
-  --warn-soft: #fbf0dc;
-  --danger: #c23b3b;
-  --danger-soft: #fbe7e7;
-  --neutral: #64748b;
+  /* Three monitoring statuses */
+  --status-healthy: #1a6e4c;
+  --status-healthy-soft: #e3f6ee;
+  --status-deviating: #7a5000;
+  --status-deviating-soft: #fbf0dc;
+  --status-significant: #a52a2a;
+  --status-significant-soft: #fbe7e7;
+
+  /* Generic state colours used by chips and badges */
+  --neutral: #55657a;
   --neutral-soft: #eceff3;
+  --ok: var(--status-healthy);
+  --ok-soft: var(--status-healthy-soft);
+  --warn: var(--status-deviating);
+  --warn-soft: var(--status-deviating-soft);
+  --danger: var(--status-significant);
+  --danger-soft: var(--status-significant-soft);
 
-  --flow-healthy: #1a8a5f;
-  --flow-mild: #7a9a1f;
-  --flow-moderate: #b3760a;
-  --flow-severe: #c23b3b;
+  /* ML flow states (four classes) */
+  --flow-healthy: #1a6e4c;
+  --flow-mild: #56701a;
+  --flow-moderate: #7a5000;
+  --flow-severe: #a52a2a;
 
-  --radius: 10px;
+  /* Charts: patient solid in the accent, reference dashed grey */
+  --chart-patient: #c2410c;
+  --chart-reference: #2563eb;
+  --chart-flow: #55657a;
+  --chart-grid: #e3e9f1;
+  --chart-axis: #55657a;
+
+  /* Vessel canvas */
+  --vessel-lumen: #c9d3e0;
+  --vessel-wall: #2b2f36;
+  --vessel-idle: #9aa5b1;
+
+  /* Spacing scale */
+  --space-1: 0.25rem;
+  --space-2: 0.4rem;
+  --space-3: 0.6rem;
+  --space-4: 0.8rem;
+  --space-5: 1rem;
+  --space-6: 1.25rem;
+  --space-7: 1.5rem;
+  --space-8: 2rem;
+
+  /* Type scale (one family, tabular numerals for readouts) */
+  --text-xs: 0.7rem;
+  --text-sm: 0.8rem;
+  --text-md: 0.9rem;
+  --text-lg: 1.05rem;
+  --text-xl: 1.25rem;
+  --text-2xl: 1.35rem;
+  --text-base: 15px;
+
+  /* Radius and elevation */
   --radius-sm: 6px;
+  --radius: 10px;
+  --radius-pill: 999px;
+
+  /* Fixed control sizes */
+  --size-control-sm: 2.4rem;
+  --size-control-md: 2.6rem;
+  --size-sidebar: 14rem;
   --shadow-card: 0 1px 2px rgba(23, 34, 47, 0.06), 0 1px 12px rgba(23, 34, 47, 0.04);
+  --shadow-ring-focus: 0 0 0 3px var(--accent-soft);
 
   --font-sans: -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
-  --font-mono: "SF Mono", ui-monospace, "Cascadia Code", Consolas, monospace;
 
   color-scheme: light;
 }
 
+/* Dark: follows the system unless the user chose light */
 @media (prefers-color-scheme: dark) {
-  :root {
+  :root:not([data-theme="light"]) {
     --bg: #0f151d;
     --surface: #161f2a;
     --surface-sunken: #131a23;
     --border: #263041;
     --border-strong: #33415a;
-
     --text: #e7edf5;
     --text-muted: #a3b0c2;
-    --text-faint: #71809a;
-
+    --text-faint: #8a9ab0;
+    --on-accent: #0f151d;
     --accent: #3fa9cc;
     --accent-strong: #6cc2df;
     --accent-soft: #163544;
-
-    --ok: #3ec990;
-    --ok-soft: #123528;
-    --warn: #e0a63c;
-    --warn-soft: #3a2c11;
-    --danger: #e4685f;
-    --danger-soft: #3a1c1c;
-    --neutral: #8a97ab;
+    --status-healthy: #3ec990;
+    --status-healthy-soft: #123528;
+    --status-deviating: #e0a63c;
+    --status-deviating-soft: #3a2c11;
+    --status-significant: #e4685f;
+    --status-significant-soft: #3a1c1c;
+    --neutral: #a3b0c2;
     --neutral-soft: #1c2632;
-
     --flow-healthy: #3ec990;
     --flow-mild: #a9c94a;
     --flow-moderate: #e0a63c;
     --flow-severe: #e4685f;
-
+    --chart-patient: #ff8a4c;
+    --chart-reference: #7aa7ff;
+    --chart-flow: #8a97ab;
+    --chart-grid: #223043;
+    --chart-axis: #a3b0c2;
+    --vessel-lumen: #2a3a4d;
+    --vessel-wall: #c7d2e0;
+    --vessel-idle: #55657a;
     --shadow-card: 0 1px 2px rgba(0, 0, 0, 0.3), 0 1px 16px rgba(0, 0, 0, 0.25);
     color-scheme: dark;
   }
+}
+
+:root[data-theme="dark"] {
+  --bg: #0f151d;
+  --surface: #161f2a;
+  --surface-sunken: #131a23;
+  --border: #263041;
+  --border-strong: #33415a;
+  --text: #e7edf5;
+  --text-muted: #a3b0c2;
+  --text-faint: #8a9ab0;
+  --on-accent: #0f151d;
+  --accent: #3fa9cc;
+  --accent-strong: #6cc2df;
+  --accent-soft: #163544;
+  --status-healthy: #3ec990;
+  --status-healthy-soft: #123528;
+  --status-deviating: #e0a63c;
+  --status-deviating-soft: #3a2c11;
+  --status-significant: #e4685f;
+  --status-significant-soft: #3a1c1c;
+  --neutral: #a3b0c2;
+  --neutral-soft: #1c2632;
+  --flow-healthy: #3ec990;
+  --flow-mild: #a9c94a;
+  --flow-moderate: #e0a63c;
+  --flow-severe: #e4685f;
+  --chart-patient: #ff8a4c;
+  --chart-reference: #7aa7ff;
+  --chart-flow: #8a97ab;
+  --chart-grid: #223043;
+  --chart-axis: #a3b0c2;
+  --vessel-lumen: #2a3a4d;
+  --vessel-wall: #c7d2e0;
+  --vessel-idle: #55657a;
+  --shadow-card: 0 1px 2px rgba(0, 0, 0, 0.3), 0 1px 16px rgba(0, 0, 0, 0.25);
+  color-scheme: dark;
 }
 
 * {
@@ -131,25 +241,29 @@ svg {
 .app-shell {
   max-width: 1360px;
   margin: 0 auto;
-  padding: 1.5rem 1.5rem 3rem;
+  padding: var(--space-7) var(--space-7) var(--space-8);
   display: flex;
   flex-direction: column;
-  gap: 1.25rem;
+  gap: var(--space-6);
 }
 
 .app-header {
   display: flex;
   align-items: flex-start;
   justify-content: space-between;
-  gap: 1.5rem;
+  gap: var(--space-7);
   flex-wrap: wrap;
-  padding-bottom: 0.25rem;
+  padding-bottom: var(--space-1);
+}
+
+.theme-toggle {
+  white-space: nowrap;
 }
 
 .brand {
   display: flex;
   align-items: center;
-  gap: 0.75rem;
+  gap: var(--space-4);
 }
 
 .brand-mark {
@@ -165,20 +279,20 @@ svg {
 }
 
 .brand-text h1 {
-  font-size: 1.3rem;
+  font-size: var(--text-xl);
   letter-spacing: -0.01em;
 }
 
 .brand-text p {
-  margin-top: 0.15rem;
-  font-size: 0.82rem;
+  margin-top: var(--space-1);
+  font-size: var(--text-sm);
   color: var(--text-muted);
 }
 
 .brand-text .research-tag {
   display: inline-block;
-  margin-top: 0.35rem;
-  font-size: 0.68rem;
+  margin-top: var(--space-2);
+  font-size: var(--text-xs);
   font-weight: 700;
   letter-spacing: 0.06em;
   text-transform: uppercase;
@@ -186,14 +300,14 @@ svg {
   background: var(--warn-soft);
   border: 1px solid color-mix(in srgb, var(--warn) 35%, transparent);
   border-radius: 999px;
-  padding: 0.2rem 0.6rem;
+  padding: var(--space-1) var(--space-3);
 }
 
 /* ---------- Status chip row (header connection indicator) ---------- */
 
 .status-chips {
   display: flex;
-  gap: 0.5rem;
+  gap: var(--space-2);
   flex-wrap: wrap;
   align-items: center;
 }
@@ -201,14 +315,14 @@ svg {
 .chip {
   display: inline-flex;
   align-items: center;
-  gap: 0.4rem;
-  font-size: 0.78rem;
+  gap: var(--space-2);
+  font-size: var(--text-sm);
   font-weight: 500;
   color: var(--text-muted);
   background: var(--surface);
   border: 1px solid var(--border);
   border-radius: 999px;
-  padding: 0.32rem 0.7rem 0.32rem 0.55rem;
+  padding: var(--space-1) var(--space-3) var(--space-1) var(--space-3);
   box-shadow: var(--shadow-card);
 }
 
@@ -244,22 +358,22 @@ svg {
 
 .disclaimer-banner {
   display: flex;
-  gap: 0.75rem;
+  gap: var(--space-4);
   align-items: flex-start;
   background: var(--warn-soft);
   border: 1px solid color-mix(in srgb, var(--warn) 40%, transparent);
   border-radius: var(--radius);
-  padding: 0.85rem 1.1rem;
+  padding: var(--space-4) var(--space-5);
 }
 
 .disclaimer-icon {
   color: var(--warn);
   flex-shrink: 0;
-  margin-top: 0.1rem;
+  margin-top: var(--space-1);
 }
 
 .disclaimer-banner p {
-  font-size: 0.82rem;
+  font-size: var(--text-sm);
   line-height: 1.55;
   color: var(--text);
 }
@@ -273,7 +387,7 @@ svg {
 .monitor-shell {
   display: flex;
   flex-direction: column;
-  gap: 1.25rem;
+  gap: var(--space-6);
 }
 
 /* HEADER: current patient/procedure/monitoring status -- deliberately
@@ -283,20 +397,20 @@ svg {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 1rem;
+  gap: var(--space-5);
   flex-wrap: wrap;
-  padding: 0.9rem 1.25rem;
+  padding: var(--space-4) var(--space-6);
 }
 
 .monitor-header-identity {
   display: flex;
   align-items: baseline;
-  gap: 0.65rem;
+  gap: var(--space-3);
   flex-wrap: wrap;
 }
 
 .monitor-header-eyebrow {
-  font-size: 0.72rem;
+  font-size: var(--text-xs);
   font-weight: 700;
   letter-spacing: 0.05em;
   text-transform: uppercase;
@@ -304,13 +418,13 @@ svg {
 }
 
 .monitor-header-patient {
-  font-size: 1.15rem;
+  font-size: var(--text-lg);
   font-weight: 700;
   color: var(--text);
 }
 
 .monitor-header-procedure {
-  font-size: 0.85rem;
+  font-size: var(--text-sm);
   color: var(--text-muted);
 }
 
@@ -319,7 +433,7 @@ svg {
    deliberately not another card of its own, matching "avoid excessive
    cards." Mirrors .monitor-header-eyebrow's exact restrained styling. */
 .section-label {
-  font-size: 0.72rem;
+  font-size: var(--text-xs);
   font-weight: 700;
   letter-spacing: 0.05em;
   text-transform: uppercase;
@@ -338,21 +452,21 @@ svg {
 
 .analysis-run-note {
   align-self: center;
-  font-size: 0.78rem;
+  font-size: var(--text-sm);
   color: var(--text-muted);
 }
 
 .side-by-side {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 1.25rem;
-  margin-top: 0.75rem;
+  gap: var(--space-6);
+  margin-top: var(--space-4);
 }
 
 .side-column {
   display: flex;
   flex-direction: column;
-  gap: 0.6rem;
+  gap: var(--space-3);
   min-width: 0;
 }
 
@@ -364,15 +478,15 @@ svg {
   margin: 0;
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 0.5rem 1rem;
-  padding: 0.7rem 0.85rem;
+  gap: var(--space-2) var(--space-5);
+  padding: var(--space-3) var(--space-4);
   background: var(--surface-sunken);
   border: 1px solid var(--border);
   border-radius: var(--radius-sm);
 }
 
 .live-readings dt {
-  font-size: 0.66rem;
+  font-size: var(--text-xs);
   font-weight: 700;
   letter-spacing: 0.04em;
   text-transform: uppercase;
@@ -380,9 +494,9 @@ svg {
 }
 
 .live-readings dd {
-  margin: 0.15rem 0 0;
-  font-family: var(--font-mono);
-  font-size: 0.95rem;
+  margin: var(--space-1) 0 0;
+  font-variant-numeric: tabular-nums;
+  font-size: var(--text-md);
   color: var(--text);
 }
 
@@ -390,7 +504,7 @@ svg {
   display: grid;
   /* The comparison panel leads with a four-column table; it gets two thirds. */
   grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
-  gap: 1.25rem;
+  gap: var(--space-6);
   align-items: start;
 }
 
@@ -405,13 +519,13 @@ svg {
 .monitor-status-band {
   display: flex;
   flex-wrap: wrap;
-  gap: 0.6rem;
+  gap: var(--space-3);
 }
 
 .col-stack {
   display: flex;
   flex-direction: column;
-  gap: 1.25rem;
+  gap: var(--space-6);
 }
 
 /* ---------- Cards ---------- */
@@ -421,19 +535,19 @@ svg {
   border: 1px solid var(--border);
   border-radius: var(--radius);
   box-shadow: var(--shadow-card);
-  padding: 1.15rem 1.25rem 1.3rem;
+  padding: var(--space-6) var(--space-6) var(--space-6);
 }
 
 .card-header {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 0.75rem;
-  margin-bottom: 0.9rem;
+  gap: var(--space-4);
+  margin-bottom: var(--space-4);
 }
 
 .card h2 {
-  font-size: 0.72rem;
+  font-size: var(--text-xs);
   font-weight: 700;
   letter-spacing: 0.07em;
   text-transform: uppercase;
@@ -441,28 +555,28 @@ svg {
 }
 
 .card h3 {
-  font-size: 0.68rem;
+  font-size: var(--text-xs);
   font-weight: 700;
   letter-spacing: 0.06em;
   text-transform: uppercase;
   color: var(--text-faint);
-  margin-bottom: 0.6rem;
+  margin-bottom: var(--space-3);
 }
 
 .card-note {
-  font-size: 0.76rem;
+  font-size: var(--text-sm);
   color: var(--text-faint);
-  margin-top: 0.5rem;
+  margin-top: var(--space-2);
 }
 
 .alert {
-  font-size: 0.82rem;
+  font-size: var(--text-sm);
   color: var(--danger);
   background: var(--danger-soft);
   border: 1px solid color-mix(in srgb, var(--danger) 35%, transparent);
   border-radius: var(--radius-sm);
-  padding: 0.55rem 0.75rem;
-  margin-top: 0.6rem;
+  padding: var(--space-3) var(--space-4);
+  margin-top: var(--space-3);
 }
 
 /* ---------- Status badge (simulation lifecycle) ---------- */
@@ -470,12 +584,12 @@ svg {
 .status-badge {
   display: inline-flex;
   align-items: center;
-  gap: 0.4rem;
-  font-size: 0.72rem;
+  gap: var(--space-2);
+  font-size: var(--text-xs);
   font-weight: 700;
   letter-spacing: 0.04em;
   text-transform: uppercase;
-  padding: 0.3rem 0.65rem;
+  padding: var(--space-1) var(--space-3);
   border-radius: 999px;
   background: var(--neutral-soft);
   color: var(--text-muted);
@@ -521,19 +635,19 @@ svg {
   display: flex;
   flex-wrap: wrap;
   align-items: flex-end;
-  gap: 0.75rem;
-  margin-bottom: 0.9rem;
+  gap: var(--space-4);
+  margin-bottom: var(--space-4);
 }
 
 .field {
   display: flex;
   flex-direction: column;
-  gap: 0.3rem;
+  gap: var(--space-1);
   min-width: 190px;
 }
 
 .field label {
-  font-size: 0.72rem;
+  font-size: var(--text-xs);
   font-weight: 600;
   letter-spacing: 0.03em;
   text-transform: uppercase;
@@ -545,8 +659,8 @@ svg {
   background: var(--surface) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6'%3E%3Cpath d='M0 0l5 6 5-6z' fill='%2355657a'/%3E%3C/svg%3E") no-repeat right 0.8rem center;
   border: 1px solid var(--border-strong);
   border-radius: var(--radius-sm);
-  padding: 0.5rem 2.1rem 0.5rem 0.7rem;
-  font-size: 0.88rem;
+  padding: var(--space-2) var(--space-8) var(--space-2) var(--space-3);
+  font-size: var(--text-md);
   color: var(--text);
 }
 
@@ -559,8 +673,8 @@ svg {
   background: var(--surface);
   border: 1px solid var(--border-strong);
   border-radius: var(--radius-sm);
-  padding: 0.5rem 0.7rem;
-  font-size: 0.88rem;
+  padding: var(--space-2) var(--space-3);
+  font-size: var(--text-md);
   color: var(--text);
   font-family: inherit;
 }
@@ -572,28 +686,28 @@ svg {
 
 .field-row {
   display: flex;
-  gap: 0.6rem;
+  gap: var(--space-3);
   flex-wrap: wrap;
   align-items: flex-end;
 }
 
 .btn-row {
   display: flex;
-  gap: 0.5rem;
+  gap: var(--space-2);
   flex-wrap: wrap;
 }
 
 .btn {
   display: inline-flex;
   align-items: center;
-  gap: 0.4rem;
+  gap: var(--space-2);
   border-radius: var(--radius-sm);
   border: 1px solid var(--border-strong);
   background: var(--surface);
   color: var(--text);
-  font-size: 0.85rem;
+  font-size: var(--text-sm);
   font-weight: 600;
-  padding: 0.5rem 0.95rem;
+  padding: var(--space-2) var(--space-5);
   cursor: pointer;
   transition: background-color 120ms ease, border-color 120ms ease;
 }
@@ -610,7 +724,7 @@ svg {
 .btn-primary {
   background: var(--accent);
   border-color: var(--accent);
-  color: #ffffff;
+  color: var(--on-accent);
 }
 
 .btn-primary:hover:not(:disabled) {
@@ -630,20 +744,20 @@ svg {
 .session-meta {
   display: flex;
   flex-wrap: wrap;
-  gap: 0.4rem 1.25rem;
-  margin-top: 0.9rem;
-  padding-top: 0.8rem;
+  gap: var(--space-2) var(--space-6);
+  margin-top: var(--space-4);
+  padding-top: var(--space-4);
   border-top: 1px solid var(--border);
 }
 
 .session-meta-item {
   display: flex;
   flex-direction: column;
-  gap: 0.15rem;
+  gap: var(--space-1);
 }
 
 .session-meta-item dt {
-  font-size: 0.65rem;
+  font-size: var(--text-xs);
   font-weight: 700;
   letter-spacing: 0.05em;
   text-transform: uppercase;
@@ -652,8 +766,8 @@ svg {
 
 .session-meta-item dd {
   margin: 0;
-  font-family: var(--font-mono);
-  font-size: 0.78rem;
+  font-variant-numeric: tabular-nums;
+  font-size: var(--text-sm);
   color: var(--text-muted);
 }
 
@@ -672,8 +786,8 @@ svg {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 0.5rem 0.75rem;
-  margin-top: 0.75rem;
+  gap: var(--space-2) var(--space-4);
+  margin-top: var(--space-4);
 }
 
 .status-badge[data-status="present"] {
@@ -687,17 +801,17 @@ svg {
 }
 
 .vessel-summary {
-  font-size: 0.8rem;
+  font-size: var(--text-sm);
   color: var(--text-muted);
-  margin-top: 0.75rem;
+  margin-top: var(--space-4);
   line-height: 1.5;
 }
 
 .vessel-caption {
-  font-size: 0.72rem;
+  font-size: var(--text-xs);
   color: var(--text-faint);
   font-style: italic;
-  margin-top: 0.35rem;
+  margin-top: var(--space-2);
 }
 
 /* ---------- Live readouts (proximal pressure/flow/geometry) ---------- */
@@ -705,18 +819,18 @@ svg {
 .readout-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 0.7rem;
+  gap: var(--space-3);
 }
 
 .readout {
   background: var(--surface-sunken);
   border: 1px solid var(--border);
   border-radius: var(--radius-sm);
-  padding: 0.65rem 0.75rem;
+  padding: var(--space-3) var(--space-4);
 }
 
 .readout-label {
-  font-size: 0.65rem;
+  font-size: var(--text-xs);
   font-weight: 700;
   letter-spacing: 0.05em;
   text-transform: uppercase;
@@ -724,18 +838,18 @@ svg {
 }
 
 .readout-value {
-  font-family: var(--font-mono);
-  font-size: 1.05rem;
+  font-variant-numeric: tabular-nums;
+  font-size: var(--text-lg);
   font-weight: 600;
   color: var(--text);
-  margin-top: 0.2rem;
+  margin-top: var(--space-1);
 }
 
 .readout-unit {
-  font-size: 0.72rem;
+  font-size: var(--text-xs);
   font-weight: 500;
   color: var(--text-faint);
-  margin-left: 0.25rem;
+  margin-left: var(--space-1);
 }
 
 /* ---------- ML prediction panel ---------- */
@@ -743,8 +857,8 @@ svg {
 .ml-flow-state {
   display: inline-flex;
   align-items: center;
-  gap: 0.5rem;
-  font-size: 1.1rem;
+  gap: var(--space-2);
+  font-size: var(--text-lg);
   font-weight: 700;
   text-transform: capitalize;
   color: var(--text);
@@ -773,7 +887,7 @@ svg {
 }
 
 .confidence-track {
-  margin-top: 0.6rem;
+  margin-top: var(--space-3);
   height: 7px;
   border-radius: 999px;
   background: var(--neutral-soft);
@@ -789,25 +903,25 @@ svg {
 .ml-meta-row {
   display: flex;
   justify-content: space-between;
-  margin-top: 0.55rem;
-  font-size: 0.78rem;
+  margin-top: var(--space-3);
+  font-size: var(--text-sm);
   color: var(--text-muted);
 }
 
 .ml-meta-row .value {
-  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
   color: var(--text);
 }
 
 .ml-placeholder {
-  font-size: 0.85rem;
+  font-size: var(--text-sm);
   color: var(--text-faint);
 }
 
 /* ---------- Metrics / charts ---------- */
 
 .chart-figure {
-  margin: 0 0 1.1rem;
+  margin: 0 0 var(--space-5);
 }
 
 .chart-figure:last-of-type {
@@ -815,24 +929,24 @@ svg {
 }
 
 .chart-figure:first-of-type {
-  margin-top: 0.75rem;
+  margin-top: var(--space-4);
 }
 
 .derived-metrics {
-  margin-top: 1.5rem;
+  margin-top: var(--space-7);
 }
 
 .derived-metrics h3 {
-  margin: 0 0 0.6rem;
+  margin: 0 0 var(--space-3);
 }
 
 .chart-figure figcaption {
-  font-size: 0.72rem;
+  font-size: var(--text-xs);
   font-weight: 700;
   letter-spacing: 0.05em;
   text-transform: uppercase;
   color: var(--text-faint);
-  margin-bottom: 0.35rem;
+  margin-bottom: var(--space-2);
 }
 
 .chart-figure > svg {
@@ -845,19 +959,19 @@ svg {
 
 .chart-legend {
   list-style: none;
-  margin: 0.45rem 0 0;
+  margin: var(--space-2) 0 0;
   padding: 0;
   display: flex;
   flex-wrap: wrap;
-  gap: 0.35rem 1rem;
-  font-size: 0.76rem;
+  gap: var(--space-2) var(--space-5);
+  font-size: var(--text-sm);
   color: var(--text-muted);
 }
 
 .chart-legend li {
   display: flex;
   align-items: center;
-  gap: 0.4rem;
+  gap: var(--space-2);
 }
 
 .legend-swatch {
@@ -876,18 +990,18 @@ svg {
 .metrics-table {
   width: 100%;
   border-collapse: collapse;
-  font-size: 0.84rem;
+  font-size: var(--text-sm);
 }
 
 .metrics-table th,
 .metrics-table td {
-  padding: 0.4rem 0.7rem;
+  padding: var(--space-2) var(--space-3);
   text-align: left;
   border-bottom: 1px solid var(--border);
 }
 
 .metrics-table thead th {
-  font-size: 0.66rem;
+  font-size: var(--text-xs);
   font-weight: 700;
   letter-spacing: 0.04em;
   text-transform: uppercase;
@@ -902,7 +1016,7 @@ svg {
 }
 
 .metrics-table .metrics-group-row th {
-  font-size: 0.66rem;
+  font-size: var(--text-xs);
   font-weight: 700;
   letter-spacing: 0.04em;
   text-transform: uppercase;
@@ -912,7 +1026,7 @@ svg {
 
 .metrics-table .num {
   text-align: right;
-  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
 
@@ -935,15 +1049,15 @@ svg {
   width: 8px;
   height: 8px;
   border-radius: 50%;
-  margin-right: 0.35rem;
+  margin-right: var(--space-2);
   vertical-align: middle;
 }
 
 .metrics-empty-state,
 .canvas-empty-state {
-  font-size: 0.85rem;
+  font-size: var(--text-sm);
   color: var(--text-faint);
-  padding: 1.25rem 0;
+  padding: var(--space-6) 0;
   text-align: center;
 }
 
@@ -952,11 +1066,11 @@ svg {
 .backend-status-grid {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
-  gap: 0.7rem;
+  gap: var(--space-3);
 }
 
 .status-row-label {
-  font-size: 0.64rem;
+  font-size: var(--text-xs);
   font-weight: 700;
   letter-spacing: 0.05em;
   text-transform: uppercase;
@@ -964,8 +1078,8 @@ svg {
 }
 
 .status-row-value {
-  margin-top: 0.2rem;
-  font-size: 0.86rem;
+  margin-top: var(--space-1);
+  font-size: var(--text-md);
   color: var(--text);
   font-weight: 500;
 }
@@ -988,11 +1102,11 @@ svg {
 
 .patient-list {
   list-style: none;
-  margin: 0.75rem 0 0;
+  margin: var(--space-4) 0 0;
   padding: 0;
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
-  gap: 0.6rem;
+  gap: var(--space-3);
 }
 
 .patient-row {
@@ -1001,8 +1115,8 @@ svg {
   text-align: left;
   display: flex;
   flex-direction: column;
-  gap: 0.45rem;
-  padding: 0.75rem 0.85rem;
+  gap: var(--space-2);
+  padding: var(--space-4) var(--space-4);
   border: 1px solid var(--border);
   border-radius: var(--radius-sm);
   background: var(--surface-sunken);
@@ -1034,13 +1148,13 @@ svg {
   margin: 0;
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 0.2rem 0.75rem;
-  font-size: 0.78rem;
+  gap: var(--space-1) var(--space-4);
+  font-size: var(--text-sm);
 }
 
 .patient-row-facts dt {
   color: var(--text-faint);
-  font-size: 0.68rem;
+  font-size: var(--text-xs);
   text-transform: uppercase;
   letter-spacing: 0.04em;
 }
@@ -1057,21 +1171,21 @@ svg {
 }
 
 .patient-row-warning {
-  font-size: 0.76rem;
+  font-size: var(--text-sm);
   color: var(--warn);
 }
 
 .start-blocked {
-  font-size: 0.8rem;
+  font-size: var(--text-sm);
   color: var(--text-muted);
-  margin-top: 0.5rem;
+  margin-top: var(--space-2);
 }
 
 /* ---------- Monitoring redesign: comparison ---------- */
 
 .elapsed-clock {
-  font-family: var(--font-mono);
-  font-size: 1.05rem;
+  font-variant-numeric: tabular-nums;
+  font-size: var(--text-lg);
   font-weight: 600;
   color: var(--text);
 }
@@ -1079,8 +1193,8 @@ svg {
 .comparison-badge {
   display: flex;
   align-items: center;
-  gap: 0.85rem;
-  padding: 0.8rem 1rem;
+  gap: var(--space-4);
+  padding: var(--space-4) var(--space-5);
   border-radius: var(--radius-sm);
   border: 2px solid var(--border);
   background: var(--neutral-soft);
@@ -1105,10 +1219,10 @@ svg {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  min-width: 2.6rem;
-  height: 2.6rem;
+  min-width: var(--size-control-md);
+  height: var(--size-control-md);
   border-radius: 999px;
-  font-size: 1.3rem;
+  font-size: var(--text-xl);
   font-weight: 800;
   background: var(--surface);
   border: 2px solid currentColor;
@@ -1120,21 +1234,21 @@ svg {
 }
 
 .comparison-badge-kicker {
-  font-size: 0.7rem;
+  font-size: var(--text-xs);
   text-transform: uppercase;
   letter-spacing: 0.05em;
   color: var(--text-muted);
 }
 
 .comparison-badge-label {
-  font-size: 1.35rem;
+  font-size: var(--text-2xl);
   line-height: 1.2;
   text-transform: capitalize;
 }
 
 .comparison-sentence {
-  margin: 0.5rem 0 0.9rem;
-  font-size: 0.95rem;
+  margin: var(--space-2) 0 var(--space-4);
+  font-size: var(--text-md);
 }
 
 .comparison-table .metric-diff {
@@ -1144,20 +1258,20 @@ svg {
 .method-results {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 0.75rem;
-  margin: 0.9rem 0 0.6rem;
+  gap: var(--space-4);
+  margin: var(--space-4) 0 var(--space-3);
 }
 
 .method-result {
   border: 1px solid var(--border);
   border-radius: var(--radius-sm);
-  padding: 0.6rem 0.75rem;
+  padding: var(--space-3) var(--space-4);
   background: var(--surface-sunken);
 }
 
 .method-result h3 {
-  margin: 0 0 0.25rem;
-  font-size: 0.72rem;
+  margin: 0 0 var(--space-1);
+  font-size: var(--text-xs);
   text-transform: uppercase;
   letter-spacing: 0.05em;
   color: var(--text-muted);
@@ -1166,12 +1280,12 @@ svg {
 .method-result-value {
   margin: 0;
   font-weight: 700;
-  font-size: 1rem;
+  font-size: var(--text-lg);
 }
 
 .method-result-detail {
-  margin: 0.2rem 0 0;
-  font-size: 0.76rem;
+  margin: var(--space-1) 0 0;
+  font-size: var(--text-sm);
   color: var(--text-muted);
 }
 
@@ -1179,15 +1293,15 @@ svg {
   border: 1px dashed var(--border-strong);
   border-radius: var(--radius-sm);
   background: var(--neutral-soft);
-  padding: 0.55rem 0.75rem;
-  font-size: 0.82rem;
-  margin: 0 0 0.6rem;
+  padding: var(--space-3) var(--space-4);
+  font-size: var(--text-sm);
+  margin: 0 0 var(--space-3);
 }
 
 .limitation-note {
-  font-size: 0.8rem;
+  font-size: var(--text-sm);
   color: var(--text-muted);
-  margin-bottom: 0.75rem;
+  margin-bottom: var(--space-4);
 }
 
 .limitation-note summary {
@@ -1195,15 +1309,15 @@ svg {
 }
 
 .comparison-subhead {
-  font-size: 0.72rem;
+  font-size: var(--text-xs);
   text-transform: uppercase;
   letter-spacing: 0.05em;
   color: var(--text-muted);
-  margin: 0.5rem 0 0.4rem;
+  margin: var(--space-2) 0 var(--space-2);
 }
 
 .chart-readout {
-  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
   font-weight: 600;
   color: var(--text);
 }
@@ -1215,12 +1329,12 @@ svg {
 .status-chip {
   display: inline-flex;
   align-items: center;
-  gap: 0.3rem;
-  padding: 0.15rem 0.55rem;
+  gap: var(--space-1);
+  padding: var(--space-1) var(--space-3);
   border-radius: 999px;
   border: 1.5px solid var(--border);
   background: var(--neutral-soft);
-  font-size: 0.74rem;
+  font-size: var(--text-xs);
   font-weight: 600;
 }
 
@@ -1240,14 +1354,14 @@ svg {
 }
 
 .comparison-grid {
-  margin: 0 0 0.6rem;
+  margin: 0 0 var(--space-3);
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
-  gap: 0.5rem 1rem;
+  gap: var(--space-2) var(--space-5);
 }
 
 .comparison-item dt {
-  font-size: 0.7rem;
+  font-size: var(--text-xs);
   color: var(--text-faint);
   text-transform: uppercase;
   letter-spacing: 0.04em;
@@ -1255,17 +1369,17 @@ svg {
 
 .comparison-item dd {
   margin: 0;
-  font-family: var(--font-mono);
-  font-size: 0.85rem;
+  font-variant-numeric: tabular-nums;
+  font-size: var(--text-sm);
 }
 
 /* ---------- Monitoring redesign: readouts, vessels, charts ---------- */
 
 .vessel-title {
-  font-size: 0.8rem;
+  font-size: var(--text-sm);
   font-weight: 600;
   color: var(--text-muted);
-  margin-bottom: 0.35rem;
+  margin-bottom: var(--space-2);
 }
 
 .legend-line {
@@ -1274,19 +1388,19 @@ svg {
 }
 
 .chart-note {
-  font-size: 0.72rem;
+  font-size: var(--text-xs);
   color: var(--text-faint);
-  margin-top: 0.25rem;
+  margin-top: var(--space-1);
 }
 
 .vessel-annotation {
-  font-size: 0.78rem;
+  font-size: var(--text-sm);
   font-weight: 600;
   color: var(--text);
 }
 
 .progression-section {
-  margin: 0.5rem 0 0.75rem;
+  margin: var(--space-2) 0 var(--space-4);
 }
 
 .progression-section summary {
@@ -1299,14 +1413,14 @@ svg {
 .alert-banners {
   display: flex;
   flex-direction: column;
-  gap: 0.5rem;
+  gap: var(--space-2);
 }
 
 .alert-banner {
   display: flex;
   align-items: center;
-  gap: 0.85rem;
-  padding: 0.7rem 0.9rem;
+  gap: var(--space-4);
+  padding: var(--space-3) var(--space-4);
   border-radius: var(--radius-sm);
   background: var(--neutral-soft);
   color: var(--text);
@@ -1332,12 +1446,12 @@ svg {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  min-width: 2.4rem;
-  height: 2.4rem;
+  min-width: var(--size-control-sm);
+  height: var(--size-control-sm);
   border-radius: 999px;
   border: 2px solid currentColor;
   background: var(--surface);
-  font-size: 1.15rem;
+  font-size: var(--text-lg);
   font-weight: 800;
   flex-shrink: 0;
 }
@@ -1345,17 +1459,17 @@ svg {
 .alert-banner-body {
   display: flex;
   flex-direction: column;
-  gap: 0.15rem;
+  gap: var(--space-1);
   flex: 1;
   min-width: 0;
 }
 
 .alert-banner-headline {
-  font-size: 1rem;
+  font-size: var(--text-lg);
 }
 
 .alert-banner-detail {
-  font-size: 0.82rem;
+  font-size: var(--text-sm);
   color: var(--text-muted);
 }
 
@@ -1364,17 +1478,17 @@ svg {
 }
 
 .comparison-live {
-  margin: 0 0 0.9rem;
+  margin: 0 0 var(--space-4);
   display: flex;
   flex-direction: column;
-  gap: 0.35rem;
-  font-size: 0.86rem;
+  gap: var(--space-2);
+  font-size: var(--text-md);
 }
 
 .comparison-live-row {
   display: grid;
-  grid-template-columns: minmax(0, 14rem) minmax(0, 1fr);
-  gap: 0.75rem;
+  grid-template-columns: minmax(0, var(--size-sidebar)) minmax(0, 1fr);
+  gap: var(--space-4);
 }
 
 .comparison-live-row dt {
@@ -1392,12 +1506,12 @@ svg {
 
 .tag {
   display: inline-block;
-  margin-left: 0.45rem;
-  padding: 0.05rem 0.45rem;
+  margin-left: var(--space-2);
+  padding: var(--space-1) var(--space-2);
   border-radius: 999px;
   border: 1px dashed var(--accent);
   color: var(--accent);
-  font-size: 0.7rem;
+  font-size: var(--text-xs);
   font-weight: 700;
   text-transform: uppercase;
   letter-spacing: 0.05em;
@@ -1405,17 +1519,30 @@ svg {
 }
 
 .patient-row-progression {
-  font-size: 0.74rem;
+  font-size: var(--text-xs);
   color: var(--text-muted);
 }
 
 .vessel-progression {
-  margin: 0 0 0.6rem;
-  font-size: 0.8rem;
+  margin: 0 0 var(--space-3);
+  font-size: var(--text-sm);
   font-weight: 600;
 }
 
 .event-time {
-  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
   color: var(--text-muted);
+}
+
+/* Live readouts use tabular numerals so changing digits do not shift the layout. */
+.live-readings dd,
+.readout-value,
+.readout-unit,
+.elapsed-clock,
+.chart-readout,
+.metrics-table td,
+.patient-row-residual dd,
+.comparison-ratio,
+.status-row-value {
+  font-variant-numeric: tabular-nums;
 }

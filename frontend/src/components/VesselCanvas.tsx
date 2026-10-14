@@ -132,6 +132,7 @@
 import { useEffect, useRef, useState } from "react";
 
 import type { StreamFrame, VesselGeometryPoint } from "../api/types";
+import { cssVar, useThemeVersion } from "../theme";
 
 const MARGIN_FRAC = 0.06;
 /** Pixel bands `drawVessel` keeps free of vessel geometry for the
@@ -145,11 +146,11 @@ export const LABEL_BAND_BOTTOM_PX = 16;
 // light-mode tokens -- kept as plain hex constants, the same
 // hardcoded-color convention this file already used pre-2G (e.g. the
 // existing wall stroke below).
-const LUMEN_FILL = "#c9d3e0"; // neutral vessel-interior tone, not a pressure/flow encoding
-const WALL_STROKE = "#2b2f36";
+const LUMEN_FILL = "--vessel-lumen"; // neutral vessel-interior tone, not a pressure/flow encoding
+const WALL_STROKE = "--vessel-wall";
 const WALL_LINE_WIDTH = 2.75;
-const LABEL_COLOR = "#55657a"; // mirrors index.css's --text-muted
-const IDLE_STROKE = "#9aa5b1";
+const LABEL_COLOR = "--text-muted";
+const IDLE_STROKE = "--vessel-idle";
 // Fixed, ML-independent "region of interest" shading for the real
 // backend stenosis interval -- reuses the same ink as the wall stroke
 // (never a status/severity color) so the anatomical highlight cannot
@@ -168,13 +169,14 @@ const FLOW_STATE_DOT_RADIUS_PX = 4;
 // here, rather than inventing a new color scale, is what keeps the
 // stenosis highlight an already-defined-contract visual state, not a
 // new clinical claim.
+/** Values are index.css token names; `tokenColor` resolves them at draw time. */
 const FLOW_STATE_COLORS: Record<string, string> = {
-  healthy: "#1a8a5f",
-  mild: "#7a9a1f",
-  moderate: "#b3760a",
-  severe: "#c23b3b",
+  healthy: "--flow-healthy",
+  mild: "--flow-mild",
+  moderate: "--flow-moderate",
+  severe: "--flow-severe",
 };
-const NEUTRAL_FLOW_COLOR = "#64748b"; // mirrors index.css's --neutral
+const NEUTRAL_FLOW_COLOR = "--chart-flow";
 
 export interface VesselCanvasProps {
   /** Most recent validated stream frame, or `null` before one has arrived / after a session ends. */
@@ -329,10 +331,15 @@ function describeFrame(frame: StreamFrame | null, stentPresent: boolean | null):
  * has arrived and, as a compatibility fallback only, when a frame
  * lacks canonical geometry (see module docstring). Never derived from
  * any scenario's real data. */
+/** Resolves a design-token name (e.g. "--vessel-wall") to its current colour. */
+function tokenColor(name: string): string {
+  return cssVar(name, "#808080");
+}
+
 function drawIdlePlaceholder(ctx: CanvasRenderingContext2D, marginX: number, drawWidth: number, height: number): void {
   const centerY = height / 2;
   const idleHalfPx = height * 0.12;
-  ctx.strokeStyle = IDLE_STROKE;
+  ctx.strokeStyle = tokenColor(IDLE_STROKE);
   ctx.lineWidth = 2;
   ctx.beginPath();
   ctx.moveTo(marginX, centerY - idleHalfPx);
@@ -384,10 +391,10 @@ function drawLumenAndWall(ctx: CanvasRenderingContext2D, upperPx: PixelPoint[], 
   traceSmoothPath(ctx, upperPx);
   traceSmoothPath(ctx, [...lowerPx].reverse(), true);
   ctx.closePath();
-  ctx.fillStyle = LUMEN_FILL;
+  ctx.fillStyle = tokenColor(LUMEN_FILL);
   ctx.fill();
 
-  ctx.strokeStyle = WALL_STROKE;
+  ctx.strokeStyle = tokenColor(WALL_STROKE);
   ctx.lineWidth = WALL_LINE_WIDTH;
   ctx.lineJoin = "round";
   ctx.lineCap = "round";
@@ -425,11 +432,11 @@ function drawStenosisHighlight(
   traceSmoothPath(ctx, [...lowerSlice].reverse(), true);
   ctx.closePath();
   ctx.globalAlpha = 0.4;
-  ctx.fillStyle = STENOSIS_HIGHLIGHT_COLOR;
+  ctx.fillStyle = tokenColor(STENOSIS_HIGHLIGHT_COLOR);
   ctx.fill();
   ctx.restore();
 
-  ctx.strokeStyle = STENOSIS_HIGHLIGHT_COLOR;
+  ctx.strokeStyle = tokenColor(STENOSIS_HIGHLIGHT_COLOR);
   ctx.lineWidth = 1.5;
   ctx.lineJoin = "round";
   ctx.lineCap = "round";
@@ -455,7 +462,7 @@ function drawMonitoringLabels(
   frame: StreamFrame
 ): void {
   ctx.save();
-  ctx.fillStyle = LABEL_COLOR;
+  ctx.fillStyle = tokenColor(LABEL_COLOR);
   ctx.font = "11px sans-serif";
 
   ctx.textAlign = "left";
@@ -491,7 +498,7 @@ function drawAnnotation(
   const tx = ((y1 - y0) / length) * 5;
   const ty = (-(x1 - x0) / length) * 5;
   ctx.save();
-  ctx.strokeStyle = WALL_STROKE;
+  ctx.strokeStyle = tokenColor(WALL_STROKE);
   ctx.lineWidth = 1.25;
   ctx.beginPath();
   ctx.moveTo(x0, y0);
@@ -501,7 +508,7 @@ function drawAnnotation(
   ctx.moveTo(x1 - tx, y1 - ty);
   ctx.lineTo(x1 + tx, y1 + ty);
   ctx.stroke();
-  ctx.fillStyle = LABEL_COLOR;
+  ctx.fillStyle = tokenColor(LABEL_COLOR);
   ctx.font = "600 11px sans-serif";
   ctx.textAlign = "center";
   ctx.textBaseline = "top";
@@ -526,7 +533,7 @@ function drawFlowStateIndicator(ctx: CanvasRenderingContext2D, width: number, fl
   ctx.save();
   ctx.beginPath();
   ctx.arc(width / 2, FLOW_STATE_DOT_RADIUS_PX + 2, FLOW_STATE_DOT_RADIUS_PX, 0, Math.PI * 2);
-  ctx.fillStyle = flowStateColor(flowState);
+  ctx.fillStyle = tokenColor(flowStateColor(flowState));
   ctx.fill();
   ctx.restore();
 }
@@ -615,6 +622,7 @@ export function VesselCanvas({
   const containerRef = useRef<HTMLDivElement | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const [size, setSize] = useState({ width: 0, height: 0 });
+  const themeVersion = useThemeVersion();
 
   useEffect(() => {
     const container = containerRef.current;
@@ -645,7 +653,7 @@ export function VesselCanvas({
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 
     drawVessel(ctx, size.width, size.height, frame, viewPoints, showFlowStateIndicator, annotation);
-  }, [size, frame, viewPoints, showFlowStateIndicator, annotation]);
+  }, [size, frame, viewPoints, showFlowStateIndicator, annotation, themeVersion]);
 
   return (
     <div aria-label={title ? `Vessel visualization: ${title}` : "Vessel visualization"} data-testid={testId}>

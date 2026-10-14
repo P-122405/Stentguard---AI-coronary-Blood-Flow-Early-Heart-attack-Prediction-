@@ -13,6 +13,7 @@
 import { DisclaimerBanner } from "./components/DisclaimerBanner";
 import { SimulationPanel } from "./components/SimulationPanel";
 import { StatusOverview } from "./components/StatusOverview";
+import { ThemeToggle } from "./components/ThemeToggle";
 
 function PulseMark() {
   return (
@@ -42,6 +43,7 @@ export default function App() {
             <span className="research-tag">Research prototype</span>
           </div>
         </div>
+        <ThemeToggle />
       </header>
 
       <StatusOverview />

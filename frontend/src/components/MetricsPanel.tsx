@@ -52,9 +52,9 @@ const PLOT_W = CHART_WIDTH - PLOT.left - PLOT.right;
 const PLOT_H = CHART_HEIGHT - PLOT.top - PLOT.bottom;
 const TIME_AXIS_LABEL = "Simulation time (s)";
 
-export const PATIENT_COLOR = "#c2410c";
-export const REFERENCE_COLOR = "#2563eb";
-const FLOW_COLOR = "#64748b";
+export const PATIENT_COLOR = "var(--chart-patient)";
+export const REFERENCE_COLOR = "var(--chart-reference)";
+const FLOW_COLOR = "var(--chart-flow)";
 const REFERENCE_DASH = "7 5";
 
 /** Scales `values` into an SVG `points` string within `[padding, width-padding] x [padding, height-padding]`,
@@ -201,7 +201,7 @@ interface LegendEntry {
 function LegendSwatch({ color, dash, width }: { color: string; dash?: string; width?: number }) {
   return (
     <svg className="legend-line" width="26" height="8" viewBox="0 0 26 8" aria-hidden="true">
-      <line x1="1" y1="4" x2="25" y2="4" stroke={color} strokeWidth={width ?? 2} strokeDasharray={dash} />
+      <line x1="1" y1="4" x2="25" y2="4" style={{ stroke: color }} strokeWidth={width ?? 2} strokeDasharray={dash} />
     </svg>
   );
 }
@@ -357,7 +357,7 @@ function ComparisonLineChart({
           key={s.id}
           data-testid={`${testId}-line-${s.id}`}
           fill="none"
-          stroke={SERIES_STYLE[s.id].color}
+          style={{ stroke: SERIES_STYLE[s.id].color }}
           strokeWidth={SERIES_STYLE[s.id].width}
           strokeLinejoin="round"
           strokeLinecap="round"
@@ -479,14 +479,14 @@ function DeviationChart({
         y1={yPx(axis, 1)}
         x2={PLOT.left + PLOT_W}
         y2={yPx(axis, 1)}
-        stroke={REFERENCE_COLOR}
+        style={{ stroke: REFERENCE_COLOR }}
         strokeWidth={1.75}
         strokeDasharray={REFERENCE_DASH}
       />
       <polyline
         data-testid={`${testId}-line-patient`}
         fill="none"
-        stroke={PATIENT_COLOR}
+        style={{ stroke: PATIENT_COLOR }}
         strokeWidth={2.25}
         strokeLinejoin="round"
         points={linePoints(ratios, times, axis)}
@@ -544,14 +544,14 @@ function NarrowingChart({
         y1={yPx(axis, 0)}
         x2={PLOT.left + PLOT_W}
         y2={yPx(axis, 0)}
-        stroke={REFERENCE_COLOR}
+        style={{ stroke: REFERENCE_COLOR }}
         strokeWidth={1.75}
         strokeDasharray={REFERENCE_DASH}
       />
       <polyline
         data-testid={`${testId}-line-patient`}
         fill="none"
-        stroke={PATIENT_COLOR}
+        style={{ stroke: PATIENT_COLOR }}
         strokeWidth={2.25}
         strokeLinejoin="round"
         points={linePoints(narrowing, times, axis)}
@@ -586,7 +586,7 @@ function FlowChart({ times, flow }: { times: number[]; flow: number[] }) {
       <polyline
         data-testid={`${testId}-line-flow`}
         fill="none"
-        stroke={FLOW_COLOR}
+        style={{ stroke: FLOW_COLOR }}
         strokeWidth={2.25}
         strokeLinejoin="round"
         points={linePoints(flow, times, axis)}

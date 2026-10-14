@@ -143,7 +143,10 @@ describe("MetricsPanel", () => {
 
     const patientLine = screen.getByTestId("pressure-chart-line-patient");
     const referenceLine = screen.getByTestId("pressure-chart-line-reference");
-    expect(patientLine.getAttribute("stroke")).not.toBe(referenceLine.getAttribute("stroke"));
+    // Colours come from design tokens via the style prop, so read the resolved stroke from there.
+    const strokeOf = (el: Element) => (el as SVGElement).style.stroke || el.getAttribute("stroke");
+    expect(strokeOf(patientLine)).toBe("var(--chart-patient)");
+    expect(strokeOf(referenceLine)).toBe("var(--chart-reference)");
     expect(referenceLine.getAttribute("stroke-dasharray")).toBeTruthy();
     expect(patientLine.getAttribute("stroke-dasharray")).toBeNull();
     expect(patientLine.getAttribute("stroke-width")).not.toBe(referenceLine.getAttribute("stroke-width"));
