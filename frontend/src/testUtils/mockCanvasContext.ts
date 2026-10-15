@@ -35,6 +35,7 @@ export function createMockCanvasContext() {
     fill: vi.fn(),
     save: vi.fn(),
     restore: vi.fn(),
+    clip: vi.fn(),
     setLineDash: vi.fn(),
     createLinearGradient: vi.fn(() => gradient),
     fillText: vi.fn(),

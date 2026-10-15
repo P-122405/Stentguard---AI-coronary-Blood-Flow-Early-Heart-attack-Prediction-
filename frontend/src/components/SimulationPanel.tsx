@@ -71,7 +71,7 @@ import { VesselSummary } from "./core/VesselSummary";
 import { MetricsPanel } from "./MetricsPanel";
 import { MLPredictionPanel } from "./MLPredictionPanel";
 import { PatientList } from "./PatientList";
-import { VesselCanvas, type VesselAnnotation } from "./VesselCanvas";
+import { VesselCanvas, type FlowAnimationState, type VesselAnnotation } from "./VesselCanvas";
 
 export const REFERENCE_LABEL = "Healthy reference (simulated)";
 
@@ -95,6 +95,24 @@ function referenceAsFrame(frame: StreamFrame | null): StreamFrame | null {
 }
 
 const MORE_DETAIL_KEY = "stentguard.moreDetail";
+const BLOOD_FLOW_KEY = "stentguard.bloodFlow";
+
+/** The blood-flow overlay is on by default; a choice made this session wins. */
+function readBloodFlowDefault(): boolean {
+  try {
+    return window.sessionStorage.getItem(BLOOD_FLOW_KEY) !== "off";
+  } catch {
+    return true;
+  }
+}
+
+function rememberBloodFlow(on: boolean): void {
+  try {
+    window.sessionStorage.setItem(BLOOD_FLOW_KEY, on ? "on" : "off");
+  } catch {
+    // Not remembered; the choice still applies for this page load.
+  }
+}
 
 /** Open by default only on wide screens; a choice made this session wins. */
 function readMoreDetailDefault(): boolean {
@@ -138,6 +156,7 @@ export function SimulationPanel() {
   const [analysisOpen, setAnalysisOpen] = useState(false);
   const [modelVersion, setModelVersion] = useState<string | null>(null);
   const [moreDetailOpen, setMoreDetailOpen] = useState<boolean>(() => readMoreDetailDefault());
+  const [bloodFlowOn, setBloodFlowOn] = useState<boolean>(() => readBloodFlowDefault());
 
   const simulation = useSimulation();
   const { history, metrics, metricsError } = useMetricsHistory(simulation.sessionId, simulation.latestFrame);
@@ -150,6 +169,14 @@ export function SimulationPanel() {
   const busy = sessionActive || starting;
   const frame = simulation.latestFrame;
   const referenceFrame = useMemo(() => referenceAsFrame(frame), [frame]);
+  // Particles move only while the session runs, freeze when paused, and are absent otherwise.
+  const vesselFlowState: FlowAnimationState = !bloodFlowOn
+    ? "off"
+    : simulation.status === "running"
+      ? "running"
+      : simulation.status === "paused"
+        ? "paused"
+        : "off";
   const sharedViewPoints = useMemo(
     () => [...(frame?.vessel_geometry?.points ?? []), ...(frame?.reference?.vessel_geometry?.points ?? [])],
     [frame?.vessel_geometry, frame?.reference?.vessel_geometry]
@@ -362,7 +389,6 @@ export function SimulationPanel() {
     });
   }, [simulation.status, monitoringSession]);
 
-  const ref = frame?.reference ?? null;
   const comparison = frame?.comparison ?? null;
   const view = analysisOpen && selectedEntry ? "analysis" : "patients";
 
@@ -568,19 +594,25 @@ export function SimulationPanel() {
         <section className="card vessel-card" aria-label="Stented patient vs healthy reference" data-testid="side-by-side">
           <div className="card-header">
             <h2>Stented patient vs healthy reference</h2>
+            <button
+              type="button"
+              className="btn"
+              aria-pressed={bloodFlowOn}
+              data-testid="blood-flow-toggle"
+              onClick={() => {
+                const next = !bloodFlowOn;
+                rememberBloodFlow(next);
+                setBloodFlowOn(next);
+              }}
+            >
+              {bloodFlowOn ? "Hide blood flow" : "Show blood flow"}
+            </button>
           </div>
           <p className="card-note">
             The same vessel twice, drawn at one shared scale. The stented patient is above; the healthy reference is below.
           </p>
           <div className="side-by-side-stack">
             <div className="side-column" data-testid="patient-column">
-              <LiveReadings
-                testId="patient-readings"
-                pressure={frame?.pressure.proximal ?? null}
-                pressureDrop={comparison?.patient_pressure_drop_mmhg ?? null}
-                flow={frame?.flow.proximal ?? null}
-                velocity={frame?.velocity?.stenosis_m_s ?? null}
-              />
               {comparison?.progression && (
                 <p className="vessel-progression" data-testid="vessel-progression-label">
                   {comparison.progression.label}: narrowing {comparison.progression.residual_stenosis_pct.toFixed(1)}%
@@ -593,16 +625,11 @@ export function SimulationPanel() {
                 title={`Stented patient -- ${selectedEntry?.label ?? ""}`}
                 viewPoints={sharedViewPoints}
                 annotation={patientAnnotation}
+                showFlowStateIndicator={false}
+                flowState={vesselFlowState}
               />
             </div>
             <div className="side-column" data-testid="reference-column">
-              <LiveReadings
-                testId="reference-readings"
-                pressure={ref?.pressure.proximal ?? null}
-                pressureDrop={comparison?.reference_pressure_drop_mmhg ?? null}
-                flow={ref?.flow.proximal ?? null}
-                velocity={ref?.velocity.stenosis_m_s ?? null}
-              />
               <VesselCanvas
                 frame={referenceFrame}
                 stentPresent={referenceFrame ? false : null}
@@ -610,6 +637,7 @@ export function SimulationPanel() {
                 testId="reference-vessel-canvas"
                 viewPoints={sharedViewPoints}
                 showFlowStateIndicator={false}
+                flowState={vesselFlowState}
                 annotation={referenceAnnotation}
               />
             </div>
@@ -723,44 +751,5 @@ export function SimulationPanel() {
         <MonitoringSessionSummary session={monitoringSession} />
       </section>
     </div>
-  );
-}
-
-/** One column's live numbers, read straight from the stream (patient
- * values, or the reference block / comparison block for the reference).
- * "--" until a frame arrives. */
-function LiveReadings({
-  testId,
-  pressure,
-  pressureDrop,
-  flow,
-  velocity,
-}: {
-  testId: string;
-  pressure: number | null;
-  pressureDrop: number | null;
-  flow: number | null;
-  velocity: number | null;
-}) {
-  const fmt = (value: number | null, digits: number) => (value === null ? "--" : value.toFixed(digits));
-  return (
-    <dl className="live-readings" data-testid={testId}>
-      <div>
-        <dt>Pressure, proximal</dt>
-        <dd data-testid={`${testId}-pressure`}>{fmt(pressure, 2)} mmHg</dd>
-      </div>
-      <div>
-        <dt>Pressure drop across vessel</dt>
-        <dd data-testid={`${testId}-pressure-drop`}>{fmt(pressureDrop, 3)} mmHg</dd>
-      </div>
-      <div>
-        <dt>Flow</dt>
-        <dd data-testid={`${testId}-flow`}>{fmt(flow, 2)} mL/s</dd>
-      </div>
-      <div>
-        <dt>Velocity at lesion</dt>
-        <dd data-testid={`${testId}-velocity`}>{fmt(velocity, 3)} m/s</dd>
-      </div>
-    </dl>
   );
 }

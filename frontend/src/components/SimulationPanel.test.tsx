@@ -492,30 +492,20 @@ describe("SimulationPanel (patient-first monitoring dashboard)", () => {
     await waitFor(() => expect(screen.getByTestId("reference-vessel-canvas-summary").textContent).toContain("60.3 mmHg"));
     expect(screen.getByTestId("reference-vessel-canvas-stent-status").textContent).toBe("Stent: not present");
     expect(screen.getByTestId("stent-status").textContent).toBe("Stent: present");
-    // Each column: live readings first, then the vessel, so the two rows of numbers line up.
-    for (const [column, readings, canvas] of [
-      [patientColumn, "patient-readings", "vessel-canvas"],
-      [referenceColumn, "reference-readings", "reference-vessel-canvas"],
-    ] as const) {
-      const r = within(column).getByTestId(readings);
-      const c = within(column).getByTestId(canvas);
-      expect(r.compareDocumentPosition(c) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    }
+    // The readings grid under each vessel was removed: the charts carry those numbers.
+    expect(within(patientColumn).queryByTestId("patient-readings")).toBeNull();
+    expect(within(referenceColumn).queryByTestId("reference-readings")).toBeNull();
   });
 
-  it("shows each column's live readings from the stream: patient values left, reference values right", async () => {
+  it("shows one flow value per vessel, from the same frame as the detail text beneath it", async () => {
     installFetch();
     await startSession();
-    expect(screen.getByTestId("patient-readings-pressure").textContent).toBe("-- mmHg");
     openAndSend(frame(1.0));
-    await waitFor(() => expect(screen.getByTestId("patient-readings-pressure").textContent).toBe("60.52 mmHg"));
-    expect(screen.getByTestId("reference-readings-pressure").textContent).toBe("60.34 mmHg");
-    expect(screen.getByTestId("patient-readings-pressure-drop").textContent).toBe("0.524 mmHg");
-    expect(screen.getByTestId("reference-readings-pressure-drop").textContent).toBe("0.338 mmHg");
-    expect(screen.getByTestId("patient-readings-flow").textContent).toBe("2.80 mL/s");
-    expect(screen.getByTestId("reference-readings-flow").textContent).toBe("2.80 mL/s");
-    expect(screen.getByTestId("patient-readings-velocity").textContent).toBe("0.482 m/s");
-    expect(screen.getByTestId("reference-readings-velocity").textContent).toBe("0.223 m/s");
+    await waitFor(() => expect(screen.getByTestId("vessel-canvas-flow").textContent).toBe("Flow 2.80 mL/s"));
+    expect(screen.getByTestId("reference-vessel-canvas-flow").textContent).toBe("Flow 2.80 mL/s");
+    // The detail text repeats the same value, so no second number can drift from the status line.
+    expect(screen.getByTestId("vessel-summary").textContent).toContain("Flow: 2.80 mL/s");
+    expect(screen.getByTestId("reference-vessel-canvas-summary").textContent).toContain("Flow: 2.80 mL/s");
   });
   it("plots patient (solid) and healthy reference (dashed) on the comparison charts, and flow as one line", async () => {
     installFetch();

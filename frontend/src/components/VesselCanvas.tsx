@@ -130,6 +130,15 @@
  * the already-paced WS stream (Step 3), never a second clock.
  */
 import { useEffect, useRef, useState } from "react";
+import {
+  FLOW_TIME_SCALE,
+  type Particle,
+  advanceParticles,
+  particlePoint,
+  sectionAt,
+  spawnParticles,
+  velocityMmPerS,
+} from "../viz/bloodFlow";
 
 import type { StreamFrame, VesselGeometryPoint } from "../api/types";
 import { cssVar, useThemeVersion } from "../theme";
@@ -192,6 +201,9 @@ export interface VesselCanvasProps {
   viewPoints?: readonly VesselGeometryPoint[];
   /** Draw the small ML flow-state dot (default true). */
   showFlowStateIndicator?: boolean;
+  /** Blood-flow overlay: "running" animates the particles, "paused" freezes them,
+   * "off" (default) draws nothing. */
+  flowState?: FlowAnimationState;
   /** Comparison view: backend values annotated on the drawing -- the
    * minimum lumen diameter (marked across the lumen at the narrowest
    * section) and, for the patient, the percentage narrowing. */
@@ -457,13 +469,12 @@ function drawStenosisHighlight(
 function drawMonitoringLabels(
   ctx: CanvasRenderingContext2D,
   width: number,
-  height: number,
   marginX: number,
   frame: StreamFrame
 ): void {
   ctx.save();
   ctx.fillStyle = tokenColor(LABEL_COLOR);
-  ctx.font = "11px sans-serif";
+  ctx.font = "12px sans-serif";
 
   ctx.textAlign = "left";
   ctx.textBaseline = "top";
@@ -474,9 +485,7 @@ function drawMonitoringLabels(
   ctx.fillText("Distal", width - marginX, 4);
   ctx.fillText(`${frame.pressure.distal.toFixed(1)} mmHg`, width - marginX, 17);
 
-  ctx.textAlign = "center";
-  ctx.textBaseline = "bottom";
-  ctx.fillText(`Flow ${frame.flow.proximal.toFixed(2)} mL/s`, width / 2, height - 4);
+  // The flow value is shown once, in the status line under the vessel (VesselCanvas), not on the drawing.
   ctx.restore();
 }
 
@@ -600,7 +609,7 @@ export function drawVessel(
     drawStenosisHighlight(ctx, upperPx, lowerPx, stenosisIndices);
   }
 
-  drawMonitoringLabels(ctx, width, height, marginX, frame);
+  drawMonitoringLabels(ctx, width, marginX, frame);
   if (annotation) {
     const i = narrowestPointIndex(points.length, stenosisIndices);
     drawAnnotation(ctx, width, upperPx[i], lowerPx[i], annotation);
@@ -608,6 +617,80 @@ export function drawVessel(
   if (showFlowStateIndicator) {
     drawFlowStateIndicator(ctx, width, frame.ml_prediction?.flow_state);
   }
+}
+
+export type FlowAnimationState = "off" | "running" | "paused";
+
+const FLOW_PARTICLE_COLOR = "--chart-patient";
+const FLOW_PARTICLE_RADIUS_PX = 2.2;
+const FLOW_CHEVRON_COUNT = 9;
+
+/** The lumen outline (upper wall, then lower wall reversed), used to clip the flow layer. */
+function lumenPath(
+  ctx: CanvasRenderingContext2D,
+  points: readonly VesselGeometryPoint[],
+  toPixels: (xMm: number, yMm: number) => PixelPoint
+): void {
+  ctx.beginPath();
+  points.forEach((p, i) => {
+    const [x, y] = toPixels(p.upper_x_mm, p.upper_y_mm);
+    if (i === 0) ctx.moveTo(x, y);
+    else ctx.lineTo(x, y);
+  });
+  for (let i = points.length - 1; i >= 0; i -= 1) {
+    const [x, y] = toPixels(points[i].lower_x_mm, points[i].lower_y_mm);
+    ctx.lineTo(x, y);
+  }
+  ctx.closePath();
+}
+
+/** Draws the moving particles (or, for reduced motion, static chevrons) inside the lumen.
+ * Speed shading is a secondary cue: brighter where the mean speed is higher. */
+function drawFlowLayer(
+  ctx: CanvasRenderingContext2D,
+  points: readonly VesselGeometryPoint[],
+  toPixels: (xMm: number, yMm: number) => PixelPoint,
+  flowMlPerS: number,
+  particles: readonly Particle[] | null
+): void {
+  const color = tokenColor(FLOW_PARTICLE_COLOR);
+  // Mean speed at each sampled section, to shade relative to the fastest one in this frame.
+  const samples = Array.from({ length: FLOW_CHEVRON_COUNT * 4 }, (_, i) => i / (FLOW_CHEVRON_COUNT * 4 - 1));
+  const speeds = samples.map((s) => velocityMmPerS(flowMlPerS, Math.max(sectionAt(points, s).radiusMm, 1e-6)));
+  const maxSpeed = Math.max(...speeds, 1e-6);
+  ctx.save();
+  lumenPath(ctx, points, toPixels);
+  ctx.clip();
+  ctx.fillStyle = color;
+  if (particles) {
+    for (const particle of particles) {
+      const [x, y] = particlePoint(particle, points, toPixels);
+      const speed = velocityMmPerS(flowMlPerS, Math.max(sectionAt(points, particle.s).radiusMm, 1e-6));
+      ctx.globalAlpha = 0.45 + 0.55 * Math.min(1, speed / maxSpeed);
+      ctx.beginPath();
+      ctx.arc(x, y, FLOW_PARTICLE_RADIUS_PX, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  } else {
+    // Reduced motion: short chevrons along the centreline, length and shade set by the same speed.
+    ctx.strokeStyle = color;
+    ctx.lineWidth = 1.5;
+    for (let k = 0; k < FLOW_CHEVRON_COUNT; k += 1) {
+      const s = (k + 0.5) / FLOW_CHEVRON_COUNT;
+      const section = sectionAt(points, s);
+      const speed = velocityMmPerS(flowMlPerS, Math.max(section.radiusMm, 1e-6));
+      const share = Math.min(1, speed / maxSpeed);
+      const [x, y] = toPixels(section.xMm, section.yMm);
+      const half = 3 + 6 * share;
+      ctx.globalAlpha = 0.45 + 0.55 * share;
+      ctx.beginPath();
+      ctx.moveTo(x - half, y - half * 0.6);
+      ctx.lineTo(x + half * 0.3, y);
+      ctx.lineTo(x - half, y + half * 0.6);
+      ctx.stroke();
+    }
+  }
+  ctx.restore();
 }
 
 export function VesselCanvas({
@@ -618,9 +701,12 @@ export function VesselCanvas({
   viewPoints,
   showFlowStateIndicator = true,
   annotation = null,
+  flowState = "off",
 }: VesselCanvasProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const flowCanvasRef = useRef<HTMLCanvasElement | null>(null);
+  const particlesRef = useRef<Particle[] | null>(null);
   const [size, setSize] = useState({ width: 0, height: 0 });
   const themeVersion = useThemeVersion();
 
@@ -655,6 +741,63 @@ export function VesselCanvas({
     drawVessel(ctx, size.width, size.height, frame, viewPoints, showFlowStateIndicator, annotation);
   }, [size, frame, viewPoints, showFlowStateIndicator, annotation, themeVersion]);
 
+  // Blood-flow layer: a second, transparent canvas drawn over the vessel. Particles move only while
+  // the session runs; they freeze when paused; with reduced motion, static chevrons are drawn instead.
+  useEffect(() => {
+    const canvas = flowCanvasRef.current;
+    const ctx = canvas?.getContext("2d");
+    if (!canvas || !ctx) return;
+
+    const dpr = window.devicePixelRatio || 1;
+    canvas.width = Math.max(1, Math.round(size.width * dpr));
+    canvas.height = Math.max(1, Math.round(size.height * dpr));
+    canvas.style.width = `${size.width}px`;
+    canvas.style.height = `${size.height}px`;
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.clearRect(0, 0, size.width, size.height);
+
+    const geometry = frame?.vessel_geometry?.points;
+    if (flowState === "off" || !frame || !geometry || geometry.length < 2 || size.width === 0) {
+      particlesRef.current = null;
+      return;
+    }
+    const toPixels = computeVesselViewTransform(
+      viewPoints && viewPoints.length > 0 ? viewPoints : geometry,
+      size.width,
+      size.height,
+      LABEL_BAND_TOP_PX,
+      LABEL_BAND_BOTTOM_PX
+    );
+    const lengthMm = frame.geometry.vessel_length_mm;
+    const flow = frame.flow.proximal;
+    const reduced = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false;
+    if (!particlesRef.current) particlesRef.current = spawnParticles();
+    const particles = particlesRef.current;
+
+    if (reduced) {
+      drawFlowLayer(ctx, geometry, toPixels, flow, null);
+      return;
+    }
+    if (flowState === "paused") {
+      drawFlowLayer(ctx, geometry, toPixels, flow, particles);
+      return;
+    }
+
+    let frameId = 0;
+    let last = performance.now();
+    const tick = (now: number) => {
+      // Real elapsed time, capped, so a stalled tab does not jump the particles forward.
+      const dt = Math.min(0.05, (now - last) / 1000);
+      last = now;
+      advanceParticles(particles, geometry, flow, lengthMm, dt);
+      ctx.clearRect(0, 0, size.width, size.height);
+      drawFlowLayer(ctx, geometry, toPixels, flow, particles);
+      frameId = requestAnimationFrame(tick);
+    };
+    frameId = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(frameId);
+  }, [size, frame, viewPoints, flowState]);
+
   return (
     <div role="group" aria-label={title ? `Vessel visualization: ${title}` : "Vessel visualization"} data-testid={testId}>
       {title && (
@@ -664,6 +807,7 @@ export function VesselCanvas({
       )}
       <div className="vessel-frame" ref={containerRef}>
         <canvas ref={canvasRef} aria-hidden="true" style={{ display: "block", width: "100%", height: "100%" }} />
+        <canvas ref={flowCanvasRef} aria-hidden="true" className="vessel-flow-layer" data-testid={`${testId}-flow-layer`} />
       </div>
       <div className="vessel-status-row">
         <span
@@ -679,18 +823,31 @@ export function VesselCanvas({
             {annotationText(annotation)}
           </span>
         )}
+        {frame && (
+          <span className="vessel-flow" data-testid={`${testId}-flow`}>
+            {`Flow ${frame.flow.proximal.toFixed(2)} mL/s`}
+          </span>
+        )}
       </div>
-      <p className="vessel-summary" data-testid={testId === "vessel-canvas" ? "vessel-summary" : `${testId}-summary`}>
-        {describeFrame(frame, stentPresent)}
+      <p className="vessel-caption">
+        Schematic view, not to scale.
+        {flowState !== "off" &&
+          ` Flow animation slowed ${FLOW_TIME_SCALE}× for visibility; speed = flow ÷ local area.`}
       </p>
-      {showFlowStateIndicator && (
-        <p className="vessel-caption">
-          Schematic educational visualization -- not an anatomically accurate rendering, and not a diagnostic tool.
-          The shaded region marks the simulated lesion's real extent. Stent status is a non-spatial indicator only --
-          this system has no real stent location data, so none is drawn. The small status dot reflects the current ML
-          flow-state classification only -- it does not determine the lesion's location, shape, or severity.
+      <details className="vessel-info" data-testid={testId === "vessel-canvas" ? "vessel-info" : `${testId}-info`}>
+        <summary>About this view</summary>
+        <p className="vessel-summary" data-testid={testId === "vessel-canvas" ? "vessel-summary" : `${testId}-summary`}>
+          {describeFrame(frame, stentPresent)}
         </p>
-      )}
+        <p>
+          Schematic educational visualization -- not an anatomically accurate rendering, and not a diagnostic tool. The
+          shaded region marks the simulated lesion's real extent. Stent status is a non-spatial indicator only: this system
+          has no real stent location data, so none is drawn.
+        </p>
+        {showFlowStateIndicator && (
+          <p>The small status dot reflects the current ML flow-state classification only. It does not determine the lesion's location, shape, or severity.</p>
+        )}
+      </details>
     </div>
   );
 }

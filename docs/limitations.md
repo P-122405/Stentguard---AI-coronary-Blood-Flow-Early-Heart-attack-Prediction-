@@ -399,3 +399,7 @@ The "Simulated progression (time-compressed, synthetic)" feature
   Restated from `docs/mathematical_model.md` §7 — loosely informed by
   published angiographic conventions, adapted purely as a synthetic
   labeling convention.
+
+## Blood-flow animation limitation
+
+- The vessel animation shows the cross-section mean velocity, computed as flow divided by the local lumen area (Q / (π r²)). It is not a resolved velocity profile, and it does not show recirculation or turbulence; it is slowed by a fixed factor of 10 for visibility.

@@ -171,3 +171,14 @@ Captures: `docs/ui/progress/part-e2/1920x1080/patient-e-0120.png` (full page, Pa
 - Screenshots and axe JSON: `docs/ui/progress/part-e3/1366x768/` and `docs/ui/progress/part-e3/1920x1080/` (axe results in each `axe/` folder).
 - Verification: frontend typecheck and build clean; frontend tests 416 passed (28 files); pytest per folder: simulation 171, datasets 387, ml 304, backend 794, integration 50, test_scaffold 2 (1,708 total), all passed.
 - Not done in this part: the keyboard-only walkthrough and the 90-second run from Part E. The moderate and minor findings list is empty, so nothing is deferred there.
+
+## Main row fix and blood-flow layer (this part)
+
+- Layout: the deviation chart is now full width (`.main-row` is one column). The patient and healthy-reference vessels sit side by side in equal columns (`.side-by-side-stack`), so the stent comparison is one aligned pair. Below 1100 px both collapse to one column.
+- Vessel views: the vessel box is 320 px tall. The readings grids under each vessel are removed. The ML dot on the patient vessel is off; the flow layer is separate.
+- One flow value per vessel: the flow is shown once, in the status line under each vessel, from the same frame as the detail text. The canvas no longer draws its own flow label. Cause of the reported mismatch (1.87 vs 2.19 mL/s): not reproduced from the code. Each vessel's drawing and detail text read `frame.flow.proximal` from the same frame, and the reference column reads `reference.flow`. The likeliest source is the two columns being read at different moments or the reference value being compared with the patient value; the duplicate values are now removed, and a test checks that the status line and detail text match.
+- Long text: the vessel caption is one line ("Schematic view, not to scale."), with the full text in an "About this view" disclosure.
+- Canvas labels are 12 px.
+- Blood flow: a "Show blood flow" toggle (on by default, remembered for the session) draws 160 particles per vessel on a second canvas, clipped to the lumen. Speed is flow divided by the local area (Q / (π r²)), slowed 10× for both vessels. Particles move only while the session runs, freeze when paused, and show static chevrons under reduced motion.
+- Measurement, Patient E, 1920 px, light theme, 6 s: with the flow on, mean frame 16.8 ms, 95th percentile 16.8 ms, worst 50 ms (one frame); with the flow off, mean 16.7 ms, worst 16.8 ms.
+- Captures: `docs/ui/progress/main-row-fix/` (1366 and 1920), `docs/ui/progress/blood-flow/` (motion frames and 1920 set).

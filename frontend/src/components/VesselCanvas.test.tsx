@@ -261,7 +261,8 @@ describe("drawVessel (against a mocked 2D context)", () => {
     expect(labelCalls).toContain("Distal");
     expect(labelCalls.some((text: string) => text.includes("118.2 mmHg"))).toBe(true);
     expect(labelCalls.some((text: string) => text.includes("96.4 mmHg"))).toBe(true);
-    expect(labelCalls.some((text: string) => text.includes("4.10 mL/s"))).toBe(true);
+    // The flow value is shown once, in the status line under the vessel, so the drawing never repeats it.
+    expect(labelCalls.some((text: string) => text.includes("mL/s"))).toBe(false);
   });
 
   it("fills the lumen as ONE closed outline (upper wall, then lower wall reversed), never two separately-closed lobes", () => {
@@ -622,5 +623,55 @@ describe("vessel annotation (comparison view)", () => {
     const labels = annotated.fillText.mock.calls.map((call) => call[0]);
     expect(labels).toContain("Min. lumen diameter 1.00 mm (75% narrowing)");
     expect(annotated.stroke.mock.calls.length).toBeGreaterThan(ctx.stroke.mock.calls.length);
+  });
+});
+
+describe("VesselCanvas blood-flow layer", () => {
+  let mockCtx: ReturnType<typeof createMockCanvasContext>["ctx"];
+  let raf: ReturnType<typeof vi.fn>;
+
+  beforeEach(() => {
+    mockCtx = createMockCanvasContext().ctx;
+    vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(
+      mockCtx as unknown as CanvasRenderingContext2D
+    );
+    MockResizeObserver.reset();
+    vi.stubGlobal("ResizeObserver", MockResizeObserver);
+    raf = vi.fn(() => 1);
+    vi.stubGlobal("requestAnimationFrame", raf);
+    vi.stubGlobal("cancelAnimationFrame", vi.fn());
+  });
+
+  afterEach(() => {
+    cleanup();
+    vi.restoreAllMocks();
+    vi.unstubAllGlobals();
+  });
+
+  function renderSized(flowState: "off" | "running" | "paused") {
+    render(<VesselCanvas frame={VALID_FRAME} stentPresent={true} flowState={flowState} showFlowStateIndicator={false} />);
+    act(() => MockResizeObserver.latest().trigger(600, 320));
+  }
+
+  it("animates only while the session is running", () => {
+    renderSized("off");
+    expect(raf).not.toHaveBeenCalled();
+    cleanup();
+    renderSized("running");
+    expect(raf).toHaveBeenCalled();
+  });
+
+  it("freezes the particles when paused: drawn once, with no animation frame requested", () => {
+    renderSized("paused");
+    expect(raf).not.toHaveBeenCalled();
+    expect(mockCtx.arc).toHaveBeenCalled();
+  });
+
+  it("uses static chevrons instead of moving particles when reduced motion is requested", () => {
+    Object.defineProperty(window, "matchMedia", { configurable: true, value: vi.fn(() => ({ matches: true })) });
+    renderSized("running");
+    expect(raf).not.toHaveBeenCalled();
+    expect(mockCtx.arc).not.toHaveBeenCalled();
+    expect(mockCtx.stroke).toHaveBeenCalled();
   });
 });
