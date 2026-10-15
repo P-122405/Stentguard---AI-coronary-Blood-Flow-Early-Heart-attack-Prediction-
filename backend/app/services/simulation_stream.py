@@ -221,38 +221,16 @@ TREND_WARNING_S = 30.0
 STATUS_THRESHOLDS = (WITHIN_HEALTHY_RANGE_MAX_RATIO, DEVIATING_MAX_RATIO)
 
 
-@dataclass
-class _ConnectionState:
-    """Per-session WS-runtime state -- deliberately separate from
-    Step 6B's ``SimulationSession`` (see module docstring)."""
-
-    paused: asyncio.Event = field(default_factory=asyncio.Event)
-    connected: bool = False
-    cleanup_task: asyncio.Task | None = None
-
-    def __post_init__(self) -> None:
-        self.paused.set()  # not paused by default
-
-
-_connection_states: dict[str, _ConnectionState] = {}
-
-
-def _get_connection_state(session_id: str) -> _ConnectionState:
-    state = _connection_states.get(session_id)
-    if state is None:
-        state = _ConnectionState()
-        _connection_states[session_id] = state
-    return state
+_runners: dict[str, "SessionRunner"] = {}
 
 
 def reset_stream_state() -> None:
-    """Test-only hook: drop all per-session WS-runtime state and
-    cancel any pending cleanup tasks. Never called from production
-    code."""
-    for state in _connection_states.values():
-        if state.cleanup_task is not None:
-            state.cleanup_task.cancel()
-    _connection_states.clear()
+    """Test-only hook: cancel every session runner and drop their state.
+    Never called from production code."""
+    for runner in _runners.values():
+        runner.cancel()
+    _runners.clear()
+
 
 
 def _trajectory_index_at(elapsed_s: float, time: list[float]) -> int:
@@ -789,29 +767,362 @@ def _cancel_task(task: asyncio.Task | None) -> None:
         task.cancel()
 
 
-async def _schedule_cleanup(session_id: str, store: SimulationSessionStore, state: _ConnectionState) -> None:
-    """Section 24's disconnect-timeout: if no client has reconnected
-    within `DISCONNECT_TIMEOUT_S`, stop the session (reusing Step 6B's
-    own idempotent `store.stop()` -- never a second stop mechanism)."""
-    try:
-        await asyncio.sleep(DISCONNECT_TIMEOUT_S)
-    except asyncio.CancelledError:
-        return
-    if not state.connected:
+
+
+class SessionRunner:
+    """Server-side owner of one session's stream loop.
+
+    The loop runs as its own task, independent of any WebSocket. It computes
+    each frame once, writes the monitoring snapshot once, and publishes the
+    frame to every subscribed viewer. Pause, resume and stop act on the
+    runner, so viewers can come and go without affecting the simulation.
+    """
+
+    def __init__(self, session_id: str, store: SimulationSessionStore) -> None:
+        self.session_id = session_id
+        self.store = store
+        self.ward_owned = False
+        self._subscribers: set[asyncio.Queue] = set()
+        self._not_paused = asyncio.Event()
+        self._not_paused.set()
+        self._wake = asyncio.Event()
+        self._controlled = False
+        self._start = 0.0
+        self._paused_duration = 0.0
+        self._pause_started_at: float | None = None
+        self._next_emit = 0.0
+        self._task: asyncio.Task | None = None
+
+    @property
+    def finished(self) -> bool:
+        return self._task is not None and self._task.done()
+
+    @property
+    def viewer_count(self) -> int:
+        return len(self._subscribers)
+
+    def start(self) -> None:
+        if self._task is None:
+            self._task = asyncio.ensure_future(self._run())
+
+    def cancel(self) -> None:
+        if self._task is not None and not self._task.done():
+            self._task.cancel()
+
+    def subscribe(self) -> asyncio.Queue:
+        queue: asyncio.Queue = asyncio.Queue()
+        self._subscribers.add(queue)
+        return queue
+
+    def unsubscribe(self, queue: asyncio.Queue) -> None:
+        self._subscribers.discard(queue)
+
+    def pause(self) -> None:
+        if self._not_paused.is_set():
+            self._not_paused.clear()
+            self._pause_started_at = asyncio.get_running_loop().time()
+        self._control()
+
+    def resume(self) -> None:
+        if not self._not_paused.is_set():
+            now = asyncio.get_running_loop().time()
+            assert self._pause_started_at is not None
+            self._paused_duration += now - self._pause_started_at
+            self._pause_started_at = None
+            self._not_paused.set()
+            self._next_emit = now
+        self._control()
+
+    def stop(self) -> None:
         try:
-            store.stop(session_id)
+            self.store.stop(self.session_id)
         except SessionNotFoundError:
             pass
+        self._control()
+
+    def _control(self) -> None:
+        self._controlled = True
+        self._wake.set()
+
+    async def _publish(self, payload: dict[str, Any]) -> None:
+        for queue in tuple(self._subscribers):
+            queue.put_nowait(payload)
+
+    def _close_subscribers(self) -> None:
+        for queue in tuple(self._subscribers):
+            queue.put_nowait(None)
+
+    async def _run(self) -> None:
+        store = self.store
+        session_id = self.session_id
+        try:
+            session = store.get(session_id)
+        except SessionNotFoundError:
+            self._close_subscribers()
+            return
+
+        windows = _compute_windows(session)
+        # Core ML integration: attempted exactly once per connection, never
+        # retried per-tick (a missing/corrupt model artifact is a
+        # filesystem-read failure, not something a retry loop would fix
+        # within one connection's lifetime -- see this module's own
+        # docstring). A fresh connection attempts again, so recovery (the
+        # artifact reappearing, a transient failure clearing) needs no
+        # backend restart. Never raised out of this function: a missing
+        # model must degrade this session's ml_prediction/ml_available to
+        # (None, False) for its whole lifetime, never take down the
+        # pressure/flow/geometry stream around it.
+        try:
+            inference_service: InferenceService | None = get_inference_service()
+        except Exception:
+            inference_service = None
+        time_grid = session.result.time
+        loop_segment = compute_loop_segment(time_grid, session.result.scenario.heart_rate_bpm)
+        vessel_geometry = build_vessel_geometry_payload(session)
+        reference_geometry = (
+            build_reference_vessel_geometry_payload(session.reference_result)
+            if session.reference_result is not None
+            else None
+        )
+        # Simulated progression (time-compressed, synthetic): per-step views,
+        # whose geometry payload and summary are filled on first use (the
+        # steps themselves were precomputed at session start).
+        plan = session.progression
+        step_views = (
+            [
+                _StepView(step.result, session.reference_result, step.effectiveness, session.session_id)
+                for step in plan.steps
+            ]
+            if plan is not None
+            else []
+        )
+        # Trend: (t, pressure-drop ratio) over the last TREND_WINDOW_S, and the
+        # last reported direction (compute_trend's hysteresis needs it).
+        ratio_history: deque[tuple[float, float]] = deque()
+        trend_direction = "stable"
+        # Comparison view: constant over the session, so built once here
+        # (like the geometry payloads) rather than on every tick.
+        comparison_summary = (
+            build_comparison_summary(session.result, session.reference_result)
+            if session.reference_result is not None
+            else None
+        )
+        # ML is re-scored once per newly completed feature window (keyed by
+        # its session-wide window index), not on every ~40 ms tick. Scoring
+        # takes ~130-220 ms, so it runs in a worker thread: done on the event
+        # loop it blocked frame delivery for a quarter of every 0.8 s beat
+        # (~20 Hz instead of 25). Frames keep carrying the previous prediction
+        # -- and that prediction's own window index -- until the new one is
+        # ready, so `ml_window_index` is always the window actually scored.
+        ml_cache_key: object = object()
+        ml_cached: tuple[MLPredictionFrame | None, bool] = (None, True)
+        ml_task: asyncio.Task | None = None
+        ml_task_key: object = object()
+
+        # Real-time monitoring layer: `session.monitoring_session_id` is
+        # already resolved in-memory (Core monitoring integration) -- a
+        # plain, non-clinical session never touches monitoring_repository/
+        # SQLite at all. See this module's own docstring.
+        record_state = _MonitoringRecordState(monitoring_session_id=session.monitoring_session_id)
+        monitoring_repo: MonitoringRepository | None = None
+        if record_state.monitoring_session_id is not None:
+            monitoring_repo = get_monitoring_repository()
+
+        loop = asyncio.get_event_loop()
+        self._start = loop.time()
+        self._paused_duration = 0.0
+        self._pause_started_at = None
+
+        # PACING: frames are emitted on a fixed schedule (`next_emit`, one
+        # BACKEND_EMIT_INTERVAL_S apart), not "wait one interval, then do a
+        # frame's work". Waiting a full interval *after* each frame's work
+        # (build, serialise, send, persist) plus OS timer rounding made the
+        # real emit rate ~19 Hz instead of 25 Hz -- simulated time still
+        # tracked wall-clock 1:1 (it is read from the clock), but every frame
+        # skipped 3-13 samples. One long-lived receive task carries control
+        # messages, so waiting for the next deadline never cancels a read.
+        self._next_emit = self._start + BACKEND_EMIT_INTERVAL_S  # first frame one interval in, as before
+        last_t_wire: float | None = None
+
+        try:
+            while True:
+                try:
+                    current = store.get(session_id)
+                except SessionNotFoundError:
+                    break
+                if current.status == SessionStatus.STOPPED:
+                    break
+
+                wait_s = max(0.0, self._next_emit - loop.time()) if self._not_paused.is_set() else BACKEND_EMIT_INTERVAL_S
+                self._wake.clear()
+                try:
+                    await asyncio.wait_for(self._wake.wait(), timeout=wait_s)
+                except asyncio.TimeoutError:
+                    pass
+                if self._controlled:
+                    # A pause, resume or stop arrived: re-check before emitting.
+                    self._controlled = False
+                    continue
+
+                if not self._not_paused.is_set():
+                    continue
+
+                # Next deadline; after a stall longer than one interval, restart
+                # the schedule from now rather than bursting to catch up.
+                self._next_emit += BACKEND_EMIT_INTERVAL_S
+                if self._next_emit < loop.time() - BACKEND_EMIT_INTERVAL_S:
+                    self._next_emit = loop.time() + BACKEND_EMIT_INTERVAL_S
+
+                elapsed = loop.time() - self._start - self._paused_duration
+                frame_session: object = session
+                frame_geometry = vessel_geometry
+                frame_summary = comparison_summary
+                progression_frame: ProgressionFrame | None = None
+                if plan is None:
+                    idx, t_wire = stream_position(elapsed, time_grid, loop_segment)
+                else:
+                    step_index, idx, t_wire = progression_sample(plan, elapsed)
+                    step = plan.steps[step_index]
+                    frame_session = step_views[step_index]
+                    if step.vessel_geometry is None:
+                        step.vessel_geometry = build_vessel_geometry_payload(frame_session)
+                        if session.reference_result is not None:
+                            step.summary = build_comparison_summary(step.result, session.reference_result)
+                    frame_geometry = step.vessel_geometry
+                    frame_summary = step.summary
+                    progression_frame = _progression_frame(plan, step_index)
+                if t_wire == last_t_wire:
+                    # Two deadlines landed on the same 10 ms sample (OS timer
+                    # jitter): no new sample, so no frame.
+                    continue
+                last_t_wire = t_wire
+                if plan is None:
+                    window_index, ml_lookup_elapsed = ml_window_position(elapsed, windows, loop_segment)
+                else:
+                    window_index, ml_lookup_elapsed = _progression_window_index(elapsed, plan.period_s), elapsed
+                if ml_task is not None and ml_task.done():
+                    # `_safe_latest_ml_prediction` never raises; a cancelled or
+                    # failed thread is still reported as ML unavailable.
+                    failed = ml_task.cancelled() or ml_task.exception() is not None
+                    ml_cached = (None, False) if failed else ml_task.result()
+                    ml_cache_key, ml_task = ml_task_key, None
+                if ml_task is None and window_index != ml_cache_key:
+                    if window_index is None:
+                        # No complete window yet: nothing to score, and the check
+                        # is cheap, so it stays inline -- which also reports an
+                        # unavailable/failing inference service from frame one.
+                        ml_cached = _safe_latest_ml_prediction(windows, ml_lookup_elapsed, inference_service)
+                        ml_cache_key = None
+                    elif plan is None:
+                        ml_task = asyncio.ensure_future(
+                            asyncio.to_thread(_safe_latest_ml_prediction, windows, ml_lookup_elapsed, inference_service)
+                        )
+                        ml_task_key = window_index
+                    else:
+                        window_end_s = (
+                            DEFAULT_WARMUP_CYCLES + DEFAULT_WINDOW_CYCLES + window_index * DEFAULT_STEP_CYCLES
+                        ) * plan.period_s
+                        scored_step = plan.steps[plan.step_index_at(window_end_s)]
+                        ml_task = asyncio.ensure_future(
+                            asyncio.to_thread(
+                                _score_progression_step, scored_step, session.session_id, inference_service
+                            )
+                        )
+                        ml_task_key = window_index
+                frame = _build_frame(
+                    frame_session,
+                    idx,
+                    t_wire,
+                    ml_cached,
+                    frame_geometry,
+                    reference_geometry,
+                    ml_cache_key if isinstance(ml_cache_key, int) else None,
+                    frame_summary,
+                )
+                if frame.comparison is not None:
+                    push_ratio(ratio_history, t_wire, frame.comparison.pressure_drop_ratio)
+                    trend = compute_trend(ratio_history, STATUS_THRESHOLDS, trend_direction)
+                    trend_direction = trend.direction
+                    frame.comparison.trend = TrendFrame(
+                        direction=trend.direction,
+                        rate_per_s=trend.rate_per_s,
+                        window_s=trend.window_s,
+                        next_threshold=trend.next_threshold,
+                        seconds_to_next_threshold=trend.seconds_to_next_threshold,
+                    )
+                    frame.comparison.progression = progression_frame
+                await self._publish(frame.model_dump())
+
+                if monitoring_repo is not None:
+                    # frame.ml_prediction is always None when inference_service is
+                    # None (_safe_latest_ml_prediction's own short-circuit), so
+                    # _record_monitoring_snapshot never actually reads model_version
+                    # in that case -- this placeholder is never persisted.
+                    model_version = inference_service.model_version if inference_service is not None else "unavailable"
+                    _record_monitoring_snapshot(monitoring_repo, record_state, frame, model_version)
+
+                if plan is None and loop_segment is None and idx >= len(time_grid) - 1:
+                    # Degenerate trajectory shorter than one cardiac cycle:
+                    # nothing periodic to repeat, so the original behaviour
+                    # applies -- the stream (and the session) ends once it
+                    # has been played out. Every normal session has a loop
+                    # segment and streams until stopped or disconnected.
+                    try:
+                        store.stop(session_id)
+                    except SessionNotFoundError:
+                        pass
+                    break
+        finally:
+            _cancel_task(ml_task)
+            self._close_subscribers()
+
+
+
+def _runner_for(session_id: str, store: SimulationSessionStore) -> SessionRunner:
+    runner = _runners.get(session_id)
+    if runner is None or runner.finished:
+        runner = SessionRunner(session_id, store)
+        _runners[session_id] = runner
+    return runner
+
+
+def _handle_control(runner: SessionRunner, finished: asyncio.Future) -> None:
+    """Apply one control message from a viewer. Malformed messages are ignored."""
+    try:
+        message = finished.result()
+    except json.JSONDecodeError:
+        return
+    try:
+        control = StreamControlMessage.model_validate(message)
+    except ValidationError:
+        return
+    if control.action == "pause":
+        runner.pause()
+    elif control.action == "resume":
+        runner.resume()
+    elif control.action == "stop":
+        runner.stop()
+
+
+async def _forward_frames(websocket: WebSocket, queue: asyncio.Queue) -> bool:
+    """Send one viewer its frames until the runner closes the queue (True) or the socket fails (False)."""
+    try:
+        while True:
+            payload = await queue.get()
+            if payload is None:
+                return True
+            await websocket.send_json(payload)
+    except Exception:
+        return False
 
 
 async def stream_session(websocket: WebSocket, session_id: str, store: SimulationSessionStore) -> None:
-    """Accept the connection (if the session exists and isn't already
-    stopped) and replay its cached trajectory at the paced rate until
-    the trajectory ends, the session is stopped (via REST or a WS
-    "stop" control message), or the client disconnects. Never
-    recomputes the simulation, never touches a dataset split, never
-    trains/refits/selects a model.
+    """Attach a viewer to a session's stream. The first viewer starts the
+    session's runner; later viewers subscribe to the same frames without a
+    second loop. Control messages act on the runner. When the last viewer
+    leaves (and the session is not owned by the ward), the session stops.
     """
+
     try:
         session = store.get(session_id)
     except SessionNotFoundError:
@@ -836,273 +1147,34 @@ async def stream_session(websocket: WebSocket, session_id: str, store: Simulatio
         return
 
     await websocket.accept()
-
-    state = _get_connection_state(session_id)
-    state.connected = True
-    state.paused.set()
-    if state.cleanup_task is not None:
-        state.cleanup_task.cancel()
-        state.cleanup_task = None
-
-    windows = _compute_windows(session)
-    # Core ML integration: attempted exactly once per connection, never
-    # retried per-tick (a missing/corrupt model artifact is a
-    # filesystem-read failure, not something a retry loop would fix
-    # within one connection's lifetime -- see this module's own
-    # docstring). A fresh connection attempts again, so recovery (the
-    # artifact reappearing, a transient failure clearing) needs no
-    # backend restart. Never raised out of this function: a missing
-    # model must degrade this session's ml_prediction/ml_available to
-    # (None, False) for its whole lifetime, never take down the
-    # pressure/flow/geometry stream around it.
-    try:
-        inference_service: InferenceService | None = get_inference_service()
-    except Exception:
-        inference_service = None
-    time_grid = session.result.time
-    loop_segment = compute_loop_segment(time_grid, session.result.scenario.heart_rate_bpm)
-    vessel_geometry = build_vessel_geometry_payload(session)
-    reference_geometry = (
-        build_reference_vessel_geometry_payload(session.reference_result)
-        if session.reference_result is not None
-        else None
-    )
-    # Simulated progression (time-compressed, synthetic): per-step views,
-    # whose geometry payload and summary are filled on first use (the
-    # steps themselves were precomputed at session start).
-    plan = session.progression
-    step_views = (
-        [
-            _StepView(step.result, session.reference_result, step.effectiveness, session.session_id)
-            for step in plan.steps
-        ]
-        if plan is not None
-        else []
-    )
-    # Trend: (t, pressure-drop ratio) over the last TREND_WINDOW_S, and the
-    # last reported direction (compute_trend's hysteresis needs it).
-    ratio_history: deque[tuple[float, float]] = deque()
-    trend_direction = "stable"
-    # Comparison view: constant over the session, so built once here
-    # (like the geometry payloads) rather than on every tick.
-    comparison_summary = (
-        build_comparison_summary(session.result, session.reference_result)
-        if session.reference_result is not None
-        else None
-    )
-    # ML is re-scored once per newly completed feature window (keyed by
-    # its session-wide window index), not on every ~40 ms tick. Scoring
-    # takes ~130-220 ms, so it runs in a worker thread: done on the event
-    # loop it blocked frame delivery for a quarter of every 0.8 s beat
-    # (~20 Hz instead of 25). Frames keep carrying the previous prediction
-    # -- and that prediction's own window index -- until the new one is
-    # ready, so `ml_window_index` is always the window actually scored.
-    ml_cache_key: object = object()
-    ml_cached: tuple[MLPredictionFrame | None, bool] = (None, True)
-    ml_task: asyncio.Task | None = None
-    ml_task_key: object = object()
-
-    # Real-time monitoring layer: `session.monitoring_session_id` is
-    # already resolved in-memory (Core monitoring integration) -- a
-    # plain, non-clinical session never touches monitoring_repository/
-    # SQLite at all. See this module's own docstring.
-    record_state = _MonitoringRecordState(monitoring_session_id=session.monitoring_session_id)
-    monitoring_repo: MonitoringRepository | None = None
-    if record_state.monitoring_session_id is not None:
-        monitoring_repo = get_monitoring_repository()
-
-    loop = asyncio.get_event_loop()
-    start = loop.time()
-    paused_duration = 0.0
-    pause_started_at: float | None = None
-
-    # PACING: frames are emitted on a fixed schedule (`next_emit`, one
-    # BACKEND_EMIT_INTERVAL_S apart), not "wait one interval, then do a
-    # frame's work". Waiting a full interval *after* each frame's work
-    # (build, serialise, send, persist) plus OS timer rounding made the
-    # real emit rate ~19 Hz instead of 25 Hz -- simulated time still
-    # tracked wall-clock 1:1 (it is read from the clock), but every frame
-    # skipped 3-13 samples. One long-lived receive task carries control
-    # messages, so waiting for the next deadline never cancels a read.
-    next_emit = start + BACKEND_EMIT_INTERVAL_S  # first frame one interval in, as before
-    receive_task: asyncio.Task | None = None
-    last_t_wire: float | None = None
-
+    runner = _runner_for(session_id, store)
+    runner.start()
+    queue = runner.subscribe()
+    monitoring_session_id = session.monitoring_session_id
+    monitoring_repo = get_monitoring_repository() if monitoring_session_id is not None else None
+    sender = asyncio.ensure_future(_forward_frames(websocket, queue))
+    receiver = asyncio.ensure_future(websocket.receive_json())
+    sender_ended_cleanly = False
     try:
         while True:
-            try:
-                current = store.get(session_id)
-            except SessionNotFoundError:
+            done, _ = await asyncio.wait({sender, receiver}, return_when=asyncio.FIRST_COMPLETED)
+            if sender in done:
+                sender_ended_cleanly = sender.result()
                 break
-            if current.status == SessionStatus.STOPPED:
-                break
-
-            if receive_task is None:
-                receive_task = asyncio.ensure_future(websocket.receive_json())
-            wait_s = max(0.0, next_emit - loop.time()) if state.paused.is_set() else BACKEND_EMIT_INTERVAL_S
-            done, _ = await asyncio.wait({receive_task}, timeout=wait_s)
-
-            if done:
-                finished, receive_task = receive_task, None
-                try:
-                    message = finished.result()
-                except json.JSONDecodeError:
-                    # Red-team QA fix: `receive_json()` raises this directly
-                    # for a text frame that isn't valid JSON at all -- a
-                    # distinct failure mode from "valid JSON, wrong shape"
-                    # (the `ValidationError` case below). A malformed
-                    # control message is ignored, never crashes the
-                    # connection: nothing to act on, stream continues.
-                    continue
-                try:
-                    control = StreamControlMessage.model_validate(message)
-                except ValidationError:
-                    # Malformed/unknown control message: safely ignored,
-                    # never crashes the connection -- Section 24 defines
-                    # exactly three actions and nothing else.
-                    continue
-
-                if control.action == "pause":
-                    if state.paused.is_set():
-                        state.paused.clear()
-                        pause_started_at = loop.time()
-                elif control.action == "resume":
-                    if not state.paused.is_set():
-                        assert pause_started_at is not None
-                        paused_duration += loop.time() - pause_started_at
-                        pause_started_at = None
-                        state.paused.set()
-                        next_emit = loop.time()
-                elif control.action == "stop":
-                    store.stop(session_id)
-                    break
-                continue
-
-            if not state.paused.is_set():
-                continue
-
-            # Next deadline; after a stall longer than one interval, restart
-            # the schedule from now rather than bursting to catch up.
-            next_emit += BACKEND_EMIT_INTERVAL_S
-            if next_emit < loop.time() - BACKEND_EMIT_INTERVAL_S:
-                next_emit = loop.time() + BACKEND_EMIT_INTERVAL_S
-
-            elapsed = loop.time() - start - paused_duration
-            frame_session: object = session
-            frame_geometry = vessel_geometry
-            frame_summary = comparison_summary
-            progression_frame: ProgressionFrame | None = None
-            if plan is None:
-                idx, t_wire = stream_position(elapsed, time_grid, loop_segment)
-            else:
-                step_index, idx, t_wire = progression_sample(plan, elapsed)
-                step = plan.steps[step_index]
-                frame_session = step_views[step_index]
-                if step.vessel_geometry is None:
-                    step.vessel_geometry = build_vessel_geometry_payload(frame_session)
-                    if session.reference_result is not None:
-                        step.summary = build_comparison_summary(step.result, session.reference_result)
-                frame_geometry = step.vessel_geometry
-                frame_summary = step.summary
-                progression_frame = _progression_frame(plan, step_index)
-            if t_wire == last_t_wire:
-                # Two deadlines landed on the same 10 ms sample (OS timer
-                # jitter): no new sample, so no frame.
-                continue
-            last_t_wire = t_wire
-            if plan is None:
-                window_index, ml_lookup_elapsed = ml_window_position(elapsed, windows, loop_segment)
-            else:
-                window_index, ml_lookup_elapsed = _progression_window_index(elapsed, plan.period_s), elapsed
-            if ml_task is not None and ml_task.done():
-                # `_safe_latest_ml_prediction` never raises; a cancelled or
-                # failed thread is still reported as ML unavailable.
-                failed = ml_task.cancelled() or ml_task.exception() is not None
-                ml_cached = (None, False) if failed else ml_task.result()
-                ml_cache_key, ml_task = ml_task_key, None
-            if ml_task is None and window_index != ml_cache_key:
-                if window_index is None:
-                    # No complete window yet: nothing to score, and the check
-                    # is cheap, so it stays inline -- which also reports an
-                    # unavailable/failing inference service from frame one.
-                    ml_cached = _safe_latest_ml_prediction(windows, ml_lookup_elapsed, inference_service)
-                    ml_cache_key = None
-                elif plan is None:
-                    ml_task = asyncio.ensure_future(
-                        asyncio.to_thread(_safe_latest_ml_prediction, windows, ml_lookup_elapsed, inference_service)
-                    )
-                    ml_task_key = window_index
-                else:
-                    window_end_s = (
-                        DEFAULT_WARMUP_CYCLES + DEFAULT_WINDOW_CYCLES + window_index * DEFAULT_STEP_CYCLES
-                    ) * plan.period_s
-                    scored_step = plan.steps[plan.step_index_at(window_end_s)]
-                    ml_task = asyncio.ensure_future(
-                        asyncio.to_thread(
-                            _score_progression_step, scored_step, session.session_id, inference_service
-                        )
-                    )
-                    ml_task_key = window_index
-            frame = _build_frame(
-                frame_session,
-                idx,
-                t_wire,
-                ml_cached,
-                frame_geometry,
-                reference_geometry,
-                ml_cache_key if isinstance(ml_cache_key, int) else None,
-                frame_summary,
-            )
-            if frame.comparison is not None:
-                push_ratio(ratio_history, t_wire, frame.comparison.pressure_drop_ratio)
-                trend = compute_trend(ratio_history, STATUS_THRESHOLDS, trend_direction)
-                trend_direction = trend.direction
-                frame.comparison.trend = TrendFrame(
-                    direction=trend.direction,
-                    rate_per_s=trend.rate_per_s,
-                    window_s=trend.window_s,
-                    next_threshold=trend.next_threshold,
-                    seconds_to_next_threshold=trend.seconds_to_next_threshold,
-                )
-                frame.comparison.progression = progression_frame
-            await websocket.send_json(frame.model_dump())
-
-            if monitoring_repo is not None:
-                # frame.ml_prediction is always None when inference_service is
-                # None (_safe_latest_ml_prediction's own short-circuit), so
-                # _record_monitoring_snapshot never actually reads model_version
-                # in that case -- this placeholder is never persisted.
-                model_version = inference_service.model_version if inference_service is not None else "unavailable"
-                _record_monitoring_snapshot(monitoring_repo, record_state, frame, model_version)
-
-            if plan is None and loop_segment is None and idx >= len(time_grid) - 1:
-                # Degenerate trajectory shorter than one cardiac cycle:
-                # nothing periodic to repeat, so the original behaviour
-                # applies -- the stream (and the session) ends once it
-                # has been played out. Every normal session has a loop
-                # segment and streams until stopped or disconnected.
-                try:
-                    store.stop(session_id)
-                except SessionNotFoundError:
-                    pass
-                break
+            finished, receiver = receiver, asyncio.ensure_future(websocket.receive_json())
+            _handle_control(runner, finished)
     except WebSocketDisconnect:
-        # The viewer went away. A continuous session would otherwise sit
-        # in "running" with nobody watching, so it is stopped now -- and,
-        # for a clinically linked session, so is its MonitoringSession,
-        # since no client is left to reconcile it.
-        _stop_after_disconnect(session_id, store, record_state.monitoring_session_id, monitoring_repo)
-    else:
-        # Loop ended without a client disconnect (trajectory finished,
-        # or the session was stopped via REST or a WS "stop" message)
-        # -- the socket is still open and must be closed explicitly, or
-        # the client is left waiting indefinitely for a close frame
-        # that never arrives.
-        _cancel_task(receive_task)
-        _cancel_task(ml_task)
-        await websocket.close()
+        runner.unsubscribe(queue)
+        if runner.viewer_count == 0 and not runner.ward_owned:
+            _stop_after_disconnect(session_id, store, monitoring_session_id, monitoring_repo)
+        return
     finally:
-        _cancel_task(receive_task)
-        _cancel_task(ml_task)
-        state.connected = False
-        state.cleanup_task = asyncio.create_task(_schedule_cleanup(session_id, store, state))
+        _cancel_task(receiver)
+        _cancel_task(sender)
+        runner.unsubscribe(queue)
+    if sender_ended_cleanly:
+        # The runner finished: trajectory played out, or stopped via REST or a control message.
+        await websocket.close()
+    elif runner.viewer_count == 0 and not runner.ward_owned:
+        # The socket failed while sending: treat it as the viewer leaving.
+        _stop_after_disconnect(session_id, store, monitoring_session_id, monitoring_repo)
