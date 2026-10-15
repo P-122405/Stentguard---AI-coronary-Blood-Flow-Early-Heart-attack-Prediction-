@@ -46,9 +46,11 @@ export default function App() {
         <ThemeToggle />
       </header>
 
-      <DisclaimerBanner />
-      <SimulationPanel />
-      <StatusOverview />
+      <main id="main" className="app-main">
+        <DisclaimerBanner />
+        <SimulationPanel />
+        <StatusOverview />
+      </main>
     </div>
   );
 }

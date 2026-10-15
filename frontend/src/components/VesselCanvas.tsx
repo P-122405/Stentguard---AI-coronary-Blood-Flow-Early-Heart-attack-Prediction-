@@ -656,7 +656,7 @@ export function VesselCanvas({
   }, [size, frame, viewPoints, showFlowStateIndicator, annotation, themeVersion]);
 
   return (
-    <div aria-label={title ? `Vessel visualization: ${title}` : "Vessel visualization"} data-testid={testId}>
+    <div role="group" aria-label={title ? `Vessel visualization: ${title}` : "Vessel visualization"} data-testid={testId}>
       {title && (
         <h3 className="vessel-title" data-testid={`${testId}-title`}>
           {title}

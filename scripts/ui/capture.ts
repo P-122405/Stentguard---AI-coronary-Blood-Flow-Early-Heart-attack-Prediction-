@@ -9,6 +9,9 @@
  *
  *     node scripts/ui/capture.ts --plan scripts/ui/plans/audit.json --out docs/ui/before --size 1366x768
  *     node scripts/ui/capture.ts --plan scripts/ui/plans/audit.json --out docs/ui/before --size 1920x1080 --only patient-list
+ *     node scripts/ui/capture.ts --plan scripts/ui/plans/part-e3.json --out docs/ui/progress/part-e3/1366x768 --size 1366x768 --axe true
+ *
+ *   --axe true   also runs an axe scan per shot (results in <out>/axe/); exits 1 on any serious or critical violation.
  *
  * Plan file: a JSON array of shots, each one of
  *   { "name": "02-patient-a",         "view": "monitor", "patient": "Patient A", "waitSec": 5 }
@@ -26,11 +29,12 @@
  * Playwright is a frontend dev dependency, so it is resolved from frontend/node_modules.
  */
 import { createRequire } from "node:module";
-import { mkdir, readFile } from "node:fs/promises";
+import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 
 const require = createRequire(new URL("../../frontend/package.json", import.meta.url));
 const { chromium } = require("playwright");
+const { AxeBuilder } = require("@axe-core/playwright");
 
 type Shot = {
   name: string;
@@ -66,6 +70,12 @@ const defaultTheme = (arg("theme", "light") as "light" | "dark");
 const only = arg("only");
 // --viewport-only true saves exactly the viewport (what a user sees), not the whole page.
 const viewportOnly = arg("viewport-only") === "true";
+// --axe true runs an axe accessibility scan on every shot (before the screenshot) and writes
+// the results to <out>/axe/<name>.json. The run fails on any serious or critical violation.
+const runAxe = arg("axe") === "true";
+
+type AxeRecord = { shot: string; size: string; impact: string; id: string; help: string; nodes: number };
+const axeRecords: AxeRecord[] = [];
 
 if (!planPath) {
   console.error("capture: --plan <file.json> is required");
@@ -183,6 +193,39 @@ async function runShot(browser: import("playwright").Browser, shot: Shot): Promi
     layoutFailures += 1;
   }
 
+  if (runAxe) {
+    // Full rule set (WCAG A/AA plus best-practice), so moderate and minor findings are listed too.
+    const results = await new AxeBuilder({ page }).analyze();
+    await mkdir(join(outDir, "axe"), { recursive: true });
+    await writeFile(
+      join(outDir, "axe", `${shot.name}-${width}x${height}.json`),
+      JSON.stringify(
+        {
+          shot: shot.name,
+          size: `${width}x${height}`,
+          theme: shot.theme ?? defaultTheme,
+          violations: results.violations.map((v) => ({
+            id: v.id,
+            impact: v.impact ?? "none",
+            help: v.help,
+            helpUrl: v.helpUrl,
+            nodes: v.nodes.map((n) => ({ target: n.target, summary: n.failureSummary })),
+          })),
+          passes: results.passes.map((p) => p.id),
+          incomplete: results.incomplete.map((i) => ({
+            id: i.id,
+            nodes: i.nodes.map((n) => ({ target: n.target, summary: n.failureSummary })),
+          })),
+        },
+        null,
+        2,
+      ),
+    );
+    for (const v of results.violations) {
+      axeRecords.push({ shot: shot.name, size: `${width}x${height}`, impact: v.impact ?? "none", id: v.id, help: v.help, nodes: v.nodes.length });
+    }
+  }
+
   const file = join(outDir, `${shot.name}.png`);
   await page.screenshot({ path: file, fullPage: !viewportOnly, animations: "disabled" });
   await context.close();
@@ -207,4 +250,12 @@ try {
   await browser.close();
 }
 if (layoutFailures > 0) console.error(`${layoutFailures} screen(s) failed the layout check`);
-process.exit(failures + layoutFailures > 0 ? 1 : 0);
+let blockingAxe = 0;
+if (runAxe) {
+  for (const r of axeRecords) {
+    console.log(`AXE ${r.impact.padEnd(8)} ${r.id} (${r.nodes} node${r.nodes === 1 ? "" : "s"}) ${r.shot} ${r.size}: ${r.help}`);
+    if (r.impact === "serious" || r.impact === "critical") blockingAxe += 1;
+  }
+  console.log(`axe: ${axeRecords.length} violation(s); ${blockingAxe} serious or critical`);
+}
+process.exit(failures + layoutFailures + blockingAxe > 0 ? 1 : 0);

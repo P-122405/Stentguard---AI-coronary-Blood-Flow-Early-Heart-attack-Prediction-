@@ -253,9 +253,11 @@ function ChartFigure({
     return best;
   };
 
-  const handlePointerMove = (event: PointerEvent<SVGRectElement>) => {
-    const svg = event.currentTarget.ownerSVGElement;
-    if (!svg || n === 0) return;
+  // The pointer handlers sit on the svg itself. A transparent overlay rect over the plot made axe
+  // report every chart label as "background overlapped", so the overlay was removed.
+  const handlePointerMove = (event: PointerEvent<SVGSVGElement>) => {
+    const svg = event.currentTarget;
+    if (n === 0) return;
     const rect = svg.getBoundingClientRect();
     if (rect.width === 0) return;
     setHover(nearestIndex(((event.clientX - rect.left) * CHART_WIDTH) / rect.width));
@@ -299,6 +301,8 @@ function ChartFigure({
         tabIndex={0}
         aria-label={`${title}: ${yLabel} against ${TIME_AXIS_LABEL}, axis ${formatBound(axis.min)} to ${formatBound(axis.max)}${axis.log ? ", log scale" : ""}${axis.broken ? ", axis does not start at zero" : ""}. Use the left and right arrow keys to step through points.`}
         onKeyDown={handleKeyDown}
+        onPointerMove={handlePointerMove}
+        onPointerLeave={() => setHover(null)}
         onFocus={() => setHover((current) => current ?? n - 1)}
         onBlur={() => setHover(null)}
         data-testid={`${testId}-svg`}
@@ -380,16 +384,6 @@ function ChartFigure({
             ))}
           </g>
         )}
-        <rect
-          data-testid={`${testId}-hit-area`}
-          x={PLOT.left}
-          y={PLOT.top}
-          width={PLOT_W}
-          height={PLOT_H}
-          fill="transparent"
-          onPointerMove={handlePointerMove}
-          onPointerLeave={() => setHover(null)}
-        />
       </svg>
       <ul className="chart-legend">
         {legend.map((s) => (
@@ -859,7 +853,7 @@ export function MetricsPanel({ history, sessionMetrics, metricsError, trace, cha
   );
 
   return (
-    <section aria-label="Simulation metrics" data-testid="metrics-panel" className="card">
+    <section aria-label={heading ?? "Simulation metrics"} data-testid="metrics-panel" className="card">
       {(charts === undefined || charts.includes("table")) && <h2>{heading ?? "Metrics"}</h2>}
       {charts === undefined && (
         <p className="card-note">

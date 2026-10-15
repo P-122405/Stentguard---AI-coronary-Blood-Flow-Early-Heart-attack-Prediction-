@@ -77,15 +77,6 @@ export const REFERENCE_LABEL = "Healthy reference (simulated)";
 
 const ACTIVE_STATUSES = new Set(["connecting", "running", "paused", "stopping"]);
 
-/** Presentational-only mapping from the `useSimulation()` status to a
- * "connection" label for the STATUS band. */
-function connectionLabel(status: string): string {
-  if (status === "running" || status === "paused") return "connected";
-  if (status === "connecting" || status === "stopping") return "connecting";
-  if (status === "error") return "error";
-  return "disconnected";
-}
-
 /** The reference run reshaped as a `StreamFrame`, so the same
  * `VesselCanvas` can draw it. Every value is the backend's reference
  * value; there is no ML prediction for the reference. */
@@ -390,7 +381,7 @@ export function SimulationPanel() {
     : null;
 
   const header = (
-    <header className="monitor-header card" aria-label="Currently monitoring" data-testid="monitor-header">
+    <section className="monitor-header card" aria-label="Currently monitoring" data-testid="monitor-header">
       <div className="monitor-header-identity">
         {selectedEntry ? (
           <>
@@ -428,7 +419,7 @@ export function SimulationPanel() {
             "Not monitoring yet"
           )}
         </span>
-        <span className="header-clock" data-testid="monitor-header-clock" aria-label="Elapsed monitoring time">
+        <span className="header-clock" role="timer" data-testid="monitor-header-clock" aria-label="Elapsed monitoring time">
           {frame?.t === undefined || frame?.t === null ? "--:--" : formatElapsed(frame.t)}
         </span>
       </div>
@@ -471,7 +462,7 @@ export function SimulationPanel() {
           </span>
         )}
       </div>
-    </header>
+    </section>
   );
 
   if (view === "patients") {
@@ -691,38 +682,13 @@ export function SimulationPanel() {
           charts={["table"]}
           heading="Session metrics"
         />
-        <section aria-label="Event timeline" data-testid="event-timeline-section">
+        <div data-testid="event-timeline-section">
           <EventTimeline events={events} />
-        </section>
+        </div>
       </details>
 
       {simulation.status !== "idle" && (
-        <div className="monitor-status-band" data-testid="monitor-status-band">
-          <span className="status-badge" data-status={simulation.status} data-testid="simulation-status">
-            <span className="chip-dot" />
-            {`${simulation.status.charAt(0).toUpperCase()}${simulation.status.slice(1)}`}
-          </span>
-          <span className="status-badge" data-status={connectionLabel(simulation.status)} data-testid="connection-status">
-            <span className="chip-dot" />
-            {connectionLabel(simulation.status) === "connected" ? "Connected" : connectionLabel(simulation.status)}
-          </span>
-          <span
-            className="status-badge"
-            data-status={frame?.ml_available === false ? "error" : frame?.ml_prediction ? "running" : "idle"}
-            data-testid="ml-status-chip"
-          >
-            <span className="chip-dot" />
-            {frame?.ml_available === false
-              ? "ML: unavailable"
-              : frame?.ml_prediction
-                ? `ML: ${frame.ml_prediction.flow_state}`
-                : "ML: warming up"}
-          </span>
-        </div>
-      )}
-
-      {simulation.status !== "idle" && (
-        <div aria-label="Live stream" data-testid="stream-status">
+        <div role="group" aria-label="Live stream" data-testid="stream-status">
           {frame ? (
             /* Historical machine-readable testid/format -- visually hidden. */
             <dl data-testid="latest-frame" className="visually-hidden">

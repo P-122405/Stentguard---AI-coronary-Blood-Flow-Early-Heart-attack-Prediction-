@@ -4,7 +4,7 @@
  * needed (unlike `VesselCanvas`), plus explicit checks that it never
  * touches `fetch`/`WebSocket` itself.
  */
-import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { act, cleanup, createEvent, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { SessionMetrics, StreamFrame } from "../api/types";
@@ -608,6 +608,29 @@ describe("chart tooltip, keyboard stepping and chart filter", () => {
     const tooltip = screen.getByTestId("pressure-drop-chart-cursor").textContent ?? "";
     expect(tooltip).toMatch(/Patient: [\d.]+ mmHg/);
     expect(tooltip).toMatch(/Healthy reference \(simulated\): [\d.]+ mmHg/);
+  });
+
+  it("follows the pointer across the chart, with the handlers on the svg and no overlay rect", () => {
+    render(<MetricsPanel history={history} sessionMetrics={null} metricsError={null} charts={["pressure-drop"]} />);
+    const svg = screen.getByTestId("pressure-drop-chart-svg");
+    // No transparent overlay: it covered the chart labels and made axe report them as overlapped.
+    expect(screen.queryByTestId("pressure-drop-chart-hit-area")).toBeNull();
+    const width = Number(svg.getAttribute("viewBox")?.split(" ")[2]);
+    vi.spyOn(svg, "getBoundingClientRect").mockReturnValue({
+      left: 0, top: 0, right: width, bottom: 100, width, height: 100, x: 0, y: 0, toJSON: () => ({}),
+    } as DOMRect);
+    // jsdom has no PointerEvent, so clientX is set on the event by hand.
+    const moveTo = (clientX: number) => {
+      const event = createEvent.pointerMove(svg);
+      Object.defineProperty(event, "clientX", { value: clientX });
+      fireEvent(svg, event);
+    };
+    moveTo(0);
+    expect(screen.getByTestId("pressure-drop-chart-cursor").textContent).toContain("t = 0.00 s");
+    moveTo(width);
+    expect(screen.getByTestId("pressure-drop-chart-cursor").textContent).toContain("t = 2.00 s");
+    fireEvent.pointerLeave(svg);
+    expect(screen.queryByTestId("pressure-drop-chart-cursor")).toBeNull();
   });
 
   it("clears the cursor when focus leaves the chart or Escape is pressed", () => {

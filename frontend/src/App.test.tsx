@@ -99,6 +99,15 @@ describe("App", () => {
     expect(await screen.findByTestId("patient-list-empty")).toBeTruthy();
   });
 
+  it("has one banner and one main landmark, with the page content inside main (accessibility)", async () => {
+    render(<App />);
+    await screen.findByTestId("patient-list-empty");
+    expect(screen.getAllByRole("banner")).toHaveLength(1);
+    const main = screen.getByRole("main");
+    expect(main.querySelector('[data-testid="disclaimer-banner"]')).not.toBeNull();
+    expect(main.querySelector('[data-testid="patient-list-empty"]')).not.toBeNull();
+  });
+
   it("monitoring redesign: the patient list is the entry point, with no scenario dropdown and no analysis panels yet", async () => {
     render(<App />);
 

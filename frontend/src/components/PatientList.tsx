@@ -129,15 +129,14 @@ export function PatientList({ patients, loading, error, onRetry, selectedPatient
       )}
 
       {sorted.length > 0 && (
-        <ul className="patient-list" role="listbox" aria-label="Select a patient to monitor">
+        <ul className="patient-list" aria-label="Select a patient to monitor">
           {sorted.map((patient) => {
             const selected = patient.patient_id === selectedPatientId;
             return (
               <li key={patient.patient_id}>
                 <button
                   type="button"
-                  role="option"
-                  aria-selected={selected}
+                  aria-current={selected ? "true" : undefined}
                   className="patient-row"
                   data-selected={selected}
                   data-testid={`patient-row-${patient.patient_id}`}

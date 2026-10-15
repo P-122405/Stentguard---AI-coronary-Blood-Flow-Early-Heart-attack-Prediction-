@@ -96,8 +96,11 @@ describe("PatientList", () => {
         disabled={false}
       />
     );
-    const order = screen.getAllByRole("option").map((el) => el.getAttribute("data-testid"));
+    const order = screen.getAllByRole("listitem").map((li) => li.querySelector("button")?.getAttribute("data-testid"));
     expect(order).toEqual(["patient-row-pd", "patient-row-pc", "patient-row-pz", "patient-row-p1", "patient-row-p2"]);
+    // A plain list of buttons: every item sits directly in the list, with no listbox roles.
+    expect(screen.getByRole("list", { name: "Select a patient to monitor" }).querySelectorAll(":scope > li")).toHaveLength(5);
+    expect(screen.queryByRole("listbox")).toBeNull();
   });
 
   it("shows a placeholder for the narrowing after stent when the patient cannot be monitored", () => {
@@ -115,8 +118,8 @@ describe("PatientList", () => {
 
   it("reports the selected entry and marks it selected", () => {
     const onSelect = renderList({ selectedPatientId: "p1" });
-    expect(screen.getByTestId("patient-row-p1").getAttribute("aria-selected")).toBe("true");
-    expect(screen.getByTestId("patient-row-p2").getAttribute("aria-selected")).toBe("false");
+    expect(screen.getByTestId("patient-row-p1").getAttribute("aria-current")).toBe("true");
+    expect(screen.getByTestId("patient-row-p2").getAttribute("aria-current")).toBeNull();
     fireEvent.click(screen.getByTestId("patient-row-p2"));
     expect(onSelect).toHaveBeenCalledWith(NO_VESSEL);
   });

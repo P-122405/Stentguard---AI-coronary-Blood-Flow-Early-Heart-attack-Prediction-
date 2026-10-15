@@ -1,0 +1,8 @@
+[
+  { "name": "patient-list-light", "view": "list", "theme": "light" },
+  { "name": "patient-list-dark", "view": "list", "theme": "dark" },
+  { "name": "patient-a-monitoring-light", "view": "monitor", "patient": "Patient A", "waitSec": 5, "theme": "light" },
+  { "name": "patient-a-monitoring-dark", "view": "monitor", "patient": "Patient A", "waitSec": 5, "theme": "dark" },
+  { "name": "patient-e-0120-light", "view": "monitor", "patient": "Patient E", "waitSec": 80, "theme": "light" },
+  { "name": "patient-e-0120-dark", "view": "monitor", "patient": "Patient E", "waitSec": 80, "theme": "dark" }
+]

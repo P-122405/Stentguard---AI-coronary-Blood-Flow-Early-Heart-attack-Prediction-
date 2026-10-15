@@ -247,6 +247,13 @@ svg {
   gap: var(--space-6);
 }
 
+/* The page content sits in one main landmark; it keeps the shell's column and gap. */
+.app-main {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-6);
+}
+
 .app-header {
   display: flex;
   align-items: flex-start;
@@ -466,13 +473,6 @@ svg {
   .analysis-row {
     grid-template-columns: 1fr;
   }
-}
-
-/* STATUS band: simulation / connection / ML, one row of small chips. */
-.monitor-status-band {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-3);
 }
 
 .col-stack {

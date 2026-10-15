@@ -294,6 +294,16 @@ function fetchCalls(): string[] {
 // jsdom does not implement scrolling; opening a patient calls window.scrollTo(top).
 window.scrollTo = vi.fn() as unknown as typeof window.scrollTo;
 
+/** The run state, read from the header controls: Pause is enabled only while running. */
+function expectRunning() {
+  expect((screen.getByRole("button", { name: "Pause" }) as HTMLButtonElement).disabled).toBe(false);
+}
+
+/** Resume is enabled only while paused. */
+function expectPaused() {
+  expect((screen.getByRole("button", { name: "Resume" }) as HTMLButtonElement).disabled).toBe(false);
+}
+
 describe("SimulationPanel (patient-first monitoring dashboard)", () => {
   beforeEach(() => {
     MockWebSocket.reset();
@@ -408,7 +418,7 @@ describe("SimulationPanel (patient-first monitoring dashboard)", () => {
     await startSession();
     expect(log.createBodies).toEqual([{ patient_id: "p1", procedure_id: "proc-1", vessel_id: "v1" }]);
     expect(MockWebSocket.latest().url).toBe("ws://localhost:8000/simulation/session-1/stream");
-    expect(screen.getByTestId("simulation-status").textContent).toBe("Connecting");
+    expect(screen.getByTestId("monitor-header-status").textContent).toContain("Connecting...");
     await waitFor(() => expect(screen.getByTestId("monitoring-session-id").textContent).toBe("mon-1"));
     expect(screen.getByTestId("monitor-header-monitoring-status").textContent).toBe("Running");
   });
@@ -443,7 +453,7 @@ describe("SimulationPanel (patient-first monitoring dashboard)", () => {
       act(() => MockWebSocket.latest().emitMessage(frame(t)));
     }
     await waitFor(() => expect(screen.getByTestId("monitor-header-clock").textContent).toBe("02:10"));
-    expect(screen.getByTestId("simulation-status").textContent).toBe("Running");
+    expectRunning();
     expect(MockWebSocket.latest().readyState).not.toBe(MockWebSocket.CLOSED);
     expect(fetchCalls().some((u) => u.endsWith("/stop"))).toBe(false);
   });
@@ -584,7 +594,7 @@ describe("SimulationPanel (patient-first monitoring dashboard)", () => {
     installFetch();
     await startSession();
     act(() => MockWebSocket.latest().emitOpen());
-    expect(screen.getByTestId("simulation-status").textContent).toBe("Running");
+    expectRunning();
   });
 
   it("shows a received StreamFrame in the minimal stream display", async () => {
@@ -601,11 +611,11 @@ describe("SimulationPanel (patient-first monitoring dashboard)", () => {
     openAndSend(frame(1.25, { ml_available: false }));
     await waitFor(() => expect(screen.getByTestId("ml-unavailable")).toBeTruthy());
     expect(screen.getByTestId("vessel-summary").textContent).toContain("60.5 mmHg");
-    expect(screen.getByTestId("ml-status-chip").textContent).toBe("ML: unavailable");
-    expect(screen.getByTestId("connection-status").textContent).toBe("Connected");
+    expect(screen.getByTestId("ml-unavailable").textContent).toMatch(/ML unavailable/);
+    expect(screen.queryByTestId("monitor-status-band")).toBeNull();
   });
 
-  it("the STATUS band appears once a session starts and ML reflects a real prediction once available", async () => {
+  it("no separate status band: the ML panel shows warming up, then the real prediction, and the header holds the run state", async () => {
     installFetch();
     render(<SimulationPanel />);
     await screen.findByTestId("patient-row-p1");
@@ -613,13 +623,17 @@ describe("SimulationPanel (patient-first monitoring dashboard)", () => {
     fireEvent.click(screen.getByTestId("patient-row-p1"));
     await waitFor(() => expect(screen.getByTestId("session-id").textContent).toBe("session-1"));
     act(() => MockWebSocket.latest().emitOpen());
-    expect(screen.getByTestId("ml-status-chip").textContent).toBe("ML: warming up");
+    expect(screen.getByTestId("ml-warmup").textContent).toMatch(/warming up/i);
+    expect(screen.queryByTestId("ml-flow-state")).toBeNull();
+    expectRunning();
     act(() =>
       MockWebSocket.latest().emitMessage(
         frame(4.0, { ml_prediction: { flow_state: "mild", confidence: 0.9, disclaimer: TEST_DISCLAIMER } })
       )
     );
-    await waitFor(() => expect(screen.getByTestId("ml-status-chip").textContent).toBe("ML: mild"));
+    await waitFor(() => expect(screen.getByTestId("ml-flow-state").textContent).toBe("mild"));
+    expect(screen.queryByTestId("ml-warmup")).toBeNull();
+    expect(screen.queryByTestId("monitor-status-band")).toBeNull();
   });
   it("shows no monitoring header on the patient list", async () => {
     installFetch();
@@ -635,13 +649,13 @@ describe("SimulationPanel (patient-first monitoring dashboard)", () => {
     act(() => MockWebSocket.latest().emitOpen());
     fireEvent.click(screen.getByRole("button", { name: "Pause" }));
     expect(MockWebSocket.latest().sent).toEqual([JSON.stringify({ action: "pause" })]);
-    expect(screen.getByTestId("simulation-status").textContent).toBe("Paused");
+    expectPaused();
     fireEvent.click(screen.getByRole("button", { name: "Resume" }));
     expect(MockWebSocket.latest().sent).toEqual([
       JSON.stringify({ action: "pause" }),
       JSON.stringify({ action: "resume" }),
     ]);
-    expect(screen.getByTestId("simulation-status").textContent).toBe("Running");
+    expectRunning();
   });
 
   it("Stop ends the simulation session, disconnects the stream, and stops the MonitoringSession", async () => {
@@ -652,7 +666,7 @@ describe("SimulationPanel (patient-first monitoring dashboard)", () => {
     fireEvent.click(screen.getByRole("button", { name: "Stop" }));
     await waitFor(() => expect(screen.queryByTestId("session-id")).toBeNull());
     expect(socket.readyState).toBe(MockWebSocket.CLOSED);
-    expect(screen.getByTestId("simulation-status").textContent).toBe("Stopped");
+    expect((screen.getByRole("button", { name: "Pause" }) as HTMLButtonElement).disabled).toBe(true);
     await waitFor(() => expect(screen.getByTestId("monitoring-status").textContent).toBe("Stopped"));
   });
 
@@ -674,15 +688,16 @@ describe("SimulationPanel (patient-first monitoring dashboard)", () => {
       MockWebSocket.latest().emitOpen();
       MockWebSocket.latest().emitClose(1000, "", true);
     });
-    await waitFor(() => expect(screen.getByTestId("simulation-status").textContent).toBe("Stopped"));
-    expect(screen.queryByTestId("session-id")).toBeNull();
+    await waitFor(() => expect(screen.queryByTestId("session-id")).toBeNull());
+    expect((screen.getByRole("button", { name: "Pause" }) as HTMLButtonElement).disabled).toBe(true);
+    expect((screen.getByRole("button", { name: "Resume" }) as HTMLButtonElement).disabled).toBe(true);
   });
 
   it("maps an unknown-session close (4404) to a safe error status and message", async () => {
     installFetch();
     await startSession();
     act(() => MockWebSocket.latest().emitClose(4404, "unknown session id", false));
-    await waitFor(() => expect(screen.getByTestId("simulation-status").textContent).toBe("Error"));
+    await waitFor(() => expect(screen.getAllByRole("alert").length).toBeGreaterThan(0));
     for (const alert of screen.getAllByRole("alert")) {
       // The alert carries the safe message (and, here, a Reconnect button); never a raw error.
       expect(alert.textContent).toContain("This simulation session no longer exists.");
@@ -732,7 +747,7 @@ describe("SimulationPanel (patient-first monitoring dashboard)", () => {
     await startSession();
     act(() => MockWebSocket.latest().emitOpen());
     fireEvent.click(screen.getByRole("button", { name: "Pause" }));
-    expect(screen.getByTestId("simulation-status").textContent).toBe("Paused");
+    expectPaused();
     fireEvent.click(screen.getByRole("button", { name: "Stop" }));
     await waitFor(() => expect(screen.queryByTestId("session-id")).toBeNull());
     expect(screen.getByTestId("vessel-summary").textContent).toMatch(/No simulation data yet/);
@@ -841,15 +856,24 @@ describe("SimulationPanel (patient-first monitoring dashboard)", () => {
     expect(screen.queryByTestId("elapsed-clock")).toBeNull();
   });
 
+  it("names the event timeline once, and the header is the only banner (accessibility landmarks)", async () => {
+    installFetch();
+    await startSession();
+    openAndSend(frame(1.0));
+    expect(document.querySelectorAll('section[aria-label="Event timeline"]')).toHaveLength(1);
+    // A <header> outside the page's own one would be a second banner landmark; the monitor header is a labelled section.
+    expect(document.querySelectorAll("header")).toHaveLength(0);
+    expect(screen.getByTestId("monitor-header").tagName).toBe("SECTION");
+  });
+
   describe("loading, error and feedback states", () => {
     it("says Connecting... while the stream connects, then Running once it opens", async () => {
       installFetch();
       await startSession();
-      expect(screen.getByTestId("simulation-status").textContent).toBe("Connecting");
       expect(screen.getByTestId("monitor-header-status").textContent).toContain("Connecting...");
       act(() => MockWebSocket.latest().emitOpen());
       expect(screen.getByTestId("monitor-header-status").textContent).not.toContain("Connecting");
-      expect(screen.getByTestId("simulation-status").textContent).toBe("Running");
+      expectRunning();
     });
 
     it("confirms a start and a stop with an inline notice", async () => {
@@ -880,7 +904,7 @@ describe("SimulationPanel (patient-first monitoring dashboard)", () => {
       await startSession();
       act(() => MockWebSocket.latest().emitOpen());
       act(() => MockWebSocket.latest().emitClose(1006, "", false));
-      await waitFor(() => expect(screen.getByTestId("simulation-status").textContent).toBe("Error"));
+      await waitFor(() => expect(screen.getByTestId("reconnect")).toBeTruthy());
       const reconnect = screen.getByTestId("reconnect");
       expect(reconnect.textContent).toBe("Reconnect");
       expect(log.createBodies).toHaveLength(1);

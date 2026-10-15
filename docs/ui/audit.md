@@ -150,3 +150,24 @@ Captures: `docs/ui/progress/part-e2/1920x1080/patient-e-0120.png` (full page, Pa
 - Item 2 (overall status repeated in several places): **fixed in Part E2**. The header badge is the one place the overall status is shown. The comparison panel no longer shows its own status badge, its status sentence, or the physics result block. The ML card shows the ML flow state once and no status. The physics-vs-ML disagreement note stays, with its link to the known limitation.
 - Item 7 (readings repeated): **fixed in Part E2**. The charts keep their live readouts. The comparison panel shows only what the charts do not: narrowing after stent, lumen area (mm² and % of healthy), peak pressure drop and peak velocity as differences and ratios, resistance as a ratio, and the absolute pressure and flow differences. The raw pressure drop, velocity and narrowing values, and the duplicate ML class, were removed from the panel.
 - Not changed in this part: the alert banners still name the status at each change, by design. The monitor status band still shows its own "Running" and "Connected" chips and the ML chip. Both are outside items 2 and 7 and are left for a later decision.
+
+## Part E3 status (status band and accessibility)
+
+- Item 1 (status band): **fixed in Part E3**. The "Running" and "Connected" chips and the band wrapper are removed. The header badge is the one place the run state (Running, Paused, Stopped) is shown, and the header status line shows Connecting... or the comparison status.
+  - The ML chip's content already lives in the ML panel, so nothing moved: "ML unavailable" (`ml-unavailable`), "Prediction warming up" (the placeholder), and the flow state (`ml-flow-state`).
+  - The band's "error" connection label is not repeated in the header. Error conditions are surfaced by the alert banner, which stays.
+  - Tests: the SimulationPanel test for the band was replaced by "no separate status band: the ML panel shows warming up, then the real prediction, and the header holds the run state". The band is asserted absent in the monitor view.
+- Item 2 (axe run): **done**. `@axe-core/playwright` (^4.13.0) is a frontend dev dependency. `scripts/ui/capture.ts --axe true` scans each shot with the full rule set (WCAG A/AA plus best practice) and writes `<out>/axe/<shot>-<size>.json`. The plan is `scripts/ui/plans/part-e3.json`: patient list, Patient A monitoring, and Patient E at 01:20, in light and dark, at 1366x768 and 1920x1080 (12 runs).
+- Item 3 (violations): **0 found at every impact, in all 12 runs. 0 fixed. 0 remaining.**
+  - Serious: 0. Critical: 0. Moderate: 0. Minor: 0.
+  - Colour contrast passes on every HTML text node in all 12 runs.
+  - Incomplete, reviewed by hand (not violations):
+    - `color-contrast` on chart SVG text (tick, axis and legend labels). Axe could not read the background behind SVG text. The labels inherit `--text` at 0.7 opacity, which is about 6.0:1 in light and 7.5:1 in dark against the card surface. Figcaptions are `--text-faint` at about 5.4:1 light and 5.8:1 dark.
+    - `th-has-data-cells` (1920 runs only) on the metrics table. The group label rows are `th scope="rowgroup"` spanning the full row, with no data cells by design. Changing this means restructuring the table, so it was left as is.
+    - `dd > span[aria-hidden]` (1366 runs): a decorative glyph in a stat, marked non-text.
+  - Landmark and role changes already in the working tree when Part E3 started: the monitor header is a `section` with a labelled region, the elapsed clock has `role="timer"`, the live stream wrapper has `role="group"`, and the event timeline is a `div` inside the disclosure. The axe run found nothing to fix after them; their individual effect was not measured.
+- Layout check: the capture script's layout check (horizontal scroll and content past the viewport) passed for all 12 shots.
+- Item 4 (this section): recorded.
+- Screenshots and axe JSON: `docs/ui/progress/part-e3/1366x768/` and `docs/ui/progress/part-e3/1920x1080/` (axe results in each `axe/` folder).
+- Verification: frontend typecheck and build clean; frontend tests 416 passed (28 files); pytest per folder: simulation 171, datasets 387, ml 304, backend 794, integration 50, test_scaffold 2 (1,708 total), all passed.
+- Not done in this part: the keyboard-only walkthrough and the 90-second run from Part E. The moderate and minor findings list is empty, so nothing is deferred there.
