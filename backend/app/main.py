@@ -58,6 +58,7 @@ from backend.app.api.procedures import router as procedures_router
 from backend.app.api.scenarios import router as scenarios_router
 from backend.app.api.simulation import router as simulation_router
 from backend.app.api.vessels import router as vessels_router
+from backend.app.api.ward import router as ward_router
 from backend.app.core.db import get_connection
 from backend.app.core.settings import get_settings
 from backend.app.schemas.inference import InferenceRequestError
@@ -121,6 +122,7 @@ app.include_router(patients_router)
 app.include_router(procedures_router)
 app.include_router(vessels_router)
 app.include_router(monitoring_router)
+app.include_router(ward_router)
 
 # Single-origin deployment: serve the production frontend build at "/" and
 # fall back to index.html for other non-API paths. Registered after every API

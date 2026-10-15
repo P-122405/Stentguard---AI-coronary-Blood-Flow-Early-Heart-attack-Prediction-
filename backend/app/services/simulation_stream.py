@@ -792,6 +792,8 @@ class SessionRunner:
         self._pause_started_at: float | None = None
         self._next_emit = 0.0
         self._task: asyncio.Task | None = None
+        # The most recent published frame, for the ward summary (None until the first frame).
+        self.latest: dict[str, Any] | None = None
 
     @property
     def finished(self) -> bool:
@@ -845,6 +847,7 @@ class SessionRunner:
         self._wake.set()
 
     async def _publish(self, payload: dict[str, Any]) -> None:
+        self.latest = payload
         for queue in tuple(self._subscribers):
             queue.put_nowait(payload)
 
@@ -1078,7 +1081,8 @@ class SessionRunner:
 
 
 
-def _runner_for(session_id: str, store: SimulationSessionStore) -> SessionRunner:
+def runner_for(session_id: str, store: SimulationSessionStore) -> SessionRunner:
+    """The session's runner, created if needed. Does not start it."""
     runner = _runners.get(session_id)
     if runner is None or runner.finished:
         runner = SessionRunner(session_id, store)
@@ -1147,7 +1151,7 @@ async def stream_session(websocket: WebSocket, session_id: str, store: Simulatio
         return
 
     await websocket.accept()
-    runner = _runner_for(session_id, store)
+    runner = runner_for(session_id, store)
     runner.start()
     queue = runner.subscribe()
     monitoring_session_id = session.monitoring_session_id
