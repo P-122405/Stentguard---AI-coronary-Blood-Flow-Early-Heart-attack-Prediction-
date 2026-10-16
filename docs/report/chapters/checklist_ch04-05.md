@@ -63,12 +63,12 @@ it describes, to floating-point tolerance, on the checks above.
 |---|---|---|
 | five layers | simulation, dataset, ML, backend, frontend | `docs/architecture.md` §1 |
 | 10 router modules | modules in the API package, excluding the package initialiser | `backend/app/api/*.py` (ten files), counted 2026-10-13 |
-| 33 routes; 32 HTTP; 1 WebSocket | route count | application's OpenAPI schema (32 HTTP operations) and the WebSocket route `/simulation/{session_id}/stream`, listed 2026-10-13 |
+| 39 routes; 37 HTTP; 2 WebSocket | route count | application's OpenAPI schema (32 HTTP operations) and the WebSocket route `/simulation/{session_id}/stream`, listed 2026-10-13 |
 | nine tables | database tables | `backend/app/core/db.py` (`_SCHEMA`) |
 | about 1,000 samples per channel | samples per run | `simulation/stentguard_sim/solver.py` (`n_steps = duration / timestep + 1` = 1,001); `docs/dataset_methodology.md` §5 |
 | 25 Hz; 25 frames per second; 40 ms | stream rate | `backend/app/services/simulation_stream.py` (`BACKEND_EMIT_HZ = 25.0`) |
 | 152 steps | progression plan for Patient E | `progression.py`, plan built in `check_ch5_equations.py` (152) and `switch_jump.py` (152) |
-| five demonstration patients | seeded patients | `scripts/seed_demo_patients.py` (`DEMO_PATIENTS`) |
+| seven demonstration patients | seeded patients | `scripts/seed_demo_patients.py` (`DEMO_PATIENTS`) |
 | 1.0 s | measurement interval | `simulation_stream.py` (`MEASUREMENT_RECORD_INTERVAL_S = 1.0`) |
 | 30 s | trend warning horizon | `simulation_stream.py` (`TREND_WARNING_S = 30.0`) |
 | 10 s | trend window | `progression.py` (`TREND_WINDOW_S = 10.0`) |
@@ -165,7 +165,7 @@ it describes, to floating-point tolerance, on the checks above.
 |---|---|---|
 | 4.1 | main modules of each package | `docs/architecture.md` §3; the package directories |
 | 4.2 | nine tables and their key columns | `backend/app/core/db.py` (`_SCHEMA`, migrations) |
-| 4.3 | 33 routes | OpenAPI schema and WebSocket route, listed 2026-10-13 |
+| 4.3 | 39 routes | OpenAPI schema and WebSocket route, listed 2026-10-13 |
 | 4.4 | StreamFrame fields | `backend/app/schemas/simulation.py`; `docs/api.md` (WebSocket section) |
 | 5.1 | model parameters, defaults and provenance | `simulation/stentguard_sim/parameters.py`; `docs/mathematical_model.md` §6 |
 | 5.2 | severity classes | `presets.py`; `docs/dataset_methodology.md` §3 |
@@ -181,7 +181,7 @@ it describes, to floating-point tolerance, on the checks above.
 | Fig. 4.1 | `docs/report/figures/stentguard-architecture.png` | copy of `docs/presentation_visuals/stentguard-architecture.svg` |
 | Fig. 4.2 | `docs/report/figures/architecture_detailed.png` | `docs/report/figures/src/architecture_detailed.svg`; rendered from the source on 2026-10-13. Path and footer text was replaced with component names and a pointer to Appendix D |
 | Fig. 4.3 | `docs/report/figures/data_flow_monitoring.png` | `docs/report/figures/src/data_flow_monitoring.svg`; rendered on 2026-10-13. Footer replaced |
-| Fig. 4.4 | `docs/report/figures/fig_08_add_patient_form.png` | screenshot of the running dashboard, 2026-10-13 (`docs/report/figures_and_tables.md`) |
+| Fig. 4.4 | `docs/report/figures/fig_dark_patient_e_0120.png` (replaces the removed add-patient screenshot) | screenshot of the running dashboard, 2026-10-13 (`docs/report/figures_and_tables.md`) |
 | Fig. 5.1 | `docs/report/figures/stentguard-methodology.png` | copy of `docs/presentation_visuals/stentguard-methodology.svg` |
 | Fig. 5.2 | `docs/report/figures/stentguard-vessel-flow-closeup.png` | copy of `docs/presentation_visuals/stentguard-vessel-flow-closeup.svg` |
 

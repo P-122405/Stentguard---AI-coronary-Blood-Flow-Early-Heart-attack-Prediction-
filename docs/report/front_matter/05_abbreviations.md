@@ -5,6 +5,8 @@
 | 0D | Zero-dimensional |
 | 1D | One-dimensional |
 | API | Application programming interface |
+| AA | Level AA of the Web Content Accessibility Guidelines (WCAG) |
+| axe | Accessibility rule engine used for automated scans |
 | CFD | Computational fluid dynamics |
 | DES | Drug-eluting stent |
 | FFR | Fractional flow reserve |
@@ -18,5 +20,6 @@
 | RF | Random forest |
 | SQL | Structured query language |
 | UI | User interface |
+| WCAG | Web Content Accessibility Guidelines |
 | WS | WebSocket |
 | ΔP | Pressure drop across the vessel |

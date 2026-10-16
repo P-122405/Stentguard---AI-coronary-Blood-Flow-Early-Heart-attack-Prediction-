@@ -1,0 +1,43 @@
+{
+  "label": "batched",
+  "seconds": 120.0,
+  "cpu_percent_of_one_core": 66.0,
+  "frames_seen_by_viewer": 455,
+  "patients": {
+    "Patient A - well-deployed stent": {
+      "ml_windows": 146,
+      "mean_gap_s": 0.8,
+      "max_gap_s": 1.078
+    },
+    "Patient B - typical stent result": {
+      "ml_windows": 146,
+      "mean_gap_s": 0.8,
+      "max_gap_s": 0.979
+    },
+    "Patient C - under-expanded stent": {
+      "ml_windows": 146,
+      "mean_gap_s": 0.799,
+      "max_gap_s": 1.121
+    },
+    "Patient D - failing stent": {
+      "ml_windows": 146,
+      "mean_gap_s": 0.8,
+      "max_gap_s": 1.179
+    },
+    "Patient E - progressive restenosis": {
+      "ml_windows": 146,
+      "mean_gap_s": 0.8,
+      "max_gap_s": 1.178
+    },
+    "Patient F - slow restenosis": {
+      "ml_windows": 146,
+      "mean_gap_s": 0.8,
+      "max_gap_s": 1.179
+    },
+    "Patient G - rapid failure": {
+      "ml_windows": 146,
+      "mean_gap_s": 0.8,
+      "max_gap_s": 1.09
+    }
+  }
+}

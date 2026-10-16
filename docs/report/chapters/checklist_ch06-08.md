@@ -41,7 +41,7 @@ build script, and each range was printed and checked before inclusion.
 | 9.1.1; 1.4.0; 0.28.1; 6.168.0 | test package versions | `requirements-lock.txt` |
 | 3.11 | minimum Python version | `pyproject.toml` |
 | nine tables | database | `backend/app/core/db.py` |
-| five patients | demonstration patients | `scripts/seed_demo_patients.py` (`DEMO_PATIENTS`) |
+| seven patients | demonstration patients | `scripts/seed_demo_patients.py` (`DEMO_PATIENTS`) |
 | 80 %, 6 mm, 2.0 mm, 40 mm | seeded lesion and vessel | `scripts/seed_demo_patients.py` (`LESION_SEVERITY_PCT`, `LESION_LENGTH_MM`, `VESSEL_RADIUS_MM`, `VESSEL_LENGTH_MM`) |
 | 0.90 to 0.25 over 120 s, sigmoid | Patient E progression | `scripts/seed_demo_patients.py` |
 | 1 percentage point | largest step | `backend/app/services/progression.py` (`MAX_STEP_PP`) |
@@ -101,7 +101,7 @@ build script, and each range was printed and checked before inclusion.
 | 77.4 s; 77.0 s | status change; classifier change to moderate | events; half-second record |
 | 13.6 s | interval from second warning to status change | arithmetic: 77.40 − 63.81 |
 | about 16 s | interval from first status change to classifier change | arithmetic: 40.53 − 24.65 |
-| 0.0196 per s | trend rate on the 02:02 screenshot | Fig. 8.9b (screenshot) |
+| 0.0223 per s | trend rate on the 02:02 companion screenshot, 16 October 2026 | Fig. 8.9b (screenshot, `fig_07b_patient_e_0200_holding_comparison.png`) |
 | 0.68 (68 %) | Patient B classifier confidence; limitation note | `demo_stream_run.py` output; the note in the comparison panel |
 | 0.573; 0.860 | validation macro-F1, logistic regression and Random Forest | `metrics.json` |
 | 1.08; 3.25; 10 % | thresholds and class boundary | `comparison.py`; `presets.py` |
@@ -122,19 +122,19 @@ build script, and each range was printed and checked before inclusion.
 
 | Figure | File | Source and check |
 |---|---|---|
-| Fig. 4.4 | `docs/report/figures/fig_08_add_patient_form.png` | Screenshot of the dashboard, 2026-10-13. The image shows the add-patient panel opened, with the patient selector and the new-patient label field. The caption was changed to describe that. A recapture showing the full form was not made (see Section 8.3 of the report). |
+| Fig. 4.4 | `docs/report/figures/fig_dark_patient_e_0120.png` | Screenshot of the dashboard, 2026-10-13. The image shows the add-patient panel opened, with the patient selector and the new-patient label field. The caption was changed to describe that. A recapture showing the full form was not made (see Section 8.3 of the report). |
 | Fig. 8.1 | `docs/report/figures/ml_feature_importance.png` | Copy of the experiment plot; values checked against `metrics.json`. The top three values match the caption. |
 | Fig. 8.2 | `docs/report/figures/ml_calibration.png` | Copy of the experiment plot; Brier 0.0000 at four-decimal display; in-sample caveat stated in the caption. |
-| Fig. 8.3 | `docs/report/figures/fig_01_patient_list.png` | Opened and checked: status badges for all five patients and the PROGRESSIVE tag on Patient E. |
+| Fig. 8.3 | `docs/report/figures/fig_01_patient_list.png` | Opened and checked (16 October 2026): status badges for the seeded patients and the PROGRESSIVE tag on Patient E. |
 | Fig. 8.4 | `docs/report/figures/fig_02_patient_a_monitoring.png` | Opened and checked: vessels at one scale; Patient A stented, 4 % narrowing. |
 | Fig. 8.4b | `docs/report/figures/fig_02b_patient_a_monitoring_comparison.png` | Opened and checked: comparison panel; within healthy range; ML healthy 0.89; lumen 92.2 %. |
 | Fig. 8.5 | `docs/report/figures/fig_03_patient_d_monitoring.png` | Opened and checked: Patient D, 56 % narrowing, at 00:00. |
 | Fig. 8.5b | `docs/report/figures/fig_03b_patient_d_monitoring_comparison.png` | Opened and checked: significantly deviating, 4.85 times, lumen 19.4 %, velocity 5.17 times; the classifier reads "warming up" at 00:01, which the text states. |
 | Fig. 8.6 | `docs/report/figures/fig_04_patient_e_0010.png` | Opened and checked: 8.5 % narrowing, tightening, at 00:10. |
 | Fig. 8.6b | `docs/report/figures/fig_04b_patient_e_0010_comparison.png` | Opened and checked: within healthy range, trend stable, classifier healthy 71 %, at 00:11. **The lower chart contains one flattened beat near 8 s.** The figure register records this as a capture artifact of the screenshot. Not recaptured; the text says so. |
-| Fig. 8.7 | `docs/report/figures/fig_05_patient_e_0030_first_banner.png` | Opened and checked: banner for the change to deviating at 24.6 s. |
+| Fig. 8.7 | `docs/report/figures/fig_05_patient_e_0030_first_banner.png` | Opened and checked (16 October 2026): banner for the change to deviating at 24.60 s in that capture (24.65 s in the reference run). |
 | Fig. 8.7b | `docs/report/figures/fig_05b_patient_e_0030_first_banner_comparison.png` | Opened and checked: deviating and healthy, with the disagreement note. |
-| Fig. 8.8 | `docs/report/figures/fig_06_patient_e_0120_second_banner.png` | Opened and checked: banner for the change to significantly deviating at 77.4 s. |
+| Fig. 8.8 | `docs/report/figures/fig_06_patient_e_0120_second_banner.png` | Opened and checked (16 October 2026): banner for the change to significantly deviating at 77.40 s. |
 | Fig. 8.8b | `docs/report/figures/fig_06b_patient_e_0120_second_banner_comparison.png` | Opened and checked: significantly deviating and moderate, at 01:21. |
 | Fig. 8.9 | `docs/report/figures/fig_07_patient_e_0200_holding.png` | Opened and checked: 60 % narrowing, final value, holding. |
 | Fig. 8.9b | `docs/report/figures/fig_07b_patient_e_0200_holding_comparison.png` | Opened and checked: significantly deviating and moderate; trend still rising at 02:02 (stated in the text). |

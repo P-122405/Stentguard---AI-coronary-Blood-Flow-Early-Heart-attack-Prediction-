@@ -56,23 +56,27 @@ The frontend deliberately uses no charting library, no state-management library 
 
 ## 3.3 Functional requirements
 
-Table 3.2 lists the functions the system provides, each mapped to the route or component that implements it. All routes are registered in the application entry point; there are 33 in total, of which 32 are HTTP operations and one is a WebSocket endpoint (Section 4.5).
+Table 3.2 lists the functions the system provides, each mapped to the route or component that implements it. All routes are registered in the application entry point; there are 39 in total, of which 37 are HTTP operations and two are WebSocket endpoints (Section 4.5).
 
 *Table 3.2 Functional requirements traced to routes and components.*
 
 | ID | Requirement | Route(s) | Component(s) |
 |---|---|---|---|
 | FR1 | List patients with vessel, lesion, stent, narrowing after the stent and starting status | `GET /monitoring/patient-overview` | PatientList |
-| FR2 | Record a synthetic patient, procedure, vessel, lesion and stent, including an optional simulated progression | `POST /patients`, `POST /procedures`, `POST /vessels`, `POST /vessels/{id}/lesions`, `POST /vessels/{id}/stents` | ClinicalContextPanel |
+| FR2 | Record a synthetic patient, procedure, vessel, lesion and stent, including an optional simulated progression. Creation is through the API and the seed script; the interface has no creation form | `POST /patients`, `POST /procedures`, `POST /vessels`, `POST /vessels/{id}/lesions`, `POST /vessels/{id}/stents` | Demo-patient seeding script (Appendix D); no UI component |
 | FR3 | Start and stop monitoring of a patient's vessel | `POST /monitoring/sessions`, `POST /monitoring/sessions/{id}/start`, `POST /monitoring/sessions/{id}/stop` | SimulationPanel, useSimulation |
 | FR4 | Stream the simulated vessel continuously beside a simulated healthy reference, with pause, resume and stop | `WS /simulation/{session_id}/stream` | useSimulationStream, VesselCanvas, MetricsPanel |
-| FR5 | Compare patient and reference at every frame and show a three-level status, a trend and the progression state | (`comparison` block of each stream frame) | ComparisonPanel |
+| FR5 | Compare patient and reference at every frame and show a three-level status, a trend and the progression state | (`comparison` block of each stream frame) | ComparisonPanel, StatusOverview (header status) |
 | FR6 | Classify the flow state of each new signal window with the trained model | (`ml_prediction` of each stream frame); `POST /ml/predict` | MLPredictionPanel |
-| FR7 | Alert the user when the status changes, and record status changes and trend warnings as events | `GET /monitoring/sessions/{id}/events` | AlertBanner, useSessionTrace |
+| FR7 | Alert the user when the status changes, and record status changes, trend warnings and alarm changes as events | `GET /monitoring/sessions/{id}/events` | AlertBanner, useSessionTrace |
 | FR8 | Keep and return the monitoring history | `GET /monitoring/sessions/{id}/measurements`, `…/measurements/recent`, `…/predictions`, `…/events` | EventTimeline; measurements and predictions through typed client wrappers |
 | FR9 | Report session metrics for the patient and the reference | `GET /metrics/{session_id}` | MetricsPanel |
 | FR10 | List the preset scenarios and report the served model and its dataset | `GET /scenarios`, `GET /scenarios/{id}`, `GET /ml/models`, `GET /datasets`, `GET /health` | StatusOverview |
-| FR11 | Seed the five synthetic demonstration patients, without duplicates on a re-run | — | Demo-patient seeding script (Appendix D) |
+| FR11 | Seed the seven synthetic demonstration patients (A to G), without duplicates on a re-run | — | Demo-patient seeding script (Appendix D) |
+| FR12 | Monitor every patient with a deployed stent at once: start and stop the ward, and show one tile per patient with its status, narrowing, ratio, classifier class and a sparkline | `POST /ward/start`, `POST /ward/stop`, `GET /ward/status`, `GET /ward/snapshot`, `WS /ward/stream` | WardView, WardTile |
+| FR13 | Raise, escalate, clear and record a warning or critical alarm for each change of a patient's status; raise alarms at ward start for patients already outside the healthy range | (alarm fields of the ward summary); events `ward_alarm_raised` and `ward_alarm_cleared` | AlarmEngine (backend), AlarmBar, alarmRules |
+| FR14 | Acknowledge an alarm, which stops its sound but keeps it on screen while its condition lasts, and record the acknowledgement | `POST /ward/alarms/{alarm_id}/acknowledge`; event `ward_alarm_acknowledged` | WardView, WardTile |
+| FR15 | Silence all alarm sound for two minutes, with a visible countdown, and let the user enable alarm sound and desktop notifications | (no route; the silence is a browser setting) | WardView, alarmSound |
 
 ## 3.4 Non-functional requirements
 
@@ -91,4 +95,7 @@ Table 3.3 lists the non-functional requirements and states, for each, how it is 
 | NFR7 | No leakage of the label into the features | Ground-truth columns are kept as metadata only, and a validation check raises an error if one reaches the feature matrix; splits are by case (Section 5.2). |
 | NFR8 | Accessible alerts | Banners use `role="alert"` and convey the level by icon, wording and border pattern as well as colour (Section 4.6). |
 | NFR9 | Bounded resource use | Measurements are written at most once per simulated second (`MEASUREMENT_RECORD_INTERVAL_S = 1.0`) and predictions only on change; the whole-session trace in the browser is bounded at 400 points (Section 4.4; Section 4.6). Measured backend peak: about 250 MB (Section 3.1.2). |
-| NFR10 | Testability | 1,708 backend, simulation and ML tests and 400 frontend tests, all passing on 2026-10-13, with a clean type check (Table 7.1). |
+| NFR10 | Testability | 1,738 backend, simulation and ML tests and 466 frontend tests, all passing on the final run, with a clean type check (Table 7.1). |
+| NFR11 | Accessibility: WCAG AA contrast and labels in both themes; every control keyboard operable; the blood-flow animation replaced by static chevrons when the operating system asks for reduced motion | Automated axe scans of every captured screen, with no serious or critical violation (Section 7.3); keyboard stepping on the chart tooltips (Section 4.6); the reduced-motion branch of the vessel canvas (Section 5.7) |
+| NFR12 | Alarm behaviour is the same for every patient and every run: the rules are fixed and stated (Section 5.8) and the backend alone decides when an alarm is raised | Rules written in the header of the alarm engine and checked by the ward tests (Section 7.4) |
+| NFR13 | Bounded ward load: one shared scoring call per tick for all ward patients, and a measured CPU and prediction-gap figure for seven patients | Measured over 120 s before and after batching (Section 8.4) |

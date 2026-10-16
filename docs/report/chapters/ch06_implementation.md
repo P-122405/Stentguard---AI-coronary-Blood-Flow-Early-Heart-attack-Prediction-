@@ -1,6 +1,6 @@
 # Chapter 6 — Implementation
 
-This chapter describes how the design of Chapter 4 and the methods of Chapter 5 were built. Section 6.1 names the technologies and the reason for each choice, and lists the tools the project deliberately does without. Section 6.2 gives the layout of the repository and the seeding of the five demonstration patients. Section 6.3 describes the algorithms of the system one at a time, each with a short excerpt of the code that implements it. The excerpts are copied from the source; the omitted lines are marked with an ellipsis, and imports and most documentation strings are removed.
+This chapter describes how the design of Chapter 4 and the methods of Chapter 5 were built. Section 6.1 names the technologies and the reason for each choice, and lists the tools the project deliberately does without. Section 6.2 gives the layout of the repository and the seeding of the seven demonstration patients. Section 6.3 describes the algorithms of the system one at a time, each with a short excerpt of the code that implements it. The excerpts are copied from the source; the omitted lines are marked with an ellipsis, and imports and most documentation strings are removed.
 
 ## 6.1 Technologies used
 
@@ -51,9 +51,9 @@ docs/                           documentation, including the report
 
 The key modules of the backend are the simulation session store, which caches a run; the stream service, which replays a run over the WebSocket; the healthy reference, which builds the reference scenario; the comparison service, which applies the status thresholds; the progression service, which plans the stent schedule and computes the trend; and the inference service, which loads the frozen model once. The behaviour of each is covered by tests, which Chapter 7 describes.
 
-Five demonstration patients are created by a seeding script, so that the dashboard has realistic cases to show. Each has one 80 % lesion of 6 mm on a 2.0 mm vessel of 40 mm, and differs only in stent effectiveness, so that the stent is the only variable. Patient E also carries a progression. Listing 6.1 gives the five definitions, with Patient E's progression parameters.
+Seven demonstration patients are created by a seeding script, so that the dashboard and the ward have realistic cases to show. Each has one 80 % lesion of 6 mm on a 2.0 mm vessel of 40 mm, and patients A to D differ only in stent effectiveness, so that the stent is the only variable. Patients E, F and G carry a simulated progression. Listing 6.1 gives the seven definitions, with the progression parameters of the three progressive patients.
 
-**Listing 6.1** Demonstration patient definitions. Patients A to D differ only in stent effectiveness; Patient E adds a sigmoid progression from 0.90 to 0.25 over 120 s.
+**Listing 6.1** Demonstration patient definitions. Patients A to D differ only in stent effectiveness; Patients E, F and G add a progression: E from 0.90 to 0.25 over 120 s (sigmoid), F from 0.95 to 0.45 over 300 s (linear), and G from 0.88 to 0.20 over 90 s (sigmoid).
 
 The source location of each excerpt is given in Appendix D. Omitted lines are marked with an ellipsis.
 
@@ -71,11 +71,27 @@ DEMO_PATIENTS: tuple[DemoPatient, ...] = (
         progression_duration_s=120.0,
         progression_shape="sigmoid",
     ),
+    DemoPatient(
+        "Patient F - slow restenosis",
+        "DES 3.0x18mm (slow restenosis)",
+        0.95,
+        progression_final_effectiveness=0.45,
+        progression_duration_s=300.0,
+        progression_shape="linear",
+    ),
+    DemoPatient(
+        "Patient G - rapid failure",
+        "DES 3.0x18mm (rapid failure)",
+        0.88,
+        progression_final_effectiveness=0.20,
+        progression_duration_s=90.0,
+        progression_shape="sigmoid",
+    ),
 )
 ```
 
 
-The script creates a patient, a procedure, a vessel, a lesion and a stent for each definition. It is idempotent: each patient is matched by its label and a marker in the notes field, so running it again creates nothing new. It also renames patients seeded under an earlier label and updates their stent values in place, keeping the same identifiers, so that existing monitoring sessions still refer to the right records.
+The script creates a patient, a procedure, a vessel, a lesion and a stent for each definition. The ward monitors every patient with a deployed stent, so all seven are monitored when the ward starts. It is idempotent: each patient is matched by its label and a marker in the notes field, so running it again creates nothing new. It also renames patients seeded under an earlier label and updates their stent values in place, keeping the same identifiers, so that existing monitoring sessions still refer to the right records.
 
 ## 6.3 Important algorithms
 
@@ -368,3 +384,133 @@ The source location of each excerpt is given in Appendix D. Omitted lines are ma
 
 
 Because the status is stored in a reference rather than in state, a change is compared against the previous frame and not against the render. The list of changes is kept whole, while the trace points are thinned to stay within the memory bound.
+
+### 6.3.11 Batched classifier scoring for the ward
+
+Each ward runner completes a classifier window about every 0.8 s, so seven patients produce a window about every 0.1 s. Scoring each window in its own call repeats the per-call cost of the forest for every patient; the measurement in Section 8.4 shows the effect on the processor load, and this report does not separate the per-call cost from the per-row cost. The batcher instead collects the windows that arrive in one tick (50 ms) and scores them with one `predict_proba` call on a worker thread. A batched result is the one a single call would give, because each row is scored independently by the trees. If the batched call fails, every row is scored alone, and only the rows that fail carry an error back to their runner.
+
+**Listing 6.12** The ward batcher: one scoring call per tick, with a fallback that isolates a failing window (Section 4.2.4). The runner awaits its own future.
+
+The source location of each excerpt is given in Appendix D. Omitted lines are marked with an ellipsis.
+
+```python
+class MLBatcher:
+    async def score(self, service: InferenceService, request: InferenceRequest) -> InferenceResponse:
+        ...
+        future: asyncio.Future = loop.create_future()
+        self._pending.append(_Pending(service=service, request=request, future=future))
+        self._wake.set()
+        return await future
+
+    async def _run(self) -> None:
+        while True:
+            await self._wake.wait()
+            self._wake.clear()
+            await asyncio.sleep(self._tick_s)
+            batch, self._pending = self._pending, []
+            batch = [item for item in batch if not item.future.done()]
+            ...
+
+    async def _score(self, batch: list[_Pending]) -> None:
+        ...
+        outcomes = await asyncio.to_thread(_score_rows, items[0].service, [item.request for item in items])
+        for item, outcome in zip(items, outcomes):
+            if item.future.done():
+                continue  # the runner stopped waiting (its session ended)
+            if isinstance(outcome, BaseException):
+                item.future.set_exception(outcome)
+            else:
+                item.future.set_result(outcome)
+
+
+def _score_rows(service, requests):
+    try:
+        return list(service.predict_many(requests))
+    except Exception:
+        outcomes = []
+        for request in requests:
+            try:
+                outcomes.append(service.predict(request))
+            except Exception as exc:
+                outcomes.append(exc)
+        return outcomes
+```
+
+A future whose runner has stopped is skipped, so a patient who leaves mid-run does not hold up the others. The `predict_many` method of the inference service stacks the rows and makes one call, and the response for each row is built by the same function as the single-row path, so the two paths return identical values.
+
+### 6.3.12 The session runner's publish loop
+
+The session runner computes each frame once and publishes it to every viewer. The loop waits on a fixed schedule, so that the frames keep to 25 Hz rather than drifting by the time each frame takes to build.
+
+**Listing 6.13** The session runner's publish loop: a fixed schedule, one frame for every viewer, and the monitoring record written once per frame.
+
+The source location of each excerpt is given in Appendix D. Omitted lines are marked with an ellipsis.
+
+```python
+    async def _publish(self, payload: dict[str, Any]) -> None:
+        self.latest = payload
+        for queue in tuple(self._subscribers):
+            queue.put_nowait(payload)
+
+    async def _run(self) -> None:
+        ...
+        self._next_emit = self._start + BACKEND_EMIT_INTERVAL_S
+        try:
+            while True:
+                ...
+                wait_s = max(0.0, self._next_emit - loop.time()) if self._not_paused.is_set() else BACKEND_EMIT_INTERVAL_S
+                self._wake.clear()
+                try:
+                    await asyncio.wait_for(self._wake.wait(), timeout=wait_s)
+                except asyncio.TimeoutError:
+                    pass
+                ...
+                self._next_emit += BACKEND_EMIT_INTERVAL_S
+                if self._next_emit < loop.time() - BACKEND_EMIT_INTERVAL_S:
+                    self._next_emit = loop.time() + BACKEND_EMIT_INTERVAL_S
+                ...
+                frame = _build_frame(frame_session, idx, t_wire, ml_cached, frame_geometry, reference_geometry, ...)
+                ...
+                await self._publish(frame.model_dump())
+                if monitoring_repo is not None:
+                    _record_monitoring_snapshot(monitoring_repo, record_state, frame, model_version)
+        finally:
+            _cancel_task(ml_task)
+            self._close_subscribers()
+```
+
+The schedule is the reason for the frame rate. After a stall longer than one interval, the schedule restarts from the current time instead of sending a burst of frames to catch up, so a slow tab receives the latest frame and not a backlog.
+
+### 6.3.13 Alarm engine transitions
+
+The alarm engine receives each patient's status on every ward tick and decides whether an alarm is raised, escalated, cleared or left alone. The decision depends only on the level of the active alarm and the level the new status calls for, so the same rule applies to every patient.
+
+**Listing 6.14** The alarm engine's transition logic: a change is compared with the active alarm, a worsening replaces the alarm, and an improvement clears it (Table 5.7).
+
+The source location of each excerpt is given in Appendix D. Omitted lines are marked with an ellipsis.
+
+```python
+    def update(self, patient_id: str, patient_name: str, status: str, monitoring_session_id: str | None) -> None:
+        previous = self._last_status.get(patient_id)
+        self._last_status[patient_id] = status
+        desired = LEVEL_FOR_STATUS.get(status)
+        active = self._active.get(patient_id)
+
+        if desired is None:
+            if active is not None:
+                self._clear(active, "returned to healthy range")
+            return
+        if active is not None and active.level == desired:
+            return
+
+        if previous is None:
+            cause = f"{status[:1].upper()}{status[1:]} at ward start"
+        else:
+            cause = f"from {previous} to {status}"
+        if active is not None:
+            worse = LEVEL_RANK[desired] > LEVEL_RANK[active.level]
+            self._clear(active, "escalated" if worse else "improved")
+        self._raise(patient_id, patient_name, desired, cause, monitoring_session_id)
+```
+
+An acknowledged alarm is not special in this logic. It stays active until one of these branches clears it, which is why acknowledging an alarm cannot remove it from the ward while its condition lasts.

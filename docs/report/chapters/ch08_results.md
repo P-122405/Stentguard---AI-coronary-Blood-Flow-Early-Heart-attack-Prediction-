@@ -1,6 +1,8 @@
 # Chapter 8 — Results and Discussion
 
-This chapter reports the results in three groups. Section 8.1 gives the classifier's metrics, all taken from the recorded experiment. Section 8.2 compares the four stented demonstration patients with the healthy reference, and Section 8.3 follows the progressive patient over time. Section 8.4 discusses the boundary between the healthy and mild classes, where most of the errors lie, and explains how the interface treats the cases in which the two methods disagree. The results are from simulated data only and carry the non-clinical framing of the rest of the report.
+This chapter reports the results in four groups. Section 8.1 gives the classifier's metrics, all taken from the recorded experiment. Section 8.2 compares the four stented demonstration patients with the healthy reference, and Section 8.3 follows the progressive patient over time. Section 8.4 reports the ward: its alarm timeline, the acknowledgement of an alarm, and the measured load of monitoring seven patients at once. Section 8.5 discusses the boundary between the healthy and mild classes, where most of the errors lie, and explains how the interface treats the cases in which the two methods disagree. The results are from simulated data only and carry the non-clinical framing of the rest of the report.
+
+The screenshots in this chapter were captured on 16 October 2026 from the current interface, in the light theme at 1920 × 1080, with the backend running on the demonstration database after its history had been cleared. Each monitoring moment was started from a fresh page, so that the clock of the monitor starts at zero. Each main figure (a) shows the header, the status banners and the deviation chart. Each companion figure (b) shows the comparison panel at the same moment, with its numbers. The two do not fit in one 1080-pixel frame, so the companion is a separate image.
 
 ## 8.1 Model metrics
 
@@ -14,7 +16,7 @@ The classifier was selected on the validation split, refitted on the training an
 | **Random Forest (selected)** | **0.859** | **0.882** | **0.861** | **0.860** |
 | Gradient boosting | 0.852 | 0.868 | 0.855 | 0.854 |
 
-The Random Forest led on every measure, and it was selected by macro-F1. Gradient boosting came close behind. Logistic regression trailed both ensembles by a wide margin, a point that Section 8.4 returns to.
+The Random Forest led on every measure, and it was selected by macro-F1. Gradient boosting came close behind. Logistic regression trailed both ensembles by a wide margin, a point that Section 8.5 returns to.
 
 Table 8.2 gives the metrics of the refitted Random Forest on the test split. The split was evaluated once, after the model was fixed, and it holds 387 windows.
 
@@ -50,7 +52,7 @@ The recorded experiment stores the macro averages and the confusion matrix, but 
 | Severe | 1.000 | 1.000 | 1.000 | 94 |
 | Macro average | 0.928 | 0.924 | 0.924 | 387 |
 
-The moderate and severe classes were separated without error. All 30 misclassified windows lie in the healthy and mild rows, which is the pattern discussed in Section 8.4.
+The moderate and severe classes were separated without error. All 30 misclassified windows lie in the healthy and mild rows, which is the pattern discussed in Section 8.5.
 
 Fig. 8.1 shows the native feature importance of the Random Forest, computed on the validation split. The three most important features are the mean stenosis-velocity, the maximum stenosis-velocity and the mean pressure drop. Each of these is a quantity that the narrowing changes directly, which is consistent with the physics. The configuration values, such as the heart rate, rank lowest.
 
@@ -78,43 +80,41 @@ Table 8.5 compares the four stented demonstration patients with each other and w
 | D, failing | 0.30 | 56 % | 4.85 | Significantly deviating | Moderate (1.00) | Lumen area 19.4 % of healthy; velocity at narrowing 5.17 times |
 | E, progressive (start) | 0.90 | 8 % | 1.06 | Within healthy range | Healthy (0.71) | Declines to 0.25 over 120 s |
 
-The ratios of the physics come from the model's equations and agree with the values the stream reports, to the precision shown. The narrowing after the stent is the lesion multiplied by one minus the effectiveness.
+The ratios of the physics come from the model's equations and agree with the values the stream reports, to the precision shown. The narrowing after the stent is the lesion multiplied by one minus the effectiveness. The values in Table 8.5 come from the streamed runs of 2026-10-13 (Section 7.3). The companion figures of Patients A and D, captured on 16 October 2026, agree with them.
 
-Patient A is the reference case for a well-deployed stent. Its narrowing after the stent is 4 %, the pressure drop is 1.03 times the healthy reference, and the status is within the healthy range. The classifier agrees, with a healthy class at 0.89 confidence. Fig. 8.3 shows the patient list, where this status appears as a badge on each card. Fig. 8.4 shows Patient A's monitoring view, with the stented vessel and the healthy reference drawn on one scale. The stented vessel looks almost identical to the reference, which is what a 4 % residual narrowing should look like.
+Patient A is the reference case for a well-deployed stent. Its narrowing after the stent is 4 %, the pressure drop is 1.03 times the healthy reference, and the status is within the healthy range. The classifier agrees, with a healthy class at 0.89 confidence. Fig. 8.3 shows the patient list, where this status appears as a badge on each card. Fig. 8.4 shows Patient A's monitoring view. The vessel drawings lie below the part of the page that Fig. 8.4a shows; the comparison view in Fig. 8.4b reports a 92.2 % lumen area and a stable trend.
 
-Fig. 8.3 is the patient list. Each card shows the physics status as a coloured badge with the pressure-drop ratio, and Patient E carries a PROGRESSIVE tag, which marks it as the patient whose stent declines during monitoring.
+Fig. 8.3 is the patient list. Each card shows the physics status as a coloured badge with the pressure-drop ratio, and Patient E carries a PROGRESSIVE tag, which marks it as the patient whose stent declines during monitoring. The list is shown after the model has been loaded by a first monitoring run, because the status strip reports the model as not loaded until then (Section 4.6.6).
 
 ![Fig. 8.3](../figures/fig_01_patient_list.png)
 
-*Fig. 8.3 Patient list with status badges and the PROGRESSIVE tag.*
-
-Fig. 8.4 shows Patient A, with the vessels in the upper part and, in the comparison view, the readings and the classifier. The vessels are drawn at one shared scale, so the stented vessel can be compared directly with the reference. The comparison view reports a stable trend and the lumen area as 92.2 % of the healthy reference.
+*Fig. 8.3 Patient list with status badges and the PROGRESSIVE tag. The cards show the starting status of each patient.*
 
 ![Fig. 8.4](../figures/fig_02_patient_a_monitoring.png)
 
-*Fig. 8.4 Patient A monitoring: the stented vessel tracks the healthy reference (a: vessels).*
+*Fig. 8.4 Patient A monitoring about 5 s into the run: header, status and deviation chart (a).*
 
-![Fig. 8.4b](../figures/fig_02b_patient_a_monitoring_comparison.png)
+![Fig. 8.4b](../figures/fig_02_patient_a_monitoring_comparison.png)
 
-*Fig. 8.4b Patient A monitoring: comparison panel (b).*
+*Fig. 8.4b Patient A monitoring about 5 s into the run: comparison panel, with the lumen at 92.2 % of healthy, a stable trend, and the classifier at healthy, 89.0 % (b).*
 
-Patient B has a 12 % residual narrowing. Its pressure-drop ratio of 1.10 places it just above the 1.08 threshold, so the physics says deviating. The classifier, however, says healthy at 0.68 confidence. Its label is mild, because 12 % is above the 10 % boundary. Patient B is the clearest case of the two methods disagreeing, and Section 8.4 discusses it. No figure of Patient B's monitoring is included, because the disagreement is shown in the comparison panel of Patient E in Fig. 8.7b.
+Patient B has a 12 % residual narrowing. Its pressure-drop ratio of 1.10 places it just above the 1.08 threshold, so the physics says deviating. The classifier, however, says healthy at 0.68 confidence. Its label is mild, because 12 % is above the 10 % boundary. Patient B is the clearest case of the two methods disagreeing, and Section 8.5 discusses it. No figure of Patient B's monitoring is included, because the disagreement is shown in the comparison panel of Patient E in Fig. 8.7b.
 
 Patient C, with 32 % residual narrowing and a ratio of 1.55, is a clear deviating case. The classifier agrees, and reports mild with 0.98 confidence. The two methods are on the same side of the boundary, and no note of disagreement appears.
 
-Patient D is the failing stent, with 56 % residual narrowing. Its ratio is 4.85, which is significantly deviating. The classifier reports moderate with full confidence after its first window. Fig. 8.5 shows the monitoring view at the first second of the run, when the classifier is still warming up, so the classifier panel reads "warming up" in that image. The comparison view shows the lumen at 19.4 % of the healthy area and the velocity at the narrowing at 5.17 times the healthy value. Because the lumen area falls as the square of the remaining radius, the velocity at the narrowing rises by the inverse of that area ratio, which is the 5.17 times reported.
+Patient D is the failing stent, with 56 % residual narrowing. Its ratio is 4.85, which is significantly deviating. Fig. 8.5 shows the monitoring view five seconds into the run. The classifier reports moderate with full confidence in that capture, so its panel already shows the class. The comparison view in Fig. 8.5b reports the lumen at 19.4 % of the healthy area and the velocity at the narrowing at 5.17 times the healthy value. Because the lumen area falls as the square of the remaining radius, the velocity at the narrowing rises by the inverse of that area ratio, which is the 5.17 times reported.
 
 ![Fig. 8.5](../figures/fig_03_patient_d_monitoring.png)
 
-*Fig. 8.5 Patient D monitoring: the failing stent at 56 % narrowing (a: vessels).*
+*Fig. 8.5 Patient D monitoring at 00:05: significantly deviating, with the failing stent at 56 % narrowing (a).*
 
-![Fig. 8.5b](../figures/fig_03b_patient_d_monitoring_comparison.png)
+![Fig. 8.5b](../figures/fig_03_patient_d_monitoring_comparison.png)
 
-*Fig. 8.5b Patient D monitoring: significantly deviating, with the pressure drop 4.85 times the reference (b: comparison). The classifier is still warming up at this moment.*
+*Fig. 8.5b Patient D monitoring at 00:05: pressure drop 4.85 times the reference, lumen at 19.4 % of healthy, velocity at the narrowing 5.17 times the healthy value, and the classifier at moderate, 100 % (b).*
 
 ## 8.3 Patient E timeline
 
-Patient E starts within the healthy range, with an 8 % residual narrowing, and its stent effectiveness falls from 0.90 to 0.25 over 120 s on the sigmoid shape. The residual narrowing therefore rises to 60 %. Table 8.6 gives the state of the monitor at fixed times, taken from a streamed run of 150 s made on 2026-10-13 (Section 7.3). The status changes and trend warnings are the events the system recorded during that run.
+Patient E starts within the healthy range, with an 8 % residual narrowing, and its stent effectiveness falls from 0.90 to 0.25 over 120 s on the sigmoid shape. The residual narrowing therefore rises to 60 %. Table 8.6 gives the state of the monitor at fixed times, taken from a streamed run of 150 s made on 2026-10-13 (Section 7.3). The status changes and trend warnings are the events the system recorded during that run. The reference times of the two status changes are 24.65 s and 77.40 s, and these are the times used in the captions and the text of this report.
 
 *Table 8.6 Patient E timeline from the 150 s run on 2026-10-13.*
 
@@ -135,49 +135,114 @@ Patient E starts within the healthy range, with an 8 % residual narrowing, and i
 
 Four events shape the run. The first trend warning, at 20.6 s, says that a straight-line extrapolation of the trend crosses the 1.08 threshold in about 6 s. The status then changes to deviating at 24.65 s, with the residual narrowing near 10 %, so the warning was correct in direction and slightly early in time. The second trend warning, at 63.8 s, estimates 28 s to the 3.25 threshold, and the status changes to significantly deviating 13.6 s later, at 77.40 s. The classifier changes from healthy to mild at 40.5 s, about 16 s after the first status change, and from mild to moderate at about 77 s, a few tenths of a second before the physics status changes.
 
-The screenshots show the same run at the moments named in their captions. Each screenshot was checked against its caption before it was included.
+Live runs differ from the reference run by a few hundredths of a second. The stream is paced against the wall clock, and each run shifts the frame times by about one frame of 0.04 s. In the capture of 16 October 2026 the first banner read 24.60 s and the second 77.40 s, and the status changes fell in the same order. The reference times are the ones quoted throughout the report.
 
-Fig. 8.6 shows the monitor at 00:10. The stented vessel has 8.5 % narrowing and is tightening, the status is within the healthy range, and the trend is stable. The healthy reference is drawn beside it, unnarrowed. Fig. 8.6b, the comparison view at 00:11, confirms the status and the stable trend, with the classifier reporting healthy at 71 % confidence. The lower chart of that view has one flattened beat near 8 s. The stream delivers every frame at that point, so the flat beat is a capture artifact of the screenshot and not a data gap, as noted in the figure register.
+Fig. 8.6 shows the monitor at 00:10. The stented vessel has 8.5 % narrowing and is tightening, the status is within the healthy range, and the trend is stable. Fig. 8.6b, the comparison view at 00:11, confirms the status and the stable trend, with the lumen at 83.7 % of healthy and the classifier reporting healthy at 71.3 % confidence.
 
 ![Fig. 8.6](../figures/fig_04_patient_e_0010.png)
 
-*Fig. 8.6 Patient E at 00:10: within the healthy range, trend stable (a: vessels).*
+*Fig. 8.6 Patient E at 00:10: within the healthy range, trend stable (a).*
 
-![Fig. 8.6b](../figures/fig_04b_patient_e_0010_comparison.png)
+![Fig. 8.6b](../figures/fig_04_patient_e_0010_comparison.png)
 
-*Fig. 8.6b Patient E at 00:10: comparison panel, within the healthy range and trend stable (b). The lower chart shows a one-beat capture artifact near 8 s.*
+*Fig. 8.6b Patient E at 00:11: comparison panel, within the healthy range, 8.5 % narrowing, and trend stable (b).*
 
-Fig. 8.7 shows the first banner at 00:30. The banner reports the change from within the healthy range to deviating at simulated time 24.65 s, and it remains until dismissed. The vessels show the narrowing at about 12 %. Fig. 8.7b, the comparison view at 00:31, shows the physics status as deviating while the classifier still says healthy at 68 % confidence. The panel shows a note that the two methods disagree and links to the limitation (Section 8.4).
+Fig. 8.7 shows the first banner at 00:30. The banner reports the change from within the healthy range to deviating at simulated time 24.60 s in this capture (24.65 s in the reference run), and it remains until dismissed. Fig. 8.7b, the comparison view at 00:31, shows the narrowing at 12.0 % and the physics status as deviating, while the classifier still says healthy at 67.7 % confidence. The panel shows a note that the two methods disagree and links to the limitation (Section 8.5).
 
 ![Fig. 8.7](../figures/fig_05_patient_e_0030_first_banner.png)
 
-*Fig. 8.7 Patient E at 00:30: first banner, within the healthy range to deviating at 24.65 s (a: vessels).*
+*Fig. 8.7 Patient E at 00:30: first banner, within the healthy range to deviating at 24.60 s in this capture (24.65 s in the reference run) (a).*
 
-![Fig. 8.7b](../figures/fig_05b_patient_e_0030_first_banner_comparison.png)
+![Fig. 8.7b](../figures/fig_05_patient_e_0030_first_banner_comparison.png)
 
-*Fig. 8.7b Patient E at 00:31: comparison panel, with the disagreement note (b).*
+*Fig. 8.7b Patient E at 00:31: comparison panel, with 12.0 % narrowing, the disagreement note, and the classifier at healthy, 67.7 % (b).*
 
-Fig. 8.8 shows the second banner at 01:20. It reports the change from deviating to significantly deviating at simulated time 77.40 s. The stented vessel is now at 52 % narrowing and the minimum lumen is about 1.9 mm, against 4.0 mm in the reference. Fig. 8.8b, the comparison view at 01:21, shows significantly deviating on the physics and moderate on the classifier, so the two methods now agree.
+Fig. 8.8 shows the second banner at 01:20. It reports the change from deviating to significantly deviating at simulated time 77.40 s, and the first banner is still listed beneath it. Fig. 8.8b, the comparison view at 01:21, shows 52.3 % narrowing, a lumen at 22.7 % of the healthy area (about 1.9 mm against 4.0 mm in diameter), a pressure-drop ratio of 3.75, and significantly deviating on the physics and moderate on the classifier at 99.7 % confidence, so the two methods now agree.
 
 ![Fig. 8.8](../figures/fig_06_patient_e_0120_second_banner.png)
 
-*Fig. 8.8 Patient E at 01:20: second banner, deviating to significantly deviating at 77.40 s (a: vessels).*
+*Fig. 8.8 Patient E at 01:20: second banner, deviating to significantly deviating at 77.40 s (a).*
 
-![Fig. 8.8b](../figures/fig_06b_patient_e_0120_second_banner_comparison.png)
+![Fig. 8.8b](../figures/fig_06_patient_e_0120_second_banner_comparison.png)
 
-*Fig. 8.8b Patient E at 01:21: comparison panel, significantly deviating and moderate (b).*
+*Fig. 8.8b Patient E at 01:21: comparison panel, 52.3 % narrowing, significantly deviating and moderate (b).*
 
-Fig. 8.9 shows the monitor at 02:00, when the progression has reached its final value. The progression line reads "narrowing 60.0 %, final value, holding", and the vessel is drawn at that narrowing. Fig. 8.9b, at 02:02, shows the comparison panel with the same status and the classifier at moderate. The trend line in that panel still reads rising, at 0.0196 per second over the last 10 s, because the ratio is still approaching its final value. By 150 s the trend reads stable, as Table 8.6 shows.
+Fig. 8.9 shows the monitor at 02:00, when the progression has reached its final value. Fig. 8.9b, at 02:02, shows the comparison panel with the narrowing at 60.0 %, the progression line reading "final value reached, holding", a pressure-drop ratio of 6.71, the lumen at 16.0 % of healthy, and the classifier at moderate, 100 %. The trend line in that panel still reads rising, at 0.0223 per second over the last 10 s, because the ratio is still approaching its final value. By 150 s the trend reads stable, as Table 8.6 shows.
 
 ![Fig. 8.9](../figures/fig_07_patient_e_0200_holding.png)
 
-*Fig. 8.9 Patient E at 02:00: final value reached, holding at 60 % narrowing (a: vessels).*
+*Fig. 8.9 Patient E at 02:00: final value reached, holding at 60 % narrowing (a).*
 
-![Fig. 8.9b](../figures/fig_07b_patient_e_0200_holding_comparison.png)
+![Fig. 8.9b](../figures/fig_07_patient_e_0200_holding_comparison.png)
 
-*Fig. 8.9b Patient E at 02:02: comparison panel, significantly deviating and moderate, with the trend still rising as the ratio settles (b).*
+*Fig. 8.9b Patient E at 02:02: comparison panel, 60.0 % narrowing, significantly deviating and moderate, with the trend still rising as the ratio settles (b).*
 
-## 8.4 Discussion: the healthy and mild boundary
+## 8.4 The ward
+
+The ward monitors all seven patients at once, with one tile for each patient and one alarm bar for all active alarms (Section 4.6.9). This section reports three things: the alarm timeline of a full run, the acknowledgement of an alarm, and the load that seven patients place on the backend, measured before and after the batching of the classifier windows (Section 6.3.11).
+
+### 8.4.1 Alarm timeline
+
+Table 8.7 gives the alarm timeline of a full ward run. The reference column gives the times supplied with the project brief. The measured column gives the times recorded in the events table by a 120 s run of the ward on 16 October 2026, measured from the moment the ward started. Both runs raised the same alarms in the same order.
+
+*Table 8.7 Ward alarm timeline, seconds from ward start.*
+
+| Patient | Alarm | Reference time (s) | Measured, 16 October run (s) | Cause |
+|---|---|---|---|---|
+| D, failing stent | Critical raised | 0 | 0.49 | Significantly deviating at ward start |
+| B, typical stent | Warning raised | 0 | 0.48 | Deviating at ward start |
+| C, under-expanded stent | Warning raised | 0 | 0.49 | Deviating at ward start |
+| G, rapid failure | Warning raised | 8.5 | 8.93 | From within healthy range to deviating |
+| E, progressive restenosis | Warning raised | 24.7 | 25.02 | From within healthy range to deviating |
+| F, slow restenosis | Warning raised | 46.2 | 46.62 | From within healthy range to deviating |
+| G, rapid failure | Warning cleared (escalated); critical raised | 57.4 | 57.78 and 57.79 | From deviating to significantly deviating |
+| E, progressive restenosis | Warning cleared (escalated); critical raised | 77.6 | 77.74 and 77.75 | From deviating to significantly deviating |
+| All | All cleared | — | 120.8 to 120.9 | Ward stopped |
+
+The measured times agree with the reference times to within 0.5 s. The difference has two sources. The ward reads each patient's latest frame every 0.25 s, so an alarm is raised on the first read after the status changes, and the stream itself is paced against the wall clock. A reading of the same timeline in the two runs therefore agrees to the scale of the ward's own tick, and not to the scale of a single frame. The alarm order, the causes and the number of alarms are the same in both.
+
+Fig. 8.10 shows the ward about 30 seconds after it started, with all seven tiles and an alarm bar of five active alarms: the critical alarm for Patient D and the warnings for Patients B and C, raised at start, and the warnings for Patients G and E, raised later. The critical alarm for Patient D is still unacknowledged at this moment. Each tile shows the status, the narrowing, the classifier's class and the trend, and each sparkline shows the pressure-drop ratio over the last minute.
+
+![Fig. 8.10](../figures/fig_ward_30s_seven_patients.png)
+
+*Fig. 8.10 The ward about 30 s after it started, with seven patients monitored and the alarm bar listing five active alarms, including the unacknowledged critical alarm for Patient D.*
+
+### 8.4.2 Unacknowledged and acknowledged alarms
+
+Fig. 8.11 shows the ward about one and a half seconds after it started. The critical alarm for Patient D is raised and unacknowledged, its tile carries the critical label, and the alarm bar holds the critical entry above the two warnings for Patients B and C, which were raised at start from their deviating status. The classifier has not yet reported for most patients, so their flow class shows "--".
+
+![Fig. 8.11](../figures/fig_ward_critical_unacknowledged.png)
+
+*Fig. 8.11 The ward at ward start plus 1.5 s: the critical alarm for Patient D is unacknowledged, and the two warnings for Patients B and C were raised at start.*
+
+Fig. 8.12 shows the same ward after the acknowledge control of Patient D's critical alarm has been used. The alarm is marked as acknowledged, it stays in the alarm bar, and the tile reads "critical, acknowledged". Its sound stops, and the alarm remains on screen while the condition lasts. The acknowledgement is recorded as an event (Section 5.8). The four alarms that remain unacknowledged keep their controls.
+
+![Fig. 8.12](../figures/fig_ward_acknowledged.png)
+
+*Fig. 8.12 The ward after the critical alarm for Patient D was acknowledged. The alarm stays on screen and is marked acknowledged; the other alarms are unchanged.*
+
+The acknowledgement behaviour is also checked by the automated tests. The tests `test_acknowledged_alarm_stays_visible_while_the_condition_lasts` and `test_worsening_raises_a_new_critical_even_after_the_warning_was_acknowledged` check that an acknowledged alarm stays active while its condition lasts and that a worsening raises a new alarm (Section 7.4).
+
+### 8.4.3 Load with seven patients
+
+The ward's load was measured with the same script on the same laptop, once for the code before the batching change and once for the code after it, each for 120 s with seven patients and a ward viewer connected. The measurement is kept with the report (Appendix D). Table 8.8 gives the CPU load as a percentage of one core and the prediction gaps. Two runs of each version were made, because the load on the laptop varied between runs.
+
+*Table 8.8 Ward load over 120 s, seven patients, one viewer. CPU is the process CPU time as a percentage of one core.*
+
+| Run | Code | CPU (% of one core) | Windows scored per patient | Mean gap between predictions (s) | Longest gap (s) |
+|---|---|---|---|---|---|
+| 1 | Before batching | 121 | 97 to 103 | 1.12 to 1.20 | 2.11 |
+| 2 | Before batching | 107 | 145 | 0.80 to 0.81 | 1.52 |
+| 3 | After batching | 66 | 146 | 0.80 | 1.18 |
+| 4 | After batching | 43 | 146 | 0.80 | 1.20 |
+
+The batched code cut the processor load in both runs for which the comparison is made, from 121 % and 107 % of one core to 66 % and 43 %. Every patient's predictions were updated for every window in the batched runs, at 146 windows in 120 s, which is one window about every 0.8 s, with the longest gap between predictions at 1.2 s or less.
+
+The before-batching runs do not agree with each other. In run 1 some windows were skipped, because a window was not scored while the previous scoring thread was still busy, and the windows per patient were 97 to 103 with gaps of up to 2.1 s. In run 2 the same code scored every window, and its gaps matched the batched runs. The skipping therefore depends on the load on the machine and not on the code alone. The batching removes the cause of the skipping, since a tick scores all the windows of the ward in one call, but the measurements here do not show that the skipping occurred on every run. The claim in this report is the reduction in processor load, which all four runs show. The reduction in the longest prediction gap is shown only by run 1.
+
+The four runs are the complete set made for this report. The processor load is expected to grow with the number of patients, as Section 9.1 notes. The report measures seven patients only.
+
+## 8.5 Discussion: the healthy and mild boundary
 
 All of the classifier's test error lies in one place. Of the 387 test windows, 30 are wrong, and every one of them is a confusion between the healthy and mild classes (Table 8.3). The moderate and severe classes are separated without error. This is expected from the labels. The healthy and mild classes meet at a 10 % narrowing, and between about 9 % and 11 % the signal of one class is close to the signal of the other. A window near the boundary can be classified either way. This report does not measure which features decide the choice.
 

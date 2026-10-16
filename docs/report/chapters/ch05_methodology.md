@@ -1,6 +1,6 @@
 # Chapter 5 — Methodology
 
-This chapter sets out the method in the order in which it is applied. Section 5.1 gives the physical model and its assumptions. Section 5.2 describes how the labelled dataset is generated and split. Section 5.3 describes the classifier and the protocol that selected it. Section 5.4 defines the healthy reference and the pressure-drop ratio that the monitor compares against it. Section 5.5 describes how a session is streamed, and Section 5.6 describes the prescribed progression and the trend estimate. Every equation is numbered in order of appearance, and every symbol is defined immediately after the equation in which it first appears.
+This chapter sets out the method in the order in which it is applied. Section 5.1 gives the physical model and its assumptions. Section 5.2 describes how the labelled dataset is generated and split. Section 5.3 describes the classifier and the protocol that selected it. Section 5.4 defines the healthy reference and the pressure-drop ratio that the monitor compares against it. Section 5.5 describes how a session is streamed, Section 5.6 describes the prescribed progression and the trend estimate, Section 5.7 describes the blood-flow visualisation, and Section 5.8 gives the rules of the ward alarms. Every equation is numbered in order of appearance, and every symbol is defined immediately after the equation in which it first appears.
 
 ## 5.1 Physics model
 
@@ -335,3 +335,60 @@ Table 5.6 collects the constants that govern the progression, the trend and the 
 | Loop length | 10 cycles, 8.0 s, from $t = 1.6$ s | Continuous replay (5.19) |
 
 The time scale of the progression is compressed. The demonstration covers 120 s, whereas in-stent restenosis develops over months after the procedure [5], [6]. As an illustration only, if the process took three months, which is about $7.8 \times 10^{6}$ s, the demonstration would run about 65,000 times faster than the process it represents. The schedule is therefore a device for showing the status changes and the trend on screen, and it does not describe the biology, the rate or the timing of restenosis in a patient.
+
+## 5.7 Blood-flow visualisation
+
+The vessel view can show the blood flow as moving particles inside the lumen. The particles are a picture of the flow the model already computes, so the drawing must not show a speed that the model does not have. The model is zero-dimensional and has no velocity field, so the only speed it defines is the mean speed of a cross-section. Under conservation of mass, a flow $Q$ passing through a section of lumen radius $r$ has a mean speed
+
+$$
+v = \frac{Q}{\pi r^{2}} \qquad (5.27)
+$$
+
+where $v$ is the mean cross-section speed (m/s), $Q$ is the flow (m³/s) and $r$ is the local lumen radius (m). Equation (5.27) is the continuity relation of Equation (5.9) written for any section along the vessel, not only the healthy one and the narrowing. The display converts the units to millilitres per second and millimetres, so that $v$ is shown in millimetres per second.
+
+The particles are placed along the vessel length. A particle at fraction $s$ of the length moves forward at a speed set by the mean speed at that section, with the time scale of the animation,
+
+$$
+\frac{\mathrm{d}s}{\mathrm{d}t} = \frac{v(s)}{\kappa\,L} \qquad (5.28)
+$$
+
+where $s$ is the fraction of the vessel length (from 0 to 1), $L$ is the vessel length (m), and $\kappa = 10$ is the time factor of the animation. The factor slows the animation by ten times relative to simulated time, for both vessels at once, so that the healthy vessel and the stented vessel move at the same relative rate and can be compared. The particles are counted at 160 per vessel, a fixed number, so the work per frame does not grow with the run.
+
+The speed depends only on the section. Each particle also has a lateral position across the lumen, kept inside the wall at no more than 0.8 of the local radius, and the lateral position does not change its speed. The drawing therefore shows one mean speed for each section, not a parabolic or any other velocity profile. The particles are shaded brighter where the mean speed is higher, and the shading is a secondary cue. This is the honest reading of a zero-dimensional model: it gives a speed for each section and says nothing about how the speed varies across the lumen or in time within one beat.
+
+The consequence for the narrowing is direct. Patient D has a lumen area of 19.4 % of the healthy area (Section 8.2), so at the same flow the mean speed at the narrowing is about 5.2 times the healthy value. In the animation the particles pass the narrowing about five times faster than the healthy vessel. The particles are not blood cells, and the animation has no physical meaning beyond the mean speed in equation (5.27).
+
+Fig. 5.3 shows the view for Patient D, with the stented vessel above the healthy reference, both drawn at one shared scale. The particles in the narrowing move faster than those in the healthy vessel, as equation (5.27) requires, and the caption under each vessel gives the rule that was used.
+
+![Fig. 5.3](../figures/fig_blood_flow_patient_d.png)
+
+*Fig. 5.3 Blood-flow view of Patient D, 16 October 2026: stented vessel with 56 % narrowing (above) and healthy reference (below), schematic and not to scale. The flow animation is slowed ten times for visibility; speed = flow ÷ local area (equation 5.27).*
+
+## 5.8 Alarm logic
+
+The ward raises alarms from the comparison status of each of its seven patients. The rules are fixed and are written in the header of the alarm engine, so that a reader can check them against the code. There are two levels. A **warning** is raised for the deviating status. A **critical** alarm is raised for the significantly deviating status. Nothing is raised for the within-healthy-range status. The engine holds at most one active alarm for each patient.
+
+The engine decides each change from the previous status of the patient and the new one. Table 5.7 gives the transitions. The alarm is recorded in the events table at each change, with its level, its cause and its time, and the alarm is shown in the ward until it is cleared.
+
+*Table 5.7 Alarm transitions of the ward engine.*
+
+| Change of status | Action on the alarm | Clear reason recorded | Cause recorded on a new alarm | Sound |
+|---|---|---|---|---|
+| Ward start, patient already deviating | Raise a warning | — | "Deviating at ward start" | One chime |
+| Ward start, patient already significantly deviating | Raise a critical alarm | — | "Significantly deviating at ward start" | Urgent tone until acknowledged |
+| Within healthy range to deviating | Raise a warning | — | "from within healthy range to deviating" | One chime |
+| Deviating to significantly deviating | Clear the warning, raise a critical alarm | escalated | "from deviating to significantly deviating" | Urgent tone until acknowledged |
+| Significantly deviating to deviating | Clear the critical alarm, raise a warning for the remaining condition | improved | "from significantly deviating to deviating" | One chime |
+| Deviating or significantly deviating to within healthy range | Clear the alarm | returned to healthy range | — | None |
+| Any state, ward stopped | Clear every alarm | ward stopped | — | None |
+| Any active alarm, user acknowledges | Mark acknowledged; it stays on screen while its condition lasts | — | — | The sound for this alarm stops |
+
+Three rules make the table safe to read at a glance.
+
+1. **A worsening is always a new alarm.** When a warning becomes critical, the warning is cleared as escalated and a new critical alarm is raised, even if the warning had been acknowledged. Its new identifier means that the sound plays again, so a user who acknowledged the warning is not left without a sound for the more serious condition.
+2. **An acknowledgement only stops the sound.** An acknowledged alarm stays in the alarm bar and on the tile for as long as the condition lasts. It is removed only when the condition clears, so a user cannot make a deviating patient disappear from the ward by acknowledging it.
+3. **The ward start states the situation.** A patient that is already outside the healthy range when the ward starts is not reported as a change. Its alarm carries the words "at ward start", so the event history says that the alarm was found, not that the patient changed.
+
+The silence control is not part of the engine. It is in the browser, and it mutes sound for two minutes, with a visible countdown, so that a user can stop the tone while the alarms stay on screen (Section 4.6.9). It records no event, because the backend does not know it has happened. Acknowledgement is the only user action that is recorded in the events table.
+
+The thresholds are the same as the single-patient status thresholds of Section 5.4. An alarm therefore says that the simulated comparison has left the healthy range, and it has the same limits as that comparison. The alarms are simulated and are not a clinical alarm system.

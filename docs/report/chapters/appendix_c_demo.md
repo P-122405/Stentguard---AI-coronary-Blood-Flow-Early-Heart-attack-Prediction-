@@ -5,9 +5,9 @@ This appendix gives the steps for presenting the monitoring dashboard live, in a
 ## C.1 Part 1: start and seed (before the audience arrives)
 
 1. **Start the application.** Run the start script for the platform (Section B.1). The launcher prints one line for each step, and the browser opens the dashboard at http://127.0.0.1:8000. The first run takes several minutes, and later runs are quick.
-2. **Check the dashboard.** The disclaimer banner, the status strip and the Patients list with five cards should be visible. Each card shows a status badge, with the ratio against the healthy reference: within healthy range for Patients A and E at their start, deviating for Patient B, deviating for Patient C, and significantly deviating for Patient D. Patient E carries a PROGRESSIVE tag.
+2. **Check the dashboard.** The disclaimer banner, the status strip and the Patients list with seven cards should be visible. Each card shows a status badge, with the ratio against the healthy reference: within healthy range for Patients A, E, F and G at their start, deviating for Patient B, deviating for Patient C, and significantly deviating for Patient D. Patients E, F and G carry a PROGRESSIVE tag. If the status strip says the model is not loaded, start any patient once: the model loads on the first monitoring run.
 
-Say: five synthetic patients, all with the same 80 % lesion and a deployed stent. Patients A to D differ in how well the stent opened the artery, and Patient E's stent will re-narrow during monitoring. Nothing shown is a real patient or a measurement.
+Say: seven synthetic patients, all with the same 80 % lesion and a deployed stent. Patients A to D differ in how well the stent opened the artery, and Patients E, F and G have stents that re-narrow during monitoring, each at its own speed. Nothing shown is a real patient or a measurement.
 
 ## C.2 Part 2: Patient A tracks the healthy reference
 
@@ -69,6 +69,8 @@ Say: the schedule has finished, with 60 % narrowing and a pressure drop nearly s
 Say: stopping, or closing the page, ends the stream and the recorded session.
 
 ## C.5 Part 5: closing
+
+The optional ward view comes before the closing. Its steps are in `docs/demo_script.md` (W1 to W3). The ward starts one monitoring session for each of the seven patients, raises the alarms of Section 5.8 at once for Patients B, C and D, and shows an acknowledged alarm that stays on screen.
 
 12. **Summarise.** Scroll to the top and point at the disclaimer.
 

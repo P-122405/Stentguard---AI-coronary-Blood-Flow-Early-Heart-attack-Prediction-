@@ -168,7 +168,7 @@ The claims about the cited papers were checked against the verification log in
 | ≥ 3.11, ≥ 0.110, ≥ 0.27, ≥ 2.6, ≥ 2.2, ≥ 1.4, ≥ 1.26, ≥ 15.0, ≥ 1.3, ≥ 6.0, ≥ 8.0, ≥ 0.23, ≥ 0.27, ≥ 6.98 | minimum Python versions | `pyproject.toml` |
 | ^18.3.1, ^5.5.3, ^5.4.0, ^2.1.8, ^16.0.1, ^25.0.1 | frontend minimum ranges | `frontend/package.json` |
 | 18.3.1, 5.9.3, 5.4.21, 2.1.9, 16.3.2, 25.0.1 | installed frontend versions | `frontend/node_modules/*/package.json`, read on 2026-10-13 |
-| 33 routes (32 HTTP, 1 WebSocket) | route count | application's registered routes, listed on 2026-10-13 from the OpenAPI schema and the WebSocket router (`backend/app/main.py`; `backend/app/api/*.py`) |
+| 39 routes (37 HTTP, 2 WebSocket) | route count | application's registered routes, listed on 2026-10-13 from the OpenAPI schema and the WebSocket router (`backend/app/main.py`; `backend/app/api/*.py`) |
 | 1,694; 395 | test counts | `pytest` and `npm test` runs of 2026-10-13 |
 | 25 Hz; 40 ms | emit rate and interval | `backend/app/services/simulation_stream.py` (`BACKEND_EMIT_HZ`) |
 | 1 percentage point | largest step | `backend/app/services/progression.py` (`MAX_STEP_PP`) |
@@ -177,7 +177,7 @@ The claims about the cited papers were checked against the verification log in
 | 1.0 s | measurement interval | `backend/app/services/simulation_stream.py` (`MEASUREMENT_RECORD_INTERVAL_S`) |
 | 400 points | trace bound | `frontend/src/hooks/useSessionTrace.ts` (`MAX_TRACE_POINTS`) |
 | 3.12.3 | second Python version said to give identical metrics | `docs/ml_methodology.md` §9 and `experiments/exp_0.1.0_random_forest_v1/manifest.json`; documented, not re-run for this report |
-| five | demonstration patients | `scripts/seed_demo_patients.py` (`DEMO_PATIENTS`) |
+| seven | demonstration patients | `scripts/seed_demo_patients.py` (`DEMO_PATIENTS`) |
 
 ### Tests named in Chapter 3
 

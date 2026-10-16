@@ -42,8 +42,8 @@ Each number used in Chapters 9 and 10, the abstract and the front matter, with i
 | Patient E stent effectiveness | 0.90 to 0.25 over 120 s, sigmoid | Chapter 8, Section 8.3 |
 | Patient E residual narrowing at end | 60.0 % | Table 8.6 (120 s) |
 | Patient E ratio at 10 s and 120 s | 1.063 and 6.706 | Table 8.6 |
-| Status change to deviating | 24.65 s (live banner displays 24.6 s, see Part A note) | Table 8.6; live banner read 00:24 (24.6 s) |
-| Status change to significantly deviating | 77.40 s | Table 8.6; live banner read 01:17 (77.4 s) |
+| Status change to deviating | 24.65 s (reference run); 24.60 s in the 16 October capture | Table 8.6; banner of the 16 October capture |
+| Status change to significantly deviating | 77.40 s | Table 8.6; banner of the 16 October capture reads 01:17 (77.40 s) |
 | Trend warning at 20.6 s | 6 s to the 1.08 threshold, so predicted crossing near 26.6 s | Table 8.6 |
 | Trend warning at 63.8 s | 28 s to the 3.25 threshold, so predicted crossing near 91.8 s | Table 8.6 |
 | Live stream check | 90.88 s of simulated time reached | Live dashboard, 2026-10-14 |

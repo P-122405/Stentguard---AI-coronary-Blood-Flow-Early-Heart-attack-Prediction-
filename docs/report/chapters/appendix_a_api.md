@@ -43,8 +43,14 @@ Table A.1 lists every route. Routes for the simulation and the monitoring sessio
 | GET | /monitoring/sessions/{session_id}/measurements/recent | Retrieve the most recent N measurements, in chronological order |
 | GET | /monitoring/sessions/{session_id}/predictions | Retrieve the classifier prediction history for one session |
 | GET | /monitoring/sessions/{session_id}/events | Retrieve the event history for one session |
+| POST | /ward/start | Start monitoring every patient with a deployed stent (seven patients in the demonstration) |
+| POST | /ward/stop | Stop every ward patient and clear the active alarms |
+| GET | /ward/status | Whether the ward is running, when it started, how many patients it monitors and how many viewers are connected |
+| GET | /ward/snapshot | The current ward summary, in the same shape as the ward stream |
+| POST | /ward/alarms/{alarm_id}/acknowledge | Acknowledge one active alarm; an unknown identifier returns 404 |
+| WS | /ward/stream | Send the ward summary when it changes, about 4 Hz while the ward runs; the ward runs while a viewer is connected and stops after 60 s without one |
 
-The WebSocket route streams the session continuously until the client sends a stop message, the session is stopped through the REST route, or the client disconnects. Closing the page therefore ends the stream.
+The WebSocket route streams the session continuously until the client sends a stop message, the session is stopped through the REST route, or the client disconnects. Closing the page therefore ends the stream. The ward stream has no control messages: the ward is started and stopped through the REST routes above. The ward summary holds one entry for each patient, with the status, the narrowing, the pressure-drop ratio, the classifier output, the trend, the patient's active alarm and a sparkline, together with the list of active alarms, most severe first.
 
 ## A.2 Stream frame
 

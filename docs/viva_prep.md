@@ -17,7 +17,7 @@ A physics model of one vessel segment, a synthetic dataset generator, a Random F
 On the held-out test split, the classifier reaches an accuracy of 0.9225 and a macro-F1 of 0.9242 over 387 feature windows. The live demonstration moves one patient from within the healthy range to significantly deviating, with status changes at 24.65 s and 77.40 s.
 
 **Q5. How big is the software?**
-The automated tests number 1,708 for the backend, simulation and machine-learning code, and 400 for the frontend in 27 test files. All of them pass, and the frontend type check and production build are clean.
+The automated tests number 1,738 for the Python code (backend, simulation, machine learning, integration and scaffold), and 466 for the frontend in 34 test files. All of them pass, and the frontend type check and production build are clean.
 
 **Q6. How do you run it?**
 One command: `start.bat` on Windows, or `./start.sh` on Linux and macOS. The first run installs the packages, builds the frontend, generates the dataset, trains the model and seeds the demonstration patients, and it takes about 5 min 35 s. Later runs take about 6 s.
@@ -140,7 +140,7 @@ REST for setup and queries, and one WebSocket for the live stream. The client se
 In a SQLite file, with nine tables for patients, procedures, vessels, lesions, stents, monitoring sessions, measurements, predictions and events. Simulation sessions, the loaded model and the live stream state are held in memory.
 
 **Q42. How does the single command start the application?**
-The launcher creates a virtual environment, installs the pinned packages from the lock file, builds the frontend if the build is missing or stale, trains the model only if it is missing, seeds the five demonstration patients, starts the backend and opens the browser. It does not modify tracked files.
+The launcher creates a virtual environment, installs the pinned packages from the lock file, builds the frontend if the build is missing or stale, trains the model only if it is missing, seeds the seven demonstration patients, starts the backend and opens the browser. It does not modify tracked files.
 
 **Q43. Why does the backend serve the frontend?**
 So the application runs on one port with one address. The production build is served from the same origin, so there are no cross-origin settings to get wrong, and a page refresh on any path returns the dashboard rather than a 404.
@@ -154,7 +154,7 @@ The physics model, the dataset generator and its leakage checks, the selection p
 ## Testing
 
 **Q46. How is the software tested?**
-In layers: simulation, dataset, machine learning, backend, integration and frontend. There are 1,708 Python tests in the backend, simulation and machine-learning code, and 400 frontend tests in 27 files. All pass.
+In layers: simulation, dataset, machine learning, backend, integration and frontend. There are 1,738 Python tests in the backend, simulation and machine-learning code, and 400 frontend tests in 27 files. All pass.
 
 **Q47. What do the tests check?**
 Behaviour the design states: for example that the dataset split never puts related runs in different splits, that the leakage check raises an error, that the 405 and 404 responses are unchanged, and that the progression step never exceeds one percentage point.
@@ -253,7 +253,7 @@ A warning is a change the user should notice once. A critical alarm is a conditi
 No, and the project says so on screen and in the limitations. The alarms are threshold rules on synthetic patients, with no hysteresis, delay or persistence filter, and no clinical validation. A real alarm system needs that validation, a design that avoids alarm fatigue, and regulatory review, none of which this prototype has.
 
 **H15. How do you know the ward keeps up with seven patients?**
-I measured it. In a 300 s run with all seven patients, each with a stream open, the server used 98% of one CPU core on average. Every patient scored a new window about every 0.8 s, and the longest gap was 1.4 s. The ward viewer alone used 86% of a core. Scoring has no batching, so there was nothing to switch off. The limitations section gives these numbers and the one thing I could not explain, the earlier five-patient figures.
+I measured it, twice before the batching change and twice after, for 120 s each with seven patients and a ward viewer connected. Before batching the server used 107% to 121% of one core. After batching it used 43% to 66%. In the batched runs every window of every patient was scored, one about every 0.8 s, and the longest gap between predictions was 1.2 s. The two runs before batching do not agree on skipped windows: one run skipped about a third of them and the other skipped none, so the skipping depends on the load on the machine. Section 8.4.3 gives all four runs and Section 9.1 gives the limit: seven patients were measured, and no larger ward was.
 
 ## Demo failure recovery
 
@@ -313,8 +313,8 @@ Do:
 - Progression: 152 steps, each at most one percentage point.
 - Stream rate: about 25 frames per second, paced to simulated time. Measured 24.7 and 24.8 per second.
 - Simulator call: 1.4 to 2.1 ms for a 10 s trajectory.
-- Python tests: 1,732 across six folders (simulation 171, datasets 387, ML 304, backend 818, integration 50, scaffold 2). Frontend tests: 466 in 34 files.
-- Ward, seven patients: 300 s run, 8 alarms raised (3 at start, 5 within 78 s), 2 escalations to critical, 1 acknowledged; CPU 98% of one core with streams open, 86% for the ward viewer alone; ML window every 0.8 s, longest gap 1.4 s.
+- Python tests: 1,738 across six folders (simulation 171, datasets 387, ML 304, backend 824, integration 50, scaffold 2). Frontend tests: 466 in 34 files.
+- Ward, seven patients: 120 s runs, two before and two after batching. CPU 107-121% of one core before, 43-66% after; every window scored after batching, longest gap 1.2 s. Alarm timeline in Table 8.7 (16 October 2026 run).
 - First run: 5 min 35 s (measured before the fix). Second run: about 6 s.
 - Python 3.11 or newer; Node.js 24 for the frontend.
 - Database: SQLite, nine tables.

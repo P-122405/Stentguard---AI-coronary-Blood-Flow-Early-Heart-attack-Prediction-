@@ -21,7 +21,7 @@ The script runs five steps in order.
 1. **Python environment.** It creates the virtual environment `.venv` with Python 3.11 or newer, if the folder does not exist, and installs the pinned packages from the lock file `requirements-lock.txt`. The lock file pins every package to the version used in development.
 2. **Frontend build.** It runs `npm install` and `npm run build` in the frontend folder, if the build is missing or older than the frontend source. The built files go to the `frontend/dist` folder, which the backend serves.
 3. **Trained model.** If the trained model is missing, it generates the medium dataset with seed 20260823, and then trains the model. An existing model is never retrained. The generated dataset and the model are regenerable and are not committed to the repository.
-4. **Demonstration patients.** It runs the seed script, which creates the five demonstration patients, Patients A to E. The seed script is idempotent, so running it again creates no duplicates.
+4. **Demonstration patients.** It runs the seed script, which creates the seven demonstration patients, Patients A to G. The seed script is idempotent, so running it again creates no duplicates.
 5. **Backend and browser.** It starts the backend on http://127.0.0.1:8000, waits until the health route answers, and opens the browser.
 
 Requirements: Python 3.11 or newer, and Node.js 24 with npm. On Windows the script finds Python through the `py` launcher or through `python` on the PATH. On Linux and macOS it looks for `python3.11`, `python3` or `python`.

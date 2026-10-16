@@ -41,16 +41,18 @@ D in a second browser tab, if time is short.
   opens `http://127.0.0.1:8000`, which serves the dashboard and the API from
   one port. The seed step lists the patients it created; running it again
   creates no duplicates.
-- **Say:** "Five synthetic patients, all with the same 80% lesion and a
+- **Say:** "Seven synthetic patients, all with the same 80% lesion and a
   deployed stent. A to D differ in how well the stent opened the artery.
-  Patient E's stent will re-narrow during monitoring."
+  Patients E, F and G have stents that re-narrow during monitoring, each at
+  its own speed."
 
 **2. Open the dashboard.**
 - **Do:** The browser opens by itself. If it does not, open
   `http://127.0.0.1:8000`.
 - **Screen:** The disclaimer banner, the status strip (model
-  `random_forest_v1`, dataset `0.1.0`), and the **Patients** list with five
-  cards. Each card has a status badge — **✓ within healthy range (1.03x)**,
+  `random_forest_v1`, dataset `0.1.0`), and the **Patients** list with seven
+  cards. The status strip reports the model as not loaded until the first
+  monitoring run; if it does, start any patient once and return to the list. Each card has a status badge — **✓ within healthy range (1.03x)**,
   **! deviating (1.10x)**, **! deviating (1.55x)**, **!! significantly
   deviating (4.85x)**, and for Patient E **✓ within healthy range
   (1.06x)** under a **PROGRESSIVE** tag and the line "Simulated progression
@@ -210,7 +212,7 @@ from the 2026-10-13 run.
 
 **W1. Open the ward.**
 - **Do:** Click **Ward** in the header.
-- **Screen:** Five patient tiles, the disclaimer "Simulated ward", and an empty alarm bar.
+- **Screen:** Seven patient tiles, the disclaimer "Simulated ward", and an empty alarm bar.
 - **Say:** "This is every stented patient at once, in one simulated ward. It is not a clinical alarm system."
 
 **W2. Start it and watch the alarms.**
@@ -223,7 +225,7 @@ from the 2026-10-13 run.
 - **Screen:** The sound stops and the alarm stays, marked acknowledged. The analysis opens with the note that the ward owns the session; Stop and Pause are disabled.
 - **Say:** "Acknowledging stops the sound, not the alarm. This view joins the ward's own session, so leaving it does not stop the ward."
 
-**Timeline from the measured seven-patient run** (300 s, times from ward start; the run's own events are in the database):
+**Timeline of the reference ward run** (times from ward start). A 120 s run on 16 October 2026 recorded the same alarms in the same order, each within 0.5 s of these times (Table 8.7 of the report):
 - 0.1 s: Patient D critical ("Significantly deviating at ward start"); Patients B and C warnings ("Deviating at ward start").
 - 8.5 s: Patient G warning, from within the healthy range to deviating.
 - 24.7 s: Patient E warning.

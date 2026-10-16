@@ -101,7 +101,7 @@ and machine-learning tests (`tests/`) and 399 frontend tests
   changes.
 - **Patient overview + seeded patients** — `GET /monitoring/patient-overview`
   feeds the dashboard's patient list; `scripts/seed_demo_patients.py`
-  creates five synthetic stented patients, Patient A to Patient E.
+  creates seven synthetic stented patients, Patient A to Patient G.
 - **Simulated progression (time-compressed, synthetic)** — a stent can
   carry an optional progression (final effectiveness, duration 30–3600 s,
   linear or sigmoid). Monitoring such a stent precomputes one simulator run
@@ -229,19 +229,21 @@ python scripts/seed_demo_patients.py --clean-history  # backs up the database to
 Run `--clean-history` before a demo to start with an empty history. It prints
 the row counts before and after, and the backup file it wrote.
 
-This creates five synthetic patients, each with a procedure, a 2.0 mm x
+This creates seven synthetic patients, each with a procedure, a 2.0 mm x
 40 mm LAD vessel, an 80% / 6 mm lesion and a **deployed** stent. Patients
 A to D differ only in stent effectiveness: 0.95 (well deployed, 4%
 residual), 0.85 (12%), 0.60 (under-expanded, 32%) and 0.30 (failing,
 56%). **Patient E - progressive restenosis** starts at 0.90 (8%, within
 the healthy range) and has a simulated progression (time-compressed,
 synthetic): its effectiveness falls to 0.25 (60% narrowing) over 120
-seconds of monitoring, along a sigmoid. On a database seeded before
+seconds of monitoring, along a sigmoid. **Patient F - slow restenosis**
+(0.95 to 0.45 over 300 s, linear) and **Patient G - rapid failure**
+(0.88 to 0.20 over 90 s, sigmoid) have simulated progressions too. On a database seeded before
 Patient E existed, a re-run adds only Patient E; on one seeded with
 Patient E's earlier values (0.85 to 0.25 over 180 s), a re-run updates its
 stent in place. They are marked
 in `patients.notes` so `--reset` never touches any other patient. They
-are named **Patient A** to **Patient D**; a database seeded by an earlier
+are named **Patient A** to **Patient G**; a database seeded by an earlier
 version under the names "Demo A" to "Demo D" is renamed in place on the
 next run (same ids, so history stays attached) rather than duplicated.
 
@@ -259,12 +261,12 @@ started](#getting-started)), open `http://localhost:5173`:
    starts it (which starts the simulation session server-side) and connects
    the live stream. A patient with no vessel or no deployed stent opens with
    the reason shown and **Start Monitoring** disabled.
-3. The analysis view shows the stented patient and the **Healthy reference
-   (simulated)** side by side: two equal columns, each with its live
-   readings (pressure, pressure drop, flow, velocity at the lesion) above its
-   vessel, both vessels at one shared scale. The
-   **Comparison** panel shows the backend's comparison numbers, the
-   overall status and a running elapsed-time clock; the pressure, flow
+3. The analysis view shows the stented patient above and the **Healthy
+   reference (simulated)** below, both vessels drawn at one shared scale.
+   The header carries the overall status, the patient and the elapsed
+   monitoring time, and each vessel has its own readings (pressure, pressure
+   drop, flow, velocity at the lesion). The **Comparison** panel shows the
+   backend's comparison numbers; the pressure, flow
    and velocity-through-the-narrowing charts draw the patient (solid line)
    against the reference (dashed line), and the session-metrics table lists
    patient, healthy reference and difference side by side (pressure, flow,
@@ -277,24 +279,25 @@ started](#getting-started)), open `http://localhost:5173`:
    climb, the comparison panel's **Trend** row shows the rate and a linear
    estimate of the time to the next threshold, and when the status changes
    level a banner appears at the top of the monitor until dismissed. In the
-   2026-10-13 run: *within healthy range* -> *deviating* at 24.6 s (10.3%
-   narrowing), ML healthy -> mild at 40.2 s, a trend warning at 63.8 s, and
-   *significantly deviating* at 77.4 s (50.3% narrowing), each status
-   change with its own banner; the final 60% is reached at 120.6 s and then
-   held.
+   2026-10-13 run: *within healthy range* -> *deviating* at 24.65 s (10.1%
+   narrowing), ML healthy -> mild at 40.5 s, a trend warning at 63.8 s, and
+   *significantly deviating* at 77.40 s (50.3% narrowing), each status
+   change with its own banner; the final 60% is reached at about 120 s and
+   then held.
 5. Monitoring runs continuously, with no time limit, until you click
    **Stop**, go back with **All patients**, or close the page (the backend
    stops a session whose viewer disconnects). The linked
    `MonitoringSession` is stopped too. After a Stop, **Start Monitoring**
    starts the same patient again.
 
-New patients, vessels, lesions and stents can be created in the collapsed
-**Add patient** section at the bottom; they appear in the patient list.
+The dashboard has no form for creating patients, vessels, lesions or stents.
+Those records are created through the API (`POST /patients`, `POST /vessels`,
+`POST /vessels/{id}/lesions`, `POST /vessels/{id}/stents`) or by the seed
+script, and they appear in the patient list.
 
 The scenario presets (`config/scenarios/*.yaml`, `GET /scenarios`,
-`POST /simulation/start`) still exist — dataset generation and the test
-suite depend on them — but the dashboard no longer offers a scenario
-dropdown.
+`POST /simulation/start`) are used by dataset generation and by the test
+suite. The dashboard monitors patients, not presets.
 
 **Via curl** (same flow, backend only — after seeding):
 

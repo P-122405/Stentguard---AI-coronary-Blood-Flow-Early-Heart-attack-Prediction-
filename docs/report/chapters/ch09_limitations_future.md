@@ -1,6 +1,6 @@
 # Chapter 9 — Limitations and Future Work
 
-This chapter states what the project cannot show. Section 9.1 groups the limitations by area and, for each, says what it means for the claims the project can make. Section 9.2 lists only the future work that the project's own design documents already name. Within each group the most consequential limitation comes first. Seven of them bear most directly on what the results can support: the training data is synthetic only; the physics model is zero-dimensional with no spatial flow field; there is a single train, validation and test split; the calibration figures are measured in-sample; the session store is held in memory; the progression is a prescribed schedule rather than biology; and there is no authentication.
+This chapter states what the project cannot show. Section 9.1 groups the limitations by area and, for each, says what it means for the claims the project can make. Section 9.2 lists only the future work that the project's own design documents already name. Within each group the most consequential limitation comes first. Seven of them bear most directly on what the results can support: the training data is synthetic only; the physics model is zero-dimensional with no spatial flow field; there is a single train, validation and test split; the calibration figures are measured in-sample; the session store is held in memory; the progression is a prescribed schedule rather than biology; and there is no authentication. The ward and its alarms, and the blood-flow animation, add limitations of their own, which are set out in Sections 9.1.6 and 9.1.7.
 
 ## 9.1 Limitations
 
@@ -24,7 +24,7 @@ This chapter states what the project cannot show. Section 9.1 groups the limitat
 
 ### 9.1.3 Validation
 
-**There is no physiological ground truth.** The project holds no measured pressure, flow or velocity from any real vessel with which to compare the model. The automated tests, 1,708 for the backend, simulation and machine-learning code and 400 for the frontend, show that the code behaves as its design states. They do not show that the design matches biology. The report therefore makes claims about the internal consistency of the model and its agreement with its stated equations, and it makes no claim about its accuracy in patients.
+**There is no physiological ground truth.** The project holds no measured pressure, flow or velocity from any real vessel with which to compare the model. The automated tests, 1,738 for the backend, simulation and machine-learning code and 466 for the frontend, show that the code behaves as its design states. They do not show that the design matches biology. The report therefore makes claims about the internal consistency of the model and its agreement with its stated equations, and it makes no claim about its accuracy in patients.
 
 ### 9.1.4 Progression and trend
 
@@ -41,6 +41,26 @@ This chapter states what the project cannot show. Section 9.1 groups the limitat
 **The server is a single process without concurrency hardening.** It is run as one process, in a configuration suited to development, and its session state is not shared between processes. Alerts are shown per browser view, so a second open browser does not receive the first browser's banners.
 
 **The system is non-clinical by construction.** The status thresholds of 1.08 and 3.25 on the pressure-drop ratio are synthetic, and they depend on the geometry of the simulated vessel. Every response that carries a prediction includes a disclaimer, and the interface states that the application is a research prototype.
+
+### 9.1.6 The ward and its alarms
+
+**The ward runs on one machine, with its runners in memory.** The seven patient runners and the alarm state live in the memory of the backend process, as the single-patient sessions do. A restart clears the ward, and the alarm history that remains in the database is the record of the earlier run only. The ward does not resume after a restart.
+
+**The alarm thresholds are synthetic and the alarms are not a clinical alarm system.** Alarms follow the comparison status of the simulated patient, with the synthetic thresholds of Section 5.4, and the rules of Section 5.8. The ward says so on screen, and the alarm sound and the notifications are a demonstration of how a monitor would signal a change, not a tested alarm system. No alarm limit has been set against any clinical standard, and no alarm has been validated for clinical use.
+
+**The audio and the notifications were tested only in the browser used for the report.** The alarm tones are made with the Web Audio API, and the desktop notifications with the browser's notification interface. Browsers differ in when they allow sound, in how they treat a background tab, and in whether they show notifications. The report does not test the audio or the notifications across browsers, and a user on another browser may hear a different sound or none.
+
+**The processor load grows with the number of patients.** The batching of Section 6.3.11 reduced the load for seven patients from between 107 % and 121 % of one core before the change to between 43 % and 66 % after it (Table 8.8). The report measured seven patients only. Each further patient adds a runner that computes a frame 25 times a second, and the load is expected to grow with that number, so a ward larger than the one in the demonstration has not been measured and would need its own measurement.
+
+**The ward's timing follows the read rate of the ward summary.** The ward reads each patient's latest frame every 0.25 s, so an alarm is raised on the first read after the status changes. The measured alarm times of Table 8.7 agree with the reference times to within 0.5 s, and a finer timing would require a different design.
+
+### 9.1.7 The blood-flow animation
+
+**The animation shows the mean speed only.** The model has one mean speed for each cross-section, from the conservation of mass (Section 5.7). The particles move at that speed and do not show a velocity profile. There is no parabolic profile, no slower flow near the wall, no turbulence and no recirculation, because the model has none of these. A reader should not take the particles as a picture of how blood moves inside the lumen.
+
+**The animation is slowed ten times for visibility.** The particles move at one tenth of the speed that the flow would imply in real time. The caption says so, and the relative speeds of the healthy and the stented vessel are correct, but the absolute speed on screen is not the speed of blood.
+
+**The particles are not blood cells.** They are a visual aid for the flow of the model. The animation does not represent cells, plasma or any other component of blood.
 
 ## 9.2 Future work
 
