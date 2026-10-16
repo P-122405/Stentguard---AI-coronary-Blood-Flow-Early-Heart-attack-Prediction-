@@ -52,7 +52,7 @@ function alarm(overrides: Partial<WardAlarmView> = {}): WardAlarmView {
     patient_name: "Patient D",
     level: "critical",
     raised_at: "2026-10-16T10:00:00+00:00",
-    cause: "already significantly deviating when the ward started",
+    cause: "Significantly deviating at ward start",
     acknowledged: false,
     acknowledged_at: null,
     cleared_at: null,
@@ -244,7 +244,7 @@ describe("WardView", () => {
     act(() => MockWebSocket.latest().emitOpen());
     push(snapshot({ alarms: [alarm()] }));
     expect(screen.getByTestId("ward-announcer").textContent).toBe(
-      "Critical alarm, Patient D: already significantly deviating when the ward started"
+      "Critical alarm, Patient D: Significantly deviating at ward start"
     );
   });
 

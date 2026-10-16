@@ -131,9 +131,10 @@ class AlarmEngine:
             return
 
         if previous is None:
-            cause = f"already {status} when the ward started"
+            # First reading of this run: the patient was already in this state when the ward started.
+            cause = f"{status[:1].upper()}{status[1:]} at ward start"
         else:
-            cause = f"{previous} to {status}"
+            cause = f"from {previous} to {status}"
         if active is not None:
             worse = LEVEL_RANK[desired] > LEVEL_RANK[active.level]
             self._clear(active, "escalated" if worse else "improved")
@@ -275,6 +276,8 @@ class WardMonitor:
             return
         self._store = store
         self._monitoring = monitoring
+        # A new run starts with no memory of the last one, so its first reading is read as "at ward start".
+        self._engine = AlarmEngine(sink=self._record)
         members: list[_Member] = []
         try:
             for entry in entries:

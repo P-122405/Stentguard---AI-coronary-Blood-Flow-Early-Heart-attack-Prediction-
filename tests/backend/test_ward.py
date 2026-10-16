@@ -75,7 +75,20 @@ def test_a_patient_already_deviating_at_start_raises_at_start():
     engine.update("p1", "Patient X", "significantly deviating", "m1")
     alarm = engine.active_for("p1")
     assert alarm.level == "critical"
-    assert "already" in alarm.cause
+    assert alarm.cause == "Significantly deviating at ward start"
+
+
+def test_a_warning_present_at_start_says_deviating_at_ward_start():
+    engine, _ = _engine()
+    engine.update("p1", "Patient X", "deviating", "m1")
+    assert engine.active_for("p1").cause == "Deviating at ward start"
+
+
+def test_a_change_during_monitoring_says_from_x_to_y():
+    engine, _ = _engine()
+    engine.update("p1", "Patient X", "within healthy range", "m1")
+    engine.update("p1", "Patient X", "deviating", "m1")
+    assert engine.active_for("p1").cause == "from within healthy range to deviating"
 
 
 def test_acknowledged_alarm_stays_visible_while_the_condition_lasts():
@@ -217,10 +230,23 @@ def test_patient_d_raises_a_critical_alarm_at_start_and_it_is_recorded(seeded_cl
     snapshot = seeded_client.get("/ward/snapshot").json()
     patient_d = next(p for p in snapshot["patients"] if p["name"].startswith("Patient D"))
     assert patient_d["alarm"]["level"] == "critical"
-    assert "already" in patient_d["alarm"]["cause"]
+    assert patient_d["alarm"]["cause"] == "Significantly deviating at ward start"
     acknowledged = seeded_client.post(f"/ward/alarms/{patient_d['alarm']['id']}/acknowledge")
     assert acknowledged.status_code == 200 and acknowledged.json()["alarm"]["acknowledged"] is True
     events = get_monitoring_repository().list_events(patient_d["monitoring_session_id"])
     types = [e["event_type"] for e in events]
     assert EVENT_RAISED in types and EVENT_ACKNOWLEDGED in types
+    seeded_client.post("/ward/stop")
+
+
+def test_a_restarted_ward_reads_its_first_readings_as_at_ward_start(seeded_client):
+    # Regression: the previous run's last status survived a stop, so a restart produced "X to X".
+    seeded_client.post("/ward/start")
+    _wait_for(lambda: all(p["elapsed_s"] is not None for p in seeded_client.get("/ward/snapshot").json()["patients"]))
+    seeded_client.post("/ward/stop")
+    seeded_client.post("/ward/start")
+    _wait_for(lambda: len(seeded_client.get("/ward/snapshot").json()["alarms"]) > 0)
+    causes = [a["cause"] for a in seeded_client.get("/ward/snapshot").json()["alarms"]]
+    assert causes and all(c.endswith("at ward start") for c in causes)
+    assert not any(" to " in c for c in causes)
     seeded_client.post("/ward/stop")
