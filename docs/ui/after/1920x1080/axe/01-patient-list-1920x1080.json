@@ -5,6 +5,7 @@
   "violations": [],
   "passes": [
     "aria-allowed-attr",
+    "aria-allowed-role",
     "aria-conditional-attr",
     "aria-hidden-body",
     "aria-hidden-focus",
@@ -17,6 +18,7 @@
     "definition-list",
     "dlitem",
     "document-title",
+    "duplicate-id-aria",
     "empty-heading",
     "heading-order",
     "html-has-lang",

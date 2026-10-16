@@ -21,6 +21,7 @@
     "definition-list",
     "dlitem",
     "document-title",
+    "duplicate-id-aria",
     "empty-heading",
     "empty-table-header",
     "heading-order",
@@ -73,13 +74,13 @@
           "target": [
             "text[y=\"147.70187152071924\"]"
           ],
-          "summary": "Fix any of the following:\n  Element's background color could not be determined because it is overlapped by another element"
+          "summary": "Fix any of the following:\n  Element's background color could not be determined because element contains an image node"
         },
         {
           "target": [
             "text[y=\"80.52883237259799\"]"
           ],
-          "summary": "Fix any of the following:\n  Element's background color could not be determined because it is overlapped by another element"
+          "summary": "Fix any of the following:\n  Element's background color could not be determined because element contains an image node"
         },
         {
           "target": [
@@ -113,7 +114,7 @@
         },
         {
           "target": [
-            "svg[data-testid=\"deviation-chart-svg\"] > text[x=\"324.99999999999994\"][y=\"183\"][text-anchor=\"middle\"]"
+            "svg[data-testid=\"deviation-chart-svg\"] > text[x=\"325\"][y=\"183\"][text-anchor=\"middle\"]"
           ],
           "summary": "Fix any of the following:\n  Element's background color could not be determined because element contains an image node"
         },
@@ -167,7 +168,7 @@
         },
         {
           "target": [
-            "svg[data-testid=\"pressure-drop-chart-svg\"] > text[x=\"324.99999999999994\"][y=\"183\"][text-anchor=\"middle\"]"
+            "svg[data-testid=\"pressure-drop-chart-svg\"] > text[x=\"325\"][y=\"183\"][text-anchor=\"middle\"]"
           ],
           "summary": "Fix any of the following:\n  Element's background color could not be determined because element contains an image node"
         },
@@ -221,7 +222,7 @@
         },
         {
           "target": [
-            "svg[data-testid=\"velocity-chart-svg\"] > text[x=\"324.99999999999994\"][y=\"183\"][text-anchor=\"middle\"]"
+            "svg[data-testid=\"velocity-chart-svg\"] > text[x=\"325\"][y=\"183\"][text-anchor=\"middle\"]"
           ],
           "summary": "Fix any of the following:\n  Element's background color could not be determined because element contains an image node"
         },
@@ -281,7 +282,7 @@
         },
         {
           "target": [
-            "svg[data-testid=\"narrowing-chart-svg\"] > text[x=\"324.99999999999994\"][y=\"183\"][text-anchor=\"middle\"]"
+            "svg[data-testid=\"narrowing-chart-svg\"] > text[x=\"325\"][y=\"183\"][text-anchor=\"middle\"]"
           ],
           "summary": "Fix any of the following:\n  Element's background color could not be determined because element contains an image node"
         },
@@ -335,7 +336,7 @@
         },
         {
           "target": [
-            "svg[data-testid=\"pressure-chart-svg\"] > text[x=\"324.99999999999994\"][y=\"183\"][text-anchor=\"middle\"]"
+            "svg[data-testid=\"pressure-chart-svg\"] > text[x=\"325\"][y=\"183\"][text-anchor=\"middle\"]"
           ],
           "summary": "Fix any of the following:\n  Element's background color could not be determined because element contains an image node"
         },
@@ -389,7 +390,7 @@
         },
         {
           "target": [
-            "svg[data-testid=\"flow-chart-svg\"] > text[x=\"324.99999999999994\"][y=\"183\"][text-anchor=\"middle\"]"
+            "svg[data-testid=\"flow-chart-svg\"] > text[x=\"325\"][y=\"183\"][text-anchor=\"middle\"]"
           ],
           "summary": "Fix any of the following:\n  Element's background color could not be determined because element contains an image node"
         },

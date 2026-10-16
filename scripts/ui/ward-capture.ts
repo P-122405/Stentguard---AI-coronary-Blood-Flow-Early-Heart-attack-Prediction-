@@ -4,7 +4,7 @@
  * Runs against the backend on http://127.0.0.1:8000, which serves the built frontend.
  * The ward is stopped first so every run starts from the same state.
  *
- * Usage (from the repository root, after `npm run build` in frontend/):
+ * Usage (from the repository root, after `npm run build` in frontend/; --wait 30 lets the ward run for 30 s first):
  *
  *     node scripts/ui/ward-capture.ts --size 1920x1080 --out docs/ui/progress/ward/1920x1080
  *     node scripts/ui/ward-capture.ts --size 1366x768 --out docs/ui/progress/ward/1366x768 --theme dark
@@ -31,6 +31,8 @@ const outDir = arg("out", "docs/ui/progress/ward");
 const theme = arg("theme", "light") as "light" | "dark";
 const baseUrl = arg("url", "http://127.0.0.1:8000");
 const [width, height] = size.split("x").map(Number);
+// Seconds to let the ward run before the first shot (about 30 s shows every seeded state).
+const startWaitMs = Number(arg("wait", "1.5")) * 1000;
 
 type AxeRecord = { shot: string; impact: string; id: string; help: string; nodes: number };
 const axeRecords: AxeRecord[] = [];
@@ -64,7 +66,7 @@ async function main() {
   await page.getByTestId("ward-start").click();
   await page.getByTestId("ward-grid").waitFor({ timeout: 20000 });
   await page.getByTestId("ward-alarm-bar").locator(".ward-alarm").first().waitFor({ timeout: 20000 });
-  await page.waitForTimeout(1500);
+  await page.waitForTimeout(startWaitMs);
   await shot(page, "02-ward-started");
 
   await page.getByRole("button", { name: /Acknowledge critical alarm/ }).click();

@@ -1,0 +1,429 @@
+{
+  "shot": "patient-d-dark",
+  "size": "1920x1080",
+  "theme": "dark",
+  "violations": [],
+  "passes": [
+    "aria-allowed-attr",
+    "aria-allowed-role",
+    "aria-conditional-attr",
+    "aria-deprecated-role",
+    "aria-hidden-body",
+    "aria-hidden-focus",
+    "aria-prohibited-attr",
+    "aria-required-attr",
+    "aria-roles",
+    "aria-valid-attr-value",
+    "aria-valid-attr",
+    "avoid-inline-spacing",
+    "button-name",
+    "color-contrast",
+    "definition-list",
+    "dlitem",
+    "document-title",
+    "duplicate-id-aria",
+    "empty-heading",
+    "empty-table-header",
+    "heading-order",
+    "html-has-lang",
+    "html-lang-valid",
+    "landmark-banner-is-top-level",
+    "landmark-main-is-top-level",
+    "landmark-no-duplicate-banner",
+    "landmark-no-duplicate-main",
+    "landmark-one-main",
+    "landmark-unique",
+    "list",
+    "listitem",
+    "meta-viewport-large",
+    "meta-viewport",
+    "nested-interactive",
+    "page-has-heading-one",
+    "region",
+    "scope-attr-valid",
+    "summary-name",
+    "svg-img-alt",
+    "tabindex",
+    "table-duplicate-name",
+    "td-headers-attr",
+    "th-has-data-cells"
+  ],
+  "incomplete": [
+    {
+      "id": "color-contrast",
+      "nodes": [
+        {
+          "target": [
+            "text[y=\"166\"]"
+          ],
+          "summary": "Fix any of the following:\n  Element's background color could not be determined because it is overlapped by another element"
+        },
+        {
+          "target": [
+            "text[y=\"96.52883237259799\"]"
+          ],
+          "summary": "Fix any of the following:\n  Element's background color could not be determined because it is overlapped by another element"
+        },
+        {
+          "target": [
+            "text[y=\"28\"]"
+          ],
+          "summary": "Fix any of the following:\n  Element's background color could not be determined because it is overlapped by another element"
+        },
+        {
+          "target": [
+            "text[y=\"147.70187152071924\"]"
+          ],
+          "summary": "Fix any of the following:\n  Element's background color could not be determined because element contains an image node"
+        },
+        {
+          "target": [
+            "text[y=\"80.52883237259799\"]"
+          ],
+          "summary": "Fix any of the following:\n  Element's background color could not be determined because element contains an image node"
+        },
+        {
+          "target": [
+            "text[y=\"159.89437891325815\"]"
+          ],
+          "summary": "Fix any of the following:\n  Element content is too short to determine if it is actual text content"
+        },
+        {
+          "target": [
+            "text[y=\"117.63145963775271\"]"
+          ],
+          "summary": "Fix any of the following:\n  Element content is too short to determine if it is actual text content"
+        },
+        {
+          "target": [
+            "text[y=\"61.762919275505446\"]"
+          ],
+          "summary": "Fix any of the following:\n  Element content is too short to determine if it is actual text content"
+        },
+        {
+          "target": [
+            "g:nth-child(11) > text[y=\"19.5\"][x=\"60\"][text-anchor=\"end\"]"
+          ],
+          "summary": "Fix any of the following:\n  Element's background color could not be determined because element contains an image node"
+        },
+        {
+          "target": [
+            "svg[data-testid=\"deviation-chart-svg\"] > text[text-anchor=\"start\"][x=\"66\"][y=\"183\"]"
+          ],
+          "summary": "Fix any of the following:\n  Element's background color could not be determined because element contains an image node"
+        },
+        {
+          "target": [
+            "svg[data-testid=\"deviation-chart-svg\"] > text[x=\"325.00000000000006\"][y=\"183\"][text-anchor=\"middle\"]"
+          ],
+          "summary": "Fix any of the following:\n  Element's background color could not be determined because element contains an image node"
+        },
+        {
+          "target": [
+            "svg[data-testid=\"deviation-chart-svg\"] > text[x=\"584\"][y=\"183\"][text-anchor=\"end\"]"
+          ],
+          "summary": "Fix any of the following:\n  Element's background color could not be determined because element contains an image node"
+        },
+        {
+          "target": [
+            "text[data-testid=\"deviation-chart-x-label\"]"
+          ],
+          "summary": "Fix any of the following:\n  Element's background color could not be determined because element contains an image node"
+        },
+        {
+          "target": [
+            "text[data-testid=\"deviation-chart-y-label\"]"
+          ],
+          "summary": "Fix any of the following:\n  Element's background color could not be determined because element contains an image node"
+        },
+        {
+          "target": [
+            "svg[data-testid=\"pressure-drop-chart-svg\"] > g:nth-child(3) > text[y=\"173.5\"][x=\"60\"][text-anchor=\"end\"]"
+          ],
+          "summary": "Fix any of the following:\n  Element content is too short to determine if it is actual text content"
+        },
+        {
+          "target": [
+            "svg[data-testid=\"pressure-drop-chart-svg\"] > g:nth-child(4) > text[y=\"122.16666666666667\"][x=\"60\"][text-anchor=\"end\"]"
+          ],
+          "summary": "Fix any of the following:\n  Element content is too short to determine if it is actual text content"
+        },
+        {
+          "target": [
+            "svg[data-testid=\"pressure-drop-chart-svg\"] > g:nth-child(5) > text[y=\"70.83333333333334\"][x=\"60\"][text-anchor=\"end\"]"
+          ],
+          "summary": "Fix any of the following:\n  Element content is too short to determine if it is actual text content"
+        },
+        {
+          "target": [
+            "svg[data-testid=\"pressure-drop-chart-svg\"] > g:nth-child(6) > text[y=\"19.5\"][x=\"60\"][text-anchor=\"end\"]"
+          ],
+          "summary": "Fix any of the following:\n  Element content is too short to determine if it is actual text content"
+        },
+        {
+          "target": [
+            "svg[data-testid=\"pressure-drop-chart-svg\"] > text[text-anchor=\"start\"][x=\"66\"][y=\"183\"]"
+          ],
+          "summary": "Fix any of the following:\n  Element's background color could not be determined because element contains an image node"
+        },
+        {
+          "target": [
+            "svg[data-testid=\"pressure-drop-chart-svg\"] > text[x=\"325.00000000000006\"][y=\"183\"][text-anchor=\"middle\"]"
+          ],
+          "summary": "Fix any of the following:\n  Element's background color could not be determined because element contains an image node"
+        },
+        {
+          "target": [
+            "svg[data-testid=\"pressure-drop-chart-svg\"] > text[x=\"584\"][y=\"183\"][text-anchor=\"end\"]"
+          ],
+          "summary": "Fix any of the following:\n  Element's background color could not be determined because element contains an image node"
+        },
+        {
+          "target": [
+            "text[data-testid=\"pressure-drop-chart-x-label\"]"
+          ],
+          "summary": "Fix any of the following:\n  Element's background color could not be determined because element contains an image node"
+        },
+        {
+          "target": [
+            "text[data-testid=\"pressure-drop-chart-y-label\"]"
+          ],
+          "summary": "Fix any of the following:\n  Element's background color could not be determined because element contains an image node"
+        },
+        {
+          "target": [
+            "svg[data-testid=\"velocity-chart-svg\"] > g:nth-child(3) > text[y=\"173.5\"][x=\"60\"][text-anchor=\"end\"]"
+          ],
+          "summary": "Fix any of the following:\n  Element's background color could not be determined because element contains an image node"
+        },
+        {
+          "target": [
+            "svg[data-testid=\"velocity-chart-svg\"] > g:nth-child(4) > text[y=\"122.16666666666667\"][x=\"60\"][text-anchor=\"end\"]"
+          ],
+          "summary": "Fix any of the following:\n  Element's background color could not be determined because element contains an image node"
+        },
+        {
+          "target": [
+            "svg[data-testid=\"velocity-chart-svg\"] > g:nth-child(5) > text[y=\"70.83333333333334\"][x=\"60\"][text-anchor=\"end\"]"
+          ],
+          "summary": "Fix any of the following:\n  Element's background color could not be determined because element contains an image node"
+        },
+        {
+          "target": [
+            "svg[data-testid=\"velocity-chart-svg\"] > g:nth-child(6) > text[y=\"19.5\"][x=\"60\"][text-anchor=\"end\"]"
+          ],
+          "summary": "Fix any of the following:\n  Element's background color could not be determined because element contains an image node"
+        },
+        {
+          "target": [
+            "svg[data-testid=\"velocity-chart-svg\"] > text[text-anchor=\"start\"][x=\"66\"][y=\"183\"]"
+          ],
+          "summary": "Fix any of the following:\n  Element's background color could not be determined because element contains an image node"
+        },
+        {
+          "target": [
+            "svg[data-testid=\"velocity-chart-svg\"] > text[x=\"325.00000000000006\"][y=\"183\"][text-anchor=\"middle\"]"
+          ],
+          "summary": "Fix any of the following:\n  Element's background color could not be determined because element contains an image node"
+        },
+        {
+          "target": [
+            "svg[data-testid=\"velocity-chart-svg\"] > text[x=\"584\"][y=\"183\"][text-anchor=\"end\"]"
+          ],
+          "summary": "Fix any of the following:\n  Element's background color could not be determined because element contains an image node"
+        },
+        {
+          "target": [
+            "text[data-testid=\"velocity-chart-x-label\"]"
+          ],
+          "summary": "Fix any of the following:\n  Element's background color could not be determined because element contains an image node"
+        },
+        {
+          "target": [
+            "text[data-testid=\"velocity-chart-y-label\"]"
+          ],
+          "summary": "Fix any of the following:\n  Element's background color could not be determined because element contains an image node"
+        },
+        {
+          "target": [
+            "dd > span[aria-hidden=\"true\"]"
+          ],
+          "summary": "Fix any of the following:\n  Element content contains only non-text characters"
+        },
+        {
+          "target": [
+            "svg[data-testid=\"narrowing-chart-svg\"] > g:nth-child(3) > text[y=\"173.5\"][x=\"60\"][text-anchor=\"end\"]"
+          ],
+          "summary": "Fix any of the following:\n  Element content is too short to determine if it is actual text content"
+        },
+        {
+          "target": [
+            "svg[data-testid=\"narrowing-chart-svg\"] > g:nth-child(4) > text[y=\"122.16666666666667\"][x=\"60\"][text-anchor=\"end\"]"
+          ],
+          "summary": "Fix any of the following:\n  Element's background color could not be determined because element contains an image node"
+        },
+        {
+          "target": [
+            "svg[data-testid=\"narrowing-chart-svg\"] > g:nth-child(5) > text[y=\"70.83333333333334\"][x=\"60\"][text-anchor=\"end\"]"
+          ],
+          "summary": "Fix any of the following:\n  Element's background color could not be determined because element contains an image node"
+        },
+        {
+          "target": [
+            "svg[data-testid=\"narrowing-chart-svg\"] > g:nth-child(6) > text[y=\"19.5\"][x=\"60\"][text-anchor=\"end\"]"
+          ],
+          "summary": "Fix any of the following:\n  Element's background color could not be determined because element contains an image node"
+        },
+        {
+          "target": [
+            "svg[data-testid=\"narrowing-chart-svg\"] > text[text-anchor=\"start\"][x=\"66\"][y=\"183\"]"
+          ],
+          "summary": "Fix any of the following:\n  Element's background color could not be determined because element contains an image node"
+        },
+        {
+          "target": [
+            "svg[data-testid=\"narrowing-chart-svg\"] > text[x=\"325.00000000000006\"][y=\"183\"][text-anchor=\"middle\"]"
+          ],
+          "summary": "Fix any of the following:\n  Element's background color could not be determined because element contains an image node"
+        },
+        {
+          "target": [
+            "svg[data-testid=\"narrowing-chart-svg\"] > text[x=\"584\"][y=\"183\"][text-anchor=\"end\"]"
+          ],
+          "summary": "Fix any of the following:\n  Element's background color could not be determined because element contains an image node"
+        },
+        {
+          "target": [
+            "text[data-testid=\"narrowing-chart-x-label\"]"
+          ],
+          "summary": "Fix any of the following:\n  Element's background color could not be determined because element contains an image node"
+        },
+        {
+          "target": [
+            "text[data-testid=\"narrowing-chart-y-label\"]"
+          ],
+          "summary": "Fix any of the following:\n  Element's background color could not be determined because element contains an image node"
+        },
+        {
+          "target": [
+            "svg[data-testid=\"pressure-chart-svg\"] > g:nth-child(3) > text[y=\"173.5\"][x=\"60\"][text-anchor=\"end\"]"
+          ],
+          "summary": "Fix any of the following:\n  Element's background color could not be determined because element contains an image node"
+        },
+        {
+          "target": [
+            "svg[data-testid=\"pressure-chart-svg\"] > g:nth-child(4) > text[y=\"122.16666666666667\"][x=\"60\"][text-anchor=\"end\"]"
+          ],
+          "summary": "Fix any of the following:\n  Element's background color could not be determined because element contains an image node"
+        },
+        {
+          "target": [
+            "svg[data-testid=\"pressure-chart-svg\"] > g:nth-child(5) > text[y=\"70.83333333333334\"][x=\"60\"][text-anchor=\"end\"]"
+          ],
+          "summary": "Fix any of the following:\n  Element's background color could not be determined because element contains an image node"
+        },
+        {
+          "target": [
+            "svg[data-testid=\"pressure-chart-svg\"] > g:nth-child(6) > text[y=\"19.5\"][x=\"60\"][text-anchor=\"end\"]"
+          ],
+          "summary": "Fix any of the following:\n  Element's background color could not be determined because element contains an image node"
+        },
+        {
+          "target": [
+            "svg[data-testid=\"pressure-chart-svg\"] > text[text-anchor=\"start\"][x=\"66\"][y=\"183\"]"
+          ],
+          "summary": "Fix any of the following:\n  Element's background color could not be determined because element contains an image node"
+        },
+        {
+          "target": [
+            "svg[data-testid=\"pressure-chart-svg\"] > text[x=\"325.00000000000006\"][y=\"183\"][text-anchor=\"middle\"]"
+          ],
+          "summary": "Fix any of the following:\n  Element's background color could not be determined because element contains an image node"
+        },
+        {
+          "target": [
+            "svg[data-testid=\"pressure-chart-svg\"] > text[x=\"584\"][y=\"183\"][text-anchor=\"end\"]"
+          ],
+          "summary": "Fix any of the following:\n  Element's background color could not be determined because element contains an image node"
+        },
+        {
+          "target": [
+            "text[data-testid=\"pressure-chart-x-label\"]"
+          ],
+          "summary": "Fix any of the following:\n  Element's background color could not be determined because element contains an image node"
+        },
+        {
+          "target": [
+            "text[data-testid=\"pressure-chart-y-label\"]"
+          ],
+          "summary": "Fix any of the following:\n  Element's background color could not be determined because element contains an image node"
+        },
+        {
+          "target": [
+            "g:nth-child(2) > text[y=\"173.5\"][x=\"60\"][text-anchor=\"end\"]"
+          ],
+          "summary": "Fix any of the following:\n  Element content is too short to determine if it is actual text content"
+        },
+        {
+          "target": [
+            "g:nth-child(3) > text[y=\"122.16666666666667\"][x=\"60\"][text-anchor=\"end\"]"
+          ],
+          "summary": "Fix any of the following:\n  Element content is too short to determine if it is actual text content"
+        },
+        {
+          "target": [
+            "g:nth-child(4) > text[y=\"70.83333333333334\"][x=\"60\"][text-anchor=\"end\"]"
+          ],
+          "summary": "Fix any of the following:\n  Element content is too short to determine if it is actual text content"
+        },
+        {
+          "target": [
+            "g:nth-child(5) > text[y=\"19.5\"][x=\"60\"][text-anchor=\"end\"]"
+          ],
+          "summary": "Fix any of the following:\n  Element content is too short to determine if it is actual text content"
+        },
+        {
+          "target": [
+            "svg[data-testid=\"flow-chart-svg\"] > text[text-anchor=\"start\"][x=\"66\"][y=\"183\"]"
+          ],
+          "summary": "Fix any of the following:\n  Element's background color could not be determined because element contains an image node"
+        },
+        {
+          "target": [
+            "svg[data-testid=\"flow-chart-svg\"] > text[x=\"325.00000000000006\"][y=\"183\"][text-anchor=\"middle\"]"
+          ],
+          "summary": "Fix any of the following:\n  Element's background color could not be determined because element contains an image node"
+        },
+        {
+          "target": [
+            "svg[data-testid=\"flow-chart-svg\"] > text[x=\"584\"][y=\"183\"][text-anchor=\"end\"]"
+          ],
+          "summary": "Fix any of the following:\n  Element's background color could not be determined because element contains an image node"
+        },
+        {
+          "target": [
+            "text[data-testid=\"flow-chart-x-label\"]"
+          ],
+          "summary": "Fix any of the following:\n  Element's background color could not be determined because element contains an image node"
+        },
+        {
+          "target": [
+            "text[data-testid=\"flow-chart-y-label\"]"
+          ],
+          "summary": "Fix any of the following:\n  Element's background color could not be determined because element contains an image node"
+        }
+      ]
+    },
+    {
+      "id": "th-has-data-cells",
+      "nodes": [
+        {
+          "target": [
+            "table[data-testid=\"metrics-comparison-table\"]"
+          ],
+          "summary": "Fix all of the following:\n  Table data cells are missing or empty"
+        }
+      ]
+    }
+  ]
+}
