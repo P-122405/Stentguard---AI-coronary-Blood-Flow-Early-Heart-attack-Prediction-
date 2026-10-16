@@ -1,4 +1,4 @@
-"""Seed five synthetic, stented demo patients for the monitoring dashboard.
+"""Seed seven synthetic, stented demo patients for the monitoring dashboard and the ward.
 
 Usage (from the repository root, venv active):
 
@@ -21,6 +21,11 @@ monitoring along a sigmoid, so its residual narrowing climbs from 8% to
 60% while it is watched -- starting within the healthy range, then
 deviating, then significantly deviating. A prescribed schedule standing in for in-stent
 restenosis -- not a biological model, and not how fast it really happens.
+
+Patient F declines 0.95 -> 0.45 over 300 seconds, linear: it starts in the
+healthy range and drifts into deviating later (slow restenosis). Patient G
+declines 0.88 -> 0.20 over 90 seconds, sigmoid: it goes from a warning to a
+critical alarm quickly (rapid failure). Both are synthetic and time-compressed.
 
 All rows are created through the existing repositories. Seeded
 patients are marked with `DEMO_MARKER` in `patients.notes`; that marker
@@ -87,6 +92,22 @@ DEMO_PATIENTS: tuple[DemoPatient, ...] = (
         0.90,
         progression_final_effectiveness=0.25,
         progression_duration_s=120.0,
+        progression_shape="sigmoid",
+    ),
+    DemoPatient(
+        "Patient F - slow restenosis",
+        "DES 3.0x18mm (slow restenosis)",
+        0.95,
+        progression_final_effectiveness=0.45,
+        progression_duration_s=300.0,
+        progression_shape="linear",
+    ),
+    DemoPatient(
+        "Patient G - rapid failure",
+        "DES 3.0x18mm (rapid failure)",
+        0.88,
+        progression_final_effectiveness=0.20,
+        progression_duration_s=90.0,
         progression_shape="sigmoid",
     ),
 )

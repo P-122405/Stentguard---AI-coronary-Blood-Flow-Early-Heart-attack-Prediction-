@@ -39,19 +39,23 @@ def _counts(conn) -> dict[str, int]:
     }
 
 
-def test_seed_creates_five_stented_patients_with_the_documented_effectiveness(connection):
+def test_seed_creates_seven_stented_patients_with_the_documented_effectiveness(connection):
     created = seed.seed_demo_patients(connection)
-    assert len(created) == 5
+    assert len(created) == 7
     overview = build_patient_overview(PatientRepository(connection), VesselRepository(connection))
     by_label = {entry.label: entry for entry in overview}
-    assert sorted(e.stent_effectiveness for e in overview) == [0.30, 0.60, 0.85, 0.90, 0.95]
-    # Patients A-D have no progression; Patient E declines 0.90 -> 0.25 over 120 s, sigmoid.
+    assert sorted(e.stent_effectiveness for e in overview) == [0.30, 0.60, 0.85, 0.88, 0.90, 0.95, 0.95]
+    # Patients A-D have no progression; E declines 0.90 -> 0.25 over 120 s (sigmoid);
+    # F declines 0.95 -> 0.45 over 300 s (linear); G declines 0.88 -> 0.20 over 90 s (sigmoid).
+    expected = {
+        "Patient E": (0.25, 120.0, "sigmoid"),
+        "Patient F": (0.45, 300.0, "linear"),
+        "Patient G": (0.20, 90.0, "sigmoid"),
+    }
     for label, entry in by_label.items():
         progression = (entry.progression_final_effectiveness, entry.progression_duration_s, entry.progression_shape)
-        if label.startswith("Patient E"):
-            assert progression == (0.25, 120.0, "sigmoid")
-        else:
-            assert progression == (None, None, None)
+        prefix = label[:9]
+        assert progression == expected.get(prefix, (None, None, None))
     for entry in by_label.values():
         assert entry.lesion_severity_pct == 80.0
         assert entry.stent_deployment_state == "deployed"
@@ -72,7 +76,7 @@ def test_seed_recreates_only_a_missing_demo_patient(connection):
     victim = patients.list_by_notes(seed.DEMO_MARKER)[0]
     patients.delete_with_records(victim["patient_id"])
     assert seed.seed_demo_patients(connection) == [victim["label"]]
-    assert _counts(connection)["patients"] == 5
+    assert _counts(connection)["patients"] == 7
 
 
 def test_reset_removes_only_demo_patients_and_all_their_records(connection):
@@ -87,7 +91,7 @@ def test_reset_removes_only_demo_patients_and_all_their_records(connection):
     )
     monitoring.record_event(session_id=session["session_id"], event_type="x", severity="info", message="m")
 
-    assert seed.reset_demo_patients(connection) == 5
+    assert seed.reset_demo_patients(connection) == 7
     counts = _counts(connection)
     assert counts == {
         "patients": 1,
@@ -147,8 +151,8 @@ def test_overview_endpoint_returns_the_seeded_patients(monkeypatch):
         seed.seed_demo_patients(db_module.get_connection())
         with TestClient(app) as client:
             body = client.get("/monitoring/patient-overview").json()
-        assert len(body["patients"]) == 5
-        assert {p["stent_effectiveness"] for p in body["patients"]} == {0.95, 0.90, 0.85, 0.60, 0.30}
+        assert len(body["patients"]) == 7
+        assert {p["stent_effectiveness"] for p in body["patients"]} == {0.95, 0.90, 0.88, 0.85, 0.60, 0.30}
         assert all(p["monitorable"] for p in body["patients"])
     finally:
         for reset in (
@@ -163,11 +167,11 @@ def test_overview_endpoint_returns_the_seeded_patients(monkeypatch):
 
 def _make_legacy(conn) -> None:
     """Turn freshly seeded rows back into what the earlier version of the
-    script wrote: Patients A-D only (Patient E was added later), with
+    script wrote: Patients A-D only (E, F and G were added later), with
     "Demo X - ..." labels and "Demo DES ..." stent names."""
     patients = PatientRepository(conn)
     for row in patients.list_by_notes(seed.DEMO_MARKER):
-        if row["label"].startswith("Patient E"):
+        if row["label"][:9] in ("Patient E", "Patient F", "Patient G"):
             patients.delete_with_records(row["patient_id"])
     conn.execute(
         "UPDATE patients SET label = 'Demo ' || substr(label, length('Patient ') + 1) WHERE notes = ?",
@@ -190,16 +194,19 @@ def test_seed_renames_patients_seeded_under_the_old_demo_names_in_place(connecti
     ]
     before = _counts(connection)
 
-    # A-D are renamed in place; only Patient E, which the old script never
-    # wrote, is created.
-    assert seed.seed_demo_patients(connection) == ["Patient E - progressive restenosis"]
+    # A-D are renamed in place; E, F and G, which the old script never wrote, are created.
+    assert seed.seed_demo_patients(connection) == [
+        "Patient E - progressive restenosis",
+        "Patient F - slow restenosis",
+        "Patient G - rapid failure",
+    ]
 
     after = _counts(connection)
-    assert after["patients"] == before["patients"] + 1  # no duplicates of A-D
+    assert after["patients"] == before["patients"] + 3  # no duplicates of A-D
     rows = {row["label"]: row["patient_id"] for row in patients.list_by_notes(seed.DEMO_MARKER)}
     assert sorted(rows) == sorted(p.label for p in seed.DEMO_PATIENTS)
     # Same patient ids: renamed in place, so linked records stay attached.
-    assert sorted(v for k, v in rows.items() if not k.startswith("Patient E")) == sorted(legacy.values())
+    assert sorted(v for k, v in rows.items() if not k.startswith(("Patient E", "Patient F", "Patient G"))) == sorted(legacy.values())
     assert rows["Patient C - under-expanded stent"] == legacy["Demo C - under-expanded stent"]
     stent_names = sorted(r[0] for r in connection.execute("SELECT model_name FROM stents"))
     assert stent_names == sorted(p.stent_model for p in seed.DEMO_PATIENTS)
@@ -233,8 +240,10 @@ def test_seed_cli_reports_the_rename(tmp_path, capsys):
     assert seed.main(["--db", str(db_file)]) == 0
     out = capsys.readouterr().out
     assert out.count("Renamed earlier seeded patient to:") == 4
-    assert "Created 1 patient(s)" in out
+    assert "Created 3 patient(s)" in out
     assert "Patient E - progressive restenosis" in out
+    assert "Patient F - slow restenosis" in out
+    assert "Patient G - rapid failure" in out
 
 
 # --------------------------------------------------------------------------
@@ -249,6 +258,7 @@ def test_overview_reports_the_narrowing_left_after_the_stent_for_each_seeded_pat
     assert by_effectiveness == {
         0.95: pytest.approx(4.0),
         0.90: pytest.approx(8.0),
+        0.88: pytest.approx(9.6),
         0.85: pytest.approx(12.0),
         0.60: pytest.approx(32.0),
         0.30: pytest.approx(56.0),
