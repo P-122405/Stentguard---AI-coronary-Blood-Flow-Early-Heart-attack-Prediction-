@@ -72,6 +72,14 @@ import { MetricsPanel } from "./MetricsPanel";
 import { MLPredictionPanel } from "./MLPredictionPanel";
 import { PatientList } from "./PatientList";
 import { VesselCanvas, type FlowAnimationState, type VesselAnnotation } from "./VesselCanvas";
+import type { WardAttachRequest } from "./ward/WardView";
+
+export interface SimulationPanelProps {
+  /** Set when a ward tile is opened: this patient is shown attached to the ward's running session. */
+  attachRequest?: WardAttachRequest | null;
+  /** Called once the attach request has been taken, so the parent can clear it. */
+  onAttachHandled?: () => void;
+}
 
 export const REFERENCE_LABEL = "Healthy reference (simulated)";
 
@@ -135,7 +143,7 @@ function rememberMoreDetail(open: boolean, setOpen: (value: boolean) => void): v
   }
 }
 
-export function SimulationPanel() {
+export function SimulationPanel({ attachRequest = null, onAttachHandled }: SimulationPanelProps = {}) {
   const [patients, setPatients] = useState<PatientOverviewEntry[]>([]);
   const [patientsLoading, setPatientsLoading] = useState(true);
   const [patientsError, setPatientsError] = useState<string | null>(null);
@@ -153,6 +161,8 @@ export function SimulationPanel() {
   const [patientReloadKey, setPatientReloadKey] = useState(0);
   const [patientNotFound, setPatientNotFound] = useState(false);
   const [starting, setStarting] = useState(false);
+  // True while this view is attached to a session the ward owns: leaving detaches, and stop/pause belong to the ward.
+  const [wardAttached, setWardAttached] = useState(false);
   const [analysisOpen, setAnalysisOpen] = useState(false);
   const [modelVersion, setModelVersion] = useState<string | null>(null);
   const [moreDetailOpen, setMoreDetailOpen] = useState<boolean>(() => readMoreDetailDefault());
@@ -304,7 +314,12 @@ export function SimulationPanel() {
   // reconciliation effect below then stops the MonitoringSession too).
   function handleBack() {
     if (starting) return;
-    if (sessionActive) simulation.stop();
+    if (sessionActive) {
+      // A ward-owned session keeps running for the ward: this viewer only leaves.
+      if (wardAttached) simulation.detach();
+      else simulation.stop();
+    }
+    setWardAttached(false);
     setAnalysisOpen(false);
     setSelectedEntry(null);
     setStartError(null);
@@ -339,6 +354,7 @@ export function SimulationPanel() {
     setStartError(null);
     setNotice(null);
     setMonitoringSession(null);
+    setWardAttached(false);
     setStarting(true);
 
     const created = await createMonitoringSession({
@@ -378,6 +394,13 @@ export function SimulationPanel() {
     if (!monitoringSession || monitoringSession.status !== "running") return;
     if (simulation.status !== "stopped" && simulation.status !== "error") return;
     const sessionId = monitoringSession.session_id;
+    if (wardAttached) {
+      // The ward owns this session: re-read its record, never stop it from this view.
+      getMonitoringSession(sessionId).then((fresh) => {
+        if (fresh.ok) setMonitoringSession(fresh.data);
+      });
+      return;
+    }
     stopMonitoringSession(sessionId).then((result) => {
       if (result.ok) {
         setMonitoringSession(result.data);
@@ -387,7 +410,45 @@ export function SimulationPanel() {
         if (fresh.ok) setMonitoringSession(fresh.data);
       });
     });
-  }, [simulation.status, monitoringSession]);
+  }, [simulation.status, monitoringSession, wardAttached]);
+
+  // A ward tile was opened: show that patient and attach to the ward's running session.
+  // The ward owns the session, so this view only subscribes; leaving detaches (see handleBack).
+  useEffect(() => {
+    if (!attachRequest) return;
+    if (sessionActive || starting) {
+      setStartError("Stop the current analysis before opening a ward patient.");
+      onAttachHandled?.();
+      return;
+    }
+    const entry = patients.find((p) => p.patient_id === attachRequest.patientId);
+    if (!entry) {
+      if (!patientsLoading) {
+        setStartError("That patient is not in the patient list. Reload the page and try again.");
+        onAttachHandled?.();
+      }
+      return;
+    }
+    setStartError(null);
+    setNotice(null);
+    setSelectedEntry(entry);
+    setAnalysisOpen(true);
+    setWardAttached(true);
+    setMonitoringSession(null);
+    window.scrollTo({ top: 0 });
+    void getMonitoringSession(attachRequest.monitoringSessionId).then((result) => {
+      if (result.ok) setMonitoringSession(result.data);
+    });
+    simulation.startExisting(
+      attachRequest.simulationSessionId,
+      `Ward: ${entry.vessel_name ?? "vessel"}`,
+      `/simulation/${attachRequest.simulationSessionId}/stream`
+    );
+    setNotice(`Attached to ward monitoring for ${entry.label}.`);
+    onAttachHandled?.();
+    // Runs once per request; the simulation hook is read from the same render.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [attachRequest, patients, patientsLoading]);
 
   const comparison = frame?.comparison ?? null;
   const view = analysisOpen && selectedEntry ? "analysis" : "patients";
@@ -418,6 +479,11 @@ export function SimulationPanel() {
             <span className="monitor-header-procedure" data-testid="monitor-header-procedure">
               {selectedEntry.vessel_name ?? "No vessel"} &middot; compared with: {REFERENCE_LABEL}
             </span>
+            {wardAttached && (
+              <span className="monitor-header-procedure" data-testid="monitor-header-ward-note">
+                Monitored by the ward. Stop and pause are controlled from the Ward view. Leaving this view keeps the ward running.
+              </span>
+            )}
             <span className="monitor-header-stent" data-testid="monitor-header-stent">
               {stentSummary}
             </span>
@@ -469,14 +535,27 @@ export function SimulationPanel() {
               type="button"
               className="btn btn-danger"
               onClick={handleStop}
-              disabled={simulation.sessionId === null || simulation.status === "stopping"}
+              disabled={simulation.sessionId === null || simulation.status === "stopping" || wardAttached}
+              title={wardAttached ? "The ward owns this session. Stop it from the Ward view." : undefined}
             >
               Stop
             </button>
-            <button type="button" className="btn" onClick={simulation.pause} disabled={simulation.status !== "running"}>
+            <button
+              type="button"
+              className="btn"
+              onClick={simulation.pause}
+              disabled={simulation.status !== "running" || wardAttached}
+              title={wardAttached ? "The ward owns this session. Pause it from the Ward view." : undefined}
+            >
               Pause
             </button>
-            <button type="button" className="btn" onClick={simulation.resume} disabled={simulation.status !== "paused"}>
+            <button
+              type="button"
+              className="btn"
+              onClick={simulation.resume}
+              disabled={simulation.status !== "paused" || wardAttached}
+              title={wardAttached ? "The ward owns this session. Resume it from the Ward view." : undefined}
+            >
               Resume
             </button>
           </>

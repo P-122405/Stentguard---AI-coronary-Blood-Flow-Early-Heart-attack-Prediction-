@@ -84,6 +84,9 @@ export interface UseSimulationResult {
   resume: () => void;
   /** Ends the active session via REST and disconnects the stream. Ignored if no session is active or a stop is already in flight. */
   stop: () => void;
+  /** Closes this viewer's stream WITHOUT stopping the session. Used when a viewer
+   * attached to a ward-owned session leaves: the ward keeps monitoring the patient. */
+  detach: () => void;
 }
 
 export function useSimulation(): UseSimulationResult {
@@ -202,6 +205,17 @@ export function useSimulation(): UseSimulationResult {
     });
   }, [sessionId, stream]);
 
+  const detach = useCallback(() => {
+    if (!sessionActiveRef.current) return;
+    // Mark inactive before disconnect() so the closed-state effect above leaves this alone.
+    sessionActiveRef.current = false;
+    stream.disconnect();
+    setError(null);
+    setSessionId(null);
+    setScenarioId(null);
+    setStatus("idle");
+  }, [stream]);
+
   return {
     status,
     sessionId,
@@ -212,6 +226,7 @@ export function useSimulation(): UseSimulationResult {
     pause,
     resume,
     stop,
+    detach,
   };
 }
 

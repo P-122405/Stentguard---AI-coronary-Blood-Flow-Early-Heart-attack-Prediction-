@@ -200,6 +200,29 @@ from the 2026-10-13 run.
 - **Say:** "Stopping — or closing the page — ends the stream and the
   recorded session."
 
+## Optional — the ward (about one minute, before the closing)
+
+**W1. Open the ward.**
+- **Do:** Click **Ward** in the header.
+- **Screen:** Five patient tiles, the disclaimer "Simulated ward", and an empty alarm bar.
+- **Say:** "This is every stented patient at once, in one simulated ward. It is not a clinical alarm system."
+
+**W2. Start it and watch the alarms.**
+- **Do:** Click **Start ward**, then **Enable alarm sound**.
+- **Screen:** Patients B and C raise warnings and Patient D a critical alarm, all at start. The tiles reorder with Patient D first.
+- **Say:** "A warning chimes once. The critical alarm repeats until someone acknowledges it."
+
+**W3. Acknowledge and attach.**
+- **Do:** Click **Acknowledge** on Patient D's alarm, then click Patient D's tile.
+- **Screen:** The sound stops and the alarm stays, marked acknowledged. The analysis opens with the note that the ward owns the session; Stop and Pause are disabled.
+- **Say:** "Acknowledging stops the sound, not the alarm. This view joins the ward's own session, so leaving it does not stop the ward."
+
+**W4. Stop the ward.**
+- **Do:** Click **All patients**, then **Ward**, then **Stop ward**.
+- **Say:** "The ward stops every patient's session together."
+
+---
+
 ## Part 5 — Closing (4:25–4:55)
 
 **12. Summarise what it is and is not.**

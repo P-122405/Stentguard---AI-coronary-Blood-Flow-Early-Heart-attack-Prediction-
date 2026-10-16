@@ -313,6 +313,24 @@ duplicated into the clinical tables; the two runtime trees meet through
 that one id only (`backend/app/schemas/monitoring.py`'s own module
 docstring documents this boundary in full).
 
+## Ward view
+
+The **Ward** view (header button) monitors every patient with a deployed stent
+at once, in one simulated ward. Start it with **Start ward**; the tiles show
+each patient's status, narrowing, flow class and a pressure-drop line. Alarms
+appear in a bar above the tiles: a **warning** for a patient who is deviating,
+a **critical** alarm for one who is significantly deviating. Each alarm needs
+an acknowledgement, and sound needs one click on **Enable alarm sound** first.
+
+- Clicking a tile opens that patient's analysis attached to the ward's running
+  session. Leaving it keeps the ward running; stop and pause belong to the ward.
+- **Silence all for 2 minutes** mutes sound only; alarms stay on screen.
+- The ward stops itself after 60 s with no ward page open.
+
+The ward is simulated and is not a clinical alarm system. Rules, limits and
+the measurements behind them: `docs/limitations.md` (ward section). Endpoints:
+`docs/api.md` (ward endpoints).
+
 ## Testing
 
 | Suite | Path | Covers |

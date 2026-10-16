@@ -1,19 +1,22 @@
-// StentGuard -- Phase 6 application shell.
-// Proves Browser -> API client -> FastAPI -> Phase 5 services works
-// end-to-end (Section 11 of the Step 2 brief). Live vessel
-// visualization (Step 5), metrics/charts (Step 6), and the ML
-// prediction panel (Step 7) are all nested inside `SimulationPanel`,
-// which owns the single `useSimulation()` session state they all
-// read from -- see that component's own module docstring.
+// StentGuard -- application shell.
+// Two views share the header: the Patients view (single-patient analysis, see
+// `SimulationPanel`) and the Ward view (every stented patient at once, with alarms, see
+// `WardView`). Both stay mounted and only one is shown, so the ward's summary stream stays
+// connected while a user looks at a single patient, and opening a ward tile attaches to the
+// session the ward already runs instead of starting a second one.
 //
-// Step 7 replaces the inline one-line disclaimer text with the
-// dedicated `DisclaimerBanner` (Section 6: "must appear in the UI...
-// structural, not incidental"), kept at the top level so it stays
-// visible regardless of simulation/prediction state.
+// Step 7 replaces the inline one-line disclaimer text with the dedicated `DisclaimerBanner`
+// (Section 6: "must appear in the UI... structural, not incidental"). It sits at the top of
+// the patient view; the ward view has its own disclaimer (simulated, not a clinical alarm system).
+import { useState } from "react";
+
 import { DisclaimerBanner } from "./components/DisclaimerBanner";
 import { SimulationPanel } from "./components/SimulationPanel";
 import { StatusOverview } from "./components/StatusOverview";
 import { ThemeToggle } from "./components/ThemeToggle";
+import { WardView, type WardAttachRequest } from "./components/ward/WardView";
+
+type AppView = "patients" | "ward";
 
 function PulseMark() {
   return (
@@ -30,6 +33,15 @@ function PulseMark() {
 }
 
 export default function App() {
+  const [view, setView] = useState<AppView>("patients");
+  const [attach, setAttach] = useState<WardAttachRequest | null>(null);
+  const [wardAlarmCount, setWardAlarmCount] = useState(0);
+
+  function openWardPatient(request: WardAttachRequest) {
+    setAttach(request);
+    setView("patients");
+  }
+
   return (
     <div className="app-shell">
       <header className="app-header">
@@ -43,13 +55,48 @@ export default function App() {
             <span className="research-tag">Research prototype</span>
           </div>
         </div>
-        <ThemeToggle />
+        <div className="header-controls">
+          <nav className="view-switch" aria-label="Views">
+            <button
+              type="button"
+              className="btn"
+              aria-pressed={view === "patients"}
+              onClick={() => setView("patients")}
+              data-testid="nav-patients"
+            >
+              Patients
+            </button>
+            <button
+              type="button"
+              className="btn"
+              aria-pressed={view === "ward"}
+              onClick={() => setView("ward")}
+              data-testid="nav-ward"
+            >
+              Ward
+              {wardAlarmCount > 0 && (
+                <>
+                  <span className="ward-badge" aria-hidden="true" data-testid="nav-ward-alarm-count">
+                    {wardAlarmCount}
+                  </span>
+                  <span className="visually-hidden">, {wardAlarmCount} unacknowledged alarms</span>
+                </>
+              )}
+            </button>
+          </nav>
+          <ThemeToggle />
+        </div>
       </header>
 
       <main id="main" className="app-main">
-        <DisclaimerBanner />
-        <SimulationPanel />
-        <StatusOverview />
+        <div className="app-view" hidden={view !== "patients"}>
+          <DisclaimerBanner />
+          <SimulationPanel attachRequest={attach} onAttachHandled={() => setAttach(null)} />
+          <StatusOverview />
+        </div>
+        <div className="app-view" hidden={view !== "ward"}>
+          <WardView onOpenPatient={openWardPatient} onUnacknowledgedChange={setWardAlarmCount} />
+        </div>
       </main>
     </div>
   );

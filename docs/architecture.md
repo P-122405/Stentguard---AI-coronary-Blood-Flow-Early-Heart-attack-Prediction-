@@ -163,6 +163,21 @@ technology, was never installed; see §16). No chart library either
   see §6), `DisclaimerBanner` (always rendered, independent of state),
   `StatusOverview` (health/model/dataset check).
 
+**Ward view** (`components/ward/WardView.tsx`, `WardTile.tsx`) is the second
+top-level view, opened from the header. It reads `WS /ward/stream` through
+`hooks/useWardStream.ts` and renders the backend's snapshot: a full-width
+alarm bar, then one tile per patient sorted by alarm severity and
+unacknowledged-first. The alarm rules and the alarm states are decided by the
+backend (`services/ward.py`); the view plays sounds for alarm ids it has not
+seen (`alarms/alarmSound.ts`, Web Audio, no audio files), announces new alarms
+through an assertive live region, and flashes the tab title while any alarm
+is unacknowledged. The pure rules (tile order, what is new, silence timing)
+are in `alarms/alarmRules.ts`. Both views stay mounted and only one is shown,
+so the ward stream stays open while a single patient is on screen. A tile
+opens that patient's analysis attached to the ward's running session through
+`SimulationPanel`'s `attachRequest`, which uses `useSimulation().detach()`
+rather than stop, so the ward keeps monitoring.
+
 Errors surface via the `ApiResult`/`ApiError` shape from `api/client.ts`;
 there is no global error boundary or toast/notification system.
 
@@ -230,6 +245,17 @@ process-wide instance, `reset_x_cache()` is a test-only hook:
 default `INFO`, applied to the root logger once via `logging.basicConfig`
 in `main.py`'s `lifespan`). `STENTGUARD_ENV`/`HOST`/`PORT` were removed from
 `.env.example` — nothing ever read them.
+
+**Ward service** (`services/ward.py`, routes in `api/ward.py`): `WardMonitor`
+starts one single-patient monitoring session per monitorable patient, through
+the same start path the Patients view uses, and marks those sessions
+`ward_owned` so no single viewer can stop them. A 0.25 s tick reads each
+patient's latest runner frame, feeds the pure `AlarmEngine` (warning on
+`deviating`, critical on `significantly deviating`, with the escalation and
+clearing rules in `tests/backend/test_ward.py`), keeps a 60 s pressure-drop
+history per patient, and builds the snapshot the stream sends. Alarm events are
+written to the existing events table. The tick stops the ward after 60 s with
+no viewer.
 
 **Error handling**: a single registered exception handler maps
 `InferenceRequestError` (raised only by `POST /ml/predict`'s validation) to

@@ -1,7 +1,6 @@
 /**
  * Ward monitor types. They mirror backend/app/schemas/ward.py field for field;
- * backend/tests/backend/test_ward_schema_parity.py checks the names against it.
- * Types only: the ward view itself is not built yet.
+ * tests/backend/test_ward_schema_parity.py checks the names against it.
  */
 
 export const WARD_DISCLAIMER =

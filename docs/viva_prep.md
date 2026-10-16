@@ -246,6 +246,15 @@ I built the physics model, the dataset generator and its leakage checks, the mod
 **H12. How would you validate it against real data?**
 I would obtain de-identified measured pressure, flow or velocity data for the same kind of vessel, and compare the physics model against it before anything else. Then I would test the classifier on labelled patient data, under ethics approval and with clinical input. Until that is done, the project makes no clinical claim.
 
+**H13. Why does a warning chime once but a critical tone repeat?**
+A warning is a change the user should notice once. A critical alarm is a condition that stays dangerous until someone responds, so its tone repeats until it is acknowledged. "Silence all for 2 minutes" mutes sound for a fixed time and leaves the alarm on screen, so a silence can never hide an alarm.
+
+**H14. Would this ward be safe in a real ward?**
+No, and the project says so on screen and in the limitations. The alarms are threshold rules on synthetic patients, with no hysteresis, delay or persistence filter, and no clinical validation. A real alarm system needs that validation, a design that avoids alarm fatigue, and regulatory review, none of which this prototype has.
+
+**H15. How do you know the ward keeps up with seven patients?**
+I do not, yet. I measured five seeded patients: two runs used 18% and 34% of one CPU core over about two minutes, and each patient's ML window kept advancing. Seven patients and the effect of batching ML scoring were not measured, and the limitations section states that.
+
 ## Demo failure recovery
 
 Run these from the repository root, in PowerShell. Keep the browser open on the dashboard at http://127.0.0.1:8000 before the audience arrives.

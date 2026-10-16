@@ -403,3 +403,15 @@ The "Simulated progression (time-compressed, synthetic)" feature
 ## Blood-flow animation limitation
 
 - The vessel animation shows the cross-section mean velocity, computed as flow divided by the local lumen area (Q / (π r²)). It is not a resolved velocity profile, and it does not show recirculation or turbulence; it is slowed by a fixed factor of 10 for visibility.
+
+## Ward limitations
+
+- **Simulated, not clinical.** The ward has synthetic patients and simulated alarms, and it says so on screen. It is not a clinical alarm system, has no regulatory status, and must not be used to watch a real patient.
+- **Alarm rules are plain thresholds.** A patient gets a warning when the backend status is `deviating` and a critical alarm when it is `significantly deviating`. There is no hysteresis, delay or persistence filter, so a reading that hovers at a boundary can raise and clear an alarm more than once. A worsening raises a new critical even if the warning was acknowledged; an improvement clears the alarm and raises a warning if the patient is still deviating.
+- **Alarm text repeats a status when the condition was already present.** When the ward starts with a patient already deviating, the cause text can read as a transition to the same status (for example "significantly deviating to significantly deviating"). It is the backend's wording, not a change in state.
+- **Sound depends on the browser.** Sound starts only after the user clicks "Enable alarm sound" (browsers block autoplay). Some browsers do not provide Web Audio, and then alarms show on screen only. Sound plays only while a ward page is open. Background tabs slow timers, so the tab-title flash and the repeating tone may run at a lower rate in a hidden tab.
+- **Silencing mutes sound only.** "Silence all for 2 minutes" stops chimes and the repeating tone for that period. Alarms stay visible and announced to assistive technology. Alarms raised during the silence do not sound, even after it ends, unless they are critical and still unacknowledged when the silence ends.
+- **Desktop notifications** need the user's permission and an operating system that allows them. They are sent only for a new critical alarm while the tab is hidden.
+- **The ward runs while a page is open.** Any open ward page counts as a viewer, so the 60-second idle stop starts only when the last one closes. A patient analysis opened from a tile is attached to the ward's session and does not keep the ward running by itself.
+- **Scale was measured for five patients only.** Two runs with five seeded patients used 18% and 34% of one CPU core over about two minutes, with each patient's ML window advancing throughout. Seven patients, and the effect of batching ML scoring, were not measured.
+- **Layout was checked at 1920×1080 and 1366×768** (light and dark themes). Phone widths were not checked for the ward view.

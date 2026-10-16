@@ -165,6 +165,28 @@ describe("useSimulation", () => {
     expect(socket.readyState).toBe(MockWebSocket.CLOSED);
   });
 
+  it("detach() closes this viewer's socket without calling the stop endpoint", async () => {
+    const { result } = renderHook(() => useSimulation());
+
+    act(() => {
+      result.current.startExisting("ward-session", "Ward: RCA", "/simulation/ward-session/stream");
+    });
+    act(() => {
+      MockWebSocket.latest().emitOpen();
+    });
+    const socket = MockWebSocket.latest();
+
+    act(() => {
+      result.current.detach();
+    });
+
+    expect(socket.readyState).toBe(MockWebSocket.CLOSED);
+    expect(stopSimulationMock).not.toHaveBeenCalled();
+    expect(result.current.status).toBe("idle");
+    expect(result.current.sessionId).toBeNull();
+    expect(result.current.error).toBeNull();
+  });
+
   it("ignores a second stop() call while one is already in flight", async () => {
     let resolveStop: (value: ApiResult<SimulationStopResponse>) => void = () => {};
     stopSimulationMock.mockReturnValueOnce(

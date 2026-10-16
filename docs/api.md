@@ -587,6 +587,62 @@ other request-body validation failure.
 
 ---
 
+## Ward endpoints
+
+The ward monitors every patient with a deployed stent at once, in one
+simulated ward. Each patient's analysis runs through the same single-patient
+session as the Patients view; the ward owns those sessions while it runs.
+Every ward response carries the disclaimer `Simulated ward: synthetic
+patients, simulated alarms, not a clinical alarm system.` The alarm and sound
+rules are in `docs/limitations.md` (ward section).
+
+### `POST /ward/start`
+
+Starts one monitoring session per monitorable patient, through the same start
+path as `POST /monitoring/sessions/{id}/start`. Returns `WardStatus`.
+
+### `POST /ward/stop`
+
+Stops every ward patient's session and clears the ward's alarms (reason
+`ward stopped`). Returns `WardStatus`.
+
+### `GET /ward/status`
+
+`WardStatus`: `running`, `disclaimer`, `started_at`, `patient_count`, and
+`viewers` (open ward stream connections).
+
+### `GET /ward/snapshot`
+
+`WardSnapshot`: `running`, `disclaimer`, `generated_at`, `patients`, and
+`alarms`. Each patient carries `patient_id`, `name`, its two session ids,
+`elapsed_s`, `status`, `pressure_drop_ratio`, `narrowing_pct`, `ml`, `trend`,
+its current `alarm` (or null), and `ratio_history` (at most 60 points from the
+last 60 s). `alarms` lists every active alarm, most severe first. Every value
+is read from the patient's runner; the ward computes no physics.
+
+### `POST /ward/alarms/{alarm_id}/acknowledge`
+
+Marks an active alarm acknowledged and returns `{ "alarm": WardAlarmView }`.
+An acknowledged alarm stays visible while its condition lasts. A repeat
+acknowledge changes nothing. An unknown or already cleared id returns `404`.
+
+### `WS /ward/stream`
+
+Sends a `WardSnapshot` on connect and each time the ward changes (about 4 Hz
+while it runs). Client messages are ignored. Each open connection counts as a
+ward viewer; with no viewer for 60 s the ward stops itself. A single-patient
+view attached to a ward session (`WS /simulation/{id}/stream`) does not count
+as a ward viewer, and leaving that view never stops the ward's session.
+
+**Alarm levels:** `warning` (deviating) and `critical` (significantly
+deviating). A `WardAlarmView` has `id`, `patient_id`, `patient_name`, `level`,
+`raised_at`, `cause`, `acknowledged`, `acknowledged_at`, `cleared_at`, and
+`clear_reason`. Alarm events go to the monitoring events table as
+`ward_alarm_raised`, `ward_alarm_acknowledged` and `ward_alarm_cleared`; a
+cleared alarm is recorded with severity `info`.
+
+---
+
 ## Frontend client coverage
 
 `frontend/src/api/client.ts` wraps every MVP endpoint above except
@@ -602,3 +658,9 @@ unparsable body (`"parse"`).
 endpoint above (same `ApiResult<T>` convention, same base URL) — consumed
 by `ClinicalContextPanel`/`SimulationPanel`, never a second, competing HTTP
 client.
+
+`frontend/src/api/wardClient.ts` wraps the ward REST routes above, and
+`frontend/src/hooks/useWardStream.ts` reads `WS /ward/stream`; both are used
+by the ward view (`frontend/src/components/ward/WardView.tsx`). The TypeScript
+ward types in `frontend/src/api/wardTypes.ts` are checked field by field
+against the Pydantic schemas by `tests/backend/test_ward_schema_parity.py`.
