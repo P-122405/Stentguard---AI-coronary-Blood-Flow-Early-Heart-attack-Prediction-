@@ -1,0 +1,16 @@
+[
+  { "name": "01-patient-list", "view": "list", "theme": "light" },
+  { "name": "02-patient-a", "view": "monitor", "patient": "Patient A", "waitSec": 5, "theme": "light" },
+  { "name": "03-patient-d", "view": "monitor", "patient": "Patient D", "waitSec": 5, "theme": "light" },
+  { "name": "04-patient-e-0030", "view": "monitor", "patient": "Patient E", "waitSec": 30, "theme": "light" },
+  { "name": "05-patient-e-0120", "view": "monitor", "patient": "Patient E", "waitSec": 80, "theme": "light" },
+  { "name": "06-patient-e-0120-dark", "view": "monitor", "patient": "Patient E", "waitSec": 80, "theme": "dark" },
+  { "name": "07-connecting", "view": "monitor", "patient": "Patient A", "waitSec": 0, "stubWebSocket": true, "theme": "light" },
+  { "name": "08-error-backend-unreachable", "view": "list", "abortRoutes": ["**/monitoring/patient-overview", "**/health", "**/ml/models", "**/datasets", "**/patients"], "theme": "light" },
+  { "name": "09-error-model-not-loaded", "view": "list", "mockRoutes": [{ "pattern": "**/health", "json": { "status": "ok", "model_service_loaded": false } }], "theme": "light" },
+  { "name": "10-error-stream-dropped", "view": "monitor", "patient": "Patient A", "waitSec": 0, "dropStreamMs": 2500, "waitMs": 4000, "theme": "light" },
+  { "name": "11-error-patient-not-found", "view": "monitor", "patient": "Patient A", "waitSec": 0, "mockRoutes": [{ "pattern": "**/patients/**", "status": 404, "json": { "detail": "Patient not found" } }], "theme": "light" },
+  { "name": "12-empty-no-patients", "view": "list", "mockRoutes": [{ "pattern": "**/monitoring/patient-overview", "json": { "patients": [] } }], "theme": "light" },
+  { "name": "13-empty-no-events", "view": "monitor", "patient": "Patient A", "waitSec": 0, "clickText": "More detail", "theme": "light" },
+  { "name": "14-loading-patient-list", "view": "list", "holdRoutes": ["**/monitoring/patient-overview"], "theme": "light" }
+]
