@@ -175,12 +175,12 @@ def _wait_for(predicate, timeout_s: float = 20.0) -> None:
 def test_ward_start_monitors_every_stented_patient_and_stop_ends_them(seeded_client):
     started = seeded_client.post("/ward/start").json()
     assert started["running"] is True
-    assert started["patient_count"] == 5
+    assert started["patient_count"] == 7
     assert "not a clinical alarm system" in started["disclaimer"]
 
     _wait_for(lambda: all(p["elapsed_s"] is not None for p in seeded_client.get("/ward/snapshot").json()["patients"]))
     snapshot = seeded_client.get("/ward/snapshot").json()
-    assert {p["name"][:9] for p in snapshot["patients"]} == {"Patient A", "Patient B", "Patient C", "Patient D", "Patient E"}
+    assert {p["name"][:9] for p in snapshot["patients"]} == {"Patient A", "Patient B", "Patient C", "Patient D", "Patient E", "Patient F", "Patient G"}
     for patient in snapshot["patients"]:
         assert patient["status"] is not None
         assert len(patient["ratio_history"]) <= 60
@@ -250,3 +250,18 @@ def test_a_restarted_ward_reads_its_first_readings_as_at_ward_start(seeded_clien
     assert causes and all(c.endswith("at ward start") for c in causes)
     assert not any(" to " in c for c in causes)
     seeded_client.post("/ward/stop")
+
+
+def test_stopping_the_ward_clears_its_alarms_with_the_ward_stopped_reason(seeded_client):
+    from backend.app.services.monitoring_repository import get_monitoring_repository
+
+    seeded_client.post("/ward/start")
+    _wait_for(lambda: len(seeded_client.get("/ward/snapshot").json()["alarms"]) > 0)
+    patient_d = next(p for p in seeded_client.get("/ward/snapshot").json()["patients"] if p["name"].startswith("Patient D"))
+    seeded_client.post("/ward/stop")
+    messages = [
+        e["message"]
+        for e in get_monitoring_repository().list_events(patient_d["monitoring_session_id"])
+        if e["event_type"] == EVENT_CLEARED
+    ]
+    assert messages and all(m.endswith("cleared: ward stopped") for m in messages)

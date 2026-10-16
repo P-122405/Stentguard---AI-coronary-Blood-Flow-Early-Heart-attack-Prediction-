@@ -63,7 +63,7 @@ async def start_ward(
 @router.post("/ward/stop", response_model=WardStatus, summary="Stop monitoring every ward patient")
 async def stop_ward() -> WardStatus:
     ward = get_ward_monitor()
-    ward.stop()
+    ward.stop(reason="ward stopped")
     return ward.status()
 
 
