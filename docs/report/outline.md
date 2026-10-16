@@ -183,7 +183,7 @@ what StentGuard does, it points to the repo docs below.
 - Two views: patient list → analysis view (`frontend/src/components/SimulationPanel.tsx`).
 - Components and hooks from `PROJECT_CONTEXT.md` §3 (VesselCanvas, MetricsPanel, ComparisonPanel, AlertBanner, MLPredictionPanel, useSimulation, useSimulationStream, useSessionTrace).
 - Deliberate choices: no chart library (inline SVG), no state library, one CSS file (`PROJECT_CONTEXT.md` §2).
-- Fig. 4.4 Add-patient form (`docs/report/figures/fig_08_add_patient_form.png`).
+- Fig. 4.4 Add-patient form: removed on 16 October 2026 (the interface has no add-patient form).
 
 ---
 

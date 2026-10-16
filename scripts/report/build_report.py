@@ -537,7 +537,7 @@ def fix_tables(doc):
                     longest[ci] = max(longest[ci], len(word))
         mins = []
         for ci in range(ncols):
-            inches = max(0.5, 0.16 + 0.07 * longest[ci] + 0.05)
+            inches = max(0.5, 0.25 + 0.085 * longest[ci])
             mins.append(int(inches * 1440))
         if sum(mins) > total_twips:
             scale = total_twips / sum(mins)
@@ -550,10 +550,18 @@ def fix_tables(doc):
         if grid is not None:
             for gc, wv in zip(grid.findall(qn("w:gridCol")), widths):
                 gc.set(qn("w:w"), str(wv))
-        for row in table.rows:
+        for ri, row in enumerate(table.rows):
+            trPr = row._tr.get_or_add_trPr()
+            if trPr.find(qn("w:cantSplit")) is None:
+                trPr.append(OxmlElement("w:cantSplit"))  # a row never breaks across two pages
+            if ri == 0 and trPr.find(qn("w:tblHeader")) is None:
+                trPr.append(OxmlElement("w:tblHeader"))  # the header repeats on each page of the table
             for ci, cell in enumerate(row.cells[:ncols]):
                 cell.width = Emu(widths[ci] * 635)
                 cell_paragraph_format(cell)
+                if ri == 0:
+                    for hp in cell.paragraphs:
+                        hp.paragraph_format.keep_with_next = True  # the header stays with the first body row
         for r in table.rows[0].cells:
             for p in r.paragraphs:
                 for run in p.runs:
@@ -638,9 +646,13 @@ def main():
     fix_images(doc, warnings)
     fix_tables(doc)
     fix_code(doc)
-    for para in doc.paragraphs:
+    paras = doc.paragraphs
+    for idx, para in enumerate(paras):
         if para.text.startswith("Listing ") and (para.style is None or para.style.name != "Listing Caption"):
             para.paragraph_format.keep_with_next = True
+            # The caption is followed by the "source location" sentence, then the code: keep all three together.
+            if idx + 1 < len(paras) and paras[idx + 1].text.startswith("The source location"):
+                paras[idx + 1].paragraph_format.keep_with_next = True
     n_ph = highlight_placeholders(doc)
     doc.save(str(WORK / "stage1_fixed.docx"))
     eq_count = sum(1 for n in numbers if n)

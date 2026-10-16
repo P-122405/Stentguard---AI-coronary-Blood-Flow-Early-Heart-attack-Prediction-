@@ -94,7 +94,7 @@ Fig. 8.3 is the patient list. Each card shows the physics status as a coloured b
 
 *Fig. 8.4 Patient A monitoring about 5 s into the run: header, status and deviation chart (a).*
 
-![Fig. 8.4b](../figures/fig_02_patient_a_monitoring_comparison.png)
+![Fig. 8.4b](../figures/fig_02b_patient_a_monitoring_comparison.png)
 
 *Fig. 8.4b Patient A monitoring about 5 s into the run: comparison panel, with the lumen at 92.2 % of healthy, a stable trend, and the classifier at healthy, 89.0 % (b).*
 
@@ -108,7 +108,7 @@ Patient D is the failing stent, with 56 % residual narrowing. Its ratio is 4.85,
 
 *Fig. 8.5 Patient D monitoring at 00:05: significantly deviating, with the failing stent at 56 % narrowing (a).*
 
-![Fig. 8.5b](../figures/fig_03_patient_d_monitoring_comparison.png)
+![Fig. 8.5b](../figures/fig_03b_patient_d_monitoring_comparison.png)
 
 *Fig. 8.5b Patient D monitoring at 00:05: pressure drop 4.85 times the reference, lumen at 19.4 % of healthy, velocity at the narrowing 5.17 times the healthy value, and the classifier at moderate, 100 % (b).*
 
@@ -143,7 +143,7 @@ Fig. 8.6 shows the monitor at 00:10. The stented vessel has 8.5 % narrowing and 
 
 *Fig. 8.6 Patient E at 00:10: within the healthy range, trend stable (a).*
 
-![Fig. 8.6b](../figures/fig_04_patient_e_0010_comparison.png)
+![Fig. 8.6b](../figures/fig_04b_patient_e_0010_comparison.png)
 
 *Fig. 8.6b Patient E at 00:11: comparison panel, within the healthy range, 8.5 % narrowing, and trend stable (b).*
 
@@ -153,7 +153,7 @@ Fig. 8.7 shows the first banner at 00:30. The banner reports the change from wit
 
 *Fig. 8.7 Patient E at 00:30: first banner, within the healthy range to deviating at 24.60 s in this capture (24.65 s in the reference run) (a).*
 
-![Fig. 8.7b](../figures/fig_05_patient_e_0030_first_banner_comparison.png)
+![Fig. 8.7b](../figures/fig_05b_patient_e_0030_first_banner_comparison.png)
 
 *Fig. 8.7b Patient E at 00:31: comparison panel, with 12.0 % narrowing, the disagreement note, and the classifier at healthy, 67.7 % (b).*
 
@@ -163,7 +163,7 @@ Fig. 8.8 shows the second banner at 01:20. It reports the change from deviating 
 
 *Fig. 8.8 Patient E at 01:20: second banner, deviating to significantly deviating at 77.40 s (a).*
 
-![Fig. 8.8b](../figures/fig_06_patient_e_0120_second_banner_comparison.png)
+![Fig. 8.8b](../figures/fig_06b_patient_e_0120_second_banner_comparison.png)
 
 *Fig. 8.8b Patient E at 01:21: comparison panel, 52.3 % narrowing, significantly deviating and moderate (b).*
 
@@ -173,7 +173,7 @@ Fig. 8.9 shows the monitor at 02:00, when the progression has reached its final 
 
 *Fig. 8.9 Patient E at 02:00: final value reached, holding at 60 % narrowing (a).*
 
-![Fig. 8.9b](../figures/fig_07_patient_e_0200_holding_comparison.png)
+![Fig. 8.9b](../figures/fig_07b_patient_e_0200_holding_comparison.png)
 
 *Fig. 8.9b Patient E at 02:02: comparison panel, 60.0 % narrowing, significantly deviating and moderate, with the trend still rising as the ratio settles (b).*
 
@@ -183,12 +183,12 @@ The ward monitors all seven patients at once, with one tile for each patient and
 
 ### 8.4.1 Alarm timeline
 
-Table 8.7 gives the alarm timeline of a full ward run. The reference column gives the times supplied with the project brief. The measured column gives the times recorded in the events table by a 120 s run of the ward on 16 October 2026, measured from the moment the ward started. Both runs raised the same alarms in the same order.
+Table 8.7 gives the alarm timeline of a full ward run. The reference column gives the times supplied with the project brief. The measured column gives the times recorded in the events table by a 120 s run of the ward on 16 October 2026, measured from the moment the ward started. The measured run raised the same alarms as the reference timeline, in the same order.
 
 *Table 8.7 Ward alarm timeline, seconds from ward start.*
 
 | Patient | Alarm | Reference time (s) | Measured, 16 October run (s) | Cause |
-|---|---|---|---|---|
+|-----------|------------|-------------|-----------------|-----------------|
 | D, failing stent | Critical raised | 0 | 0.49 | Significantly deviating at ward start |
 | B, typical stent | Warning raised | 0 | 0.48 | Deviating at ward start |
 | C, under-expanded stent | Warning raised | 0 | 0.49 | Deviating at ward start |
@@ -199,7 +199,7 @@ Table 8.7 gives the alarm timeline of a full ward run. The reference column give
 | E, progressive restenosis | Warning cleared (escalated); critical raised | 77.6 | 77.74 and 77.75 | From deviating to significantly deviating |
 | All | All cleared | — | 120.8 to 120.9 | Ward stopped |
 
-The measured times agree with the reference times to within 0.5 s. The difference has two sources. The ward reads each patient's latest frame every 0.25 s, so an alarm is raised on the first read after the status changes, and the stream itself is paced against the wall clock. A reading of the same timeline in the two runs therefore agrees to the scale of the ward's own tick, and not to the scale of a single frame. The alarm order, the causes and the number of alarms are the same in both.
+The measured times agree with the reference times to within 0.5 s. The difference has two sources. The ward reads each patient's latest frame every 0.25 s, so an alarm is raised on the first read after the status changes, and the stream itself is paced against the wall clock. The two sets of times therefore agree to the scale of the ward's own tick, and not to the scale of a single frame. The alarm order, the causes and the number of alarms are the same in both.
 
 Fig. 8.10 shows the ward about 30 seconds after it started, with all seven tiles and an alarm bar of five active alarms: the critical alarm for Patient D and the warnings for Patients B and C, raised at start, and the warnings for Patients G and E, raised later. The critical alarm for Patient D is still unacknowledged at this moment. Each tile shows the status, the narrowing, the classifier's class and the trend, and each sparkline shows the pressure-drop ratio over the last minute.
 
@@ -221,7 +221,7 @@ Fig. 8.12 shows the same ward after the acknowledge control of Patient D's criti
 
 *Fig. 8.12 The ward after the critical alarm for Patient D was acknowledged. The alarm stays on screen and is marked acknowledged; the other alarms are unchanged.*
 
-The acknowledgement behaviour is also checked by the automated tests. The tests `test_acknowledged_alarm_stays_visible_while_the_condition_lasts` and `test_worsening_raises_a_new_critical_even_after_the_warning_was_acknowledged` check that an acknowledged alarm stays active while its condition lasts and that a worsening raises a new alarm (Section 7.4).
+The acknowledgement behaviour is also checked by the automated ward tests (W1 and W2 in Table 7.3). They check that an acknowledged alarm stays active while its condition lasts, and that a worsening raises a new critical alarm even after the warning was acknowledged.
 
 ### 8.4.3 Load with seven patients
 

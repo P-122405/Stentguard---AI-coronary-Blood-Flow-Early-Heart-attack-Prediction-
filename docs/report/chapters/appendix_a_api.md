@@ -8,8 +8,8 @@ Table A.1 lists every route. Routes for the simulation and the monitoring sessio
 
 *Table A.1 Routes served by the backend.*
 
-| Method | Path | Purpose |
-|---|---|---|
+| Verb | Path | Purpose |
+|------|--------------------------------|-----------------------------|
 | GET | /health | Liveness and readiness check |
 | GET | /scenarios | List the available scenario configurations |
 | GET | /scenarios/{scenario_id} | Fetch one scenario's full configuration |

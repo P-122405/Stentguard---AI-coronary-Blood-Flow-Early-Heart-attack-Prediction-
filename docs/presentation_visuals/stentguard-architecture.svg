@@ -17,7 +17,7 @@
   <text x="115" y="274" class="eyebrow">USER EXPERIENCE</text>
   <rect x="115" y="295" width="500" height="70" rx="8" fill="#FFFFFF" stroke="#167C80" stroke-width="2"/>
   <text x="145" y="326" class="label">React + TypeScript dashboard</text>
-  <text x="145" y="352" class="body">Scenario controls · live vessel · metrics · prediction</text>
+  <text x="145" y="352" class="body">Patient list · live vessel · metrics · prediction · ward</text>
   <rect x="970" y="295" width="500" height="70" rx="8" fill="#FFFFFF" stroke="#167C80" stroke-width="2"/>
   <text x="1000" y="326" class="label">REST API + WebSocket stream</text>
   <text x="1000" y="352" class="body">HTTP for control and records · WebSocket for frames</text>

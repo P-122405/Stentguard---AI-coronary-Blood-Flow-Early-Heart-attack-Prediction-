@@ -22,11 +22,11 @@
     <rect x="835" y="145" width="250" height="62" rx="8" fill="#fff" stroke="#4a78b5"/>
     <text x="847" y="170" font-weight="600">MetricsPanel</text><text x="847" y="192">inline-SVG charts</text>
     <rect x="1100" y="145" width="215" height="62" rx="8" fill="#fff" stroke="#4a78b5"/>
-    <text x="1112" y="170" font-weight="600">ComparisonPanel</text><text x="1112" y="192">status, trend, clock</text>
+    <text x="1112" y="170" font-weight="600">ComparisonPanel</text><text x="1112" y="192">status, trend</text>
     <rect x="1330" y="145" width="210" height="62" rx="8" fill="#fff" stroke="#4a78b5"/>
     <text x="1342" y="170" font-weight="600">AlertBanner</text><text x="1342" y="192">status-change alerts</text>
     <rect x="60" y="222" width="360" height="62" rx="8" fill="#fff" stroke="#4a78b5"/>
-    <text x="72" y="247" font-weight="600">ClinicalContextPanel</text><text x="72" y="269">Add patient: patient/procedure/vessel/lesion/stent</text>
+    <text x="72" y="247" font-weight="600">WardView</text><text x="72" y="269">ward tiles, alarm bar, sound</text>
     <rect x="435" y="222" width="520" height="62" rx="8" fill="#fff" stroke="#4a78b5"/>
     <text x="447" y="247" font-weight="600">hooks: useSimulation · useSimulationStream · useSessionTrace</text><text x="447" y="269">session state machine, WebSocket, whole-session trace</text>
     <rect x="970" y="222" width="570" height="62" rx="8" fill="#fff" stroke="#4a78b5"/>
@@ -45,7 +45,7 @@
   <g font-size="14" fill="#102a43">
     <rect x="60" y="398" width="1480" height="52" rx="8" fill="#fff" stroke="#4c8c4a"/>
     <text x="72" y="420" font-weight="600">API routers</text>
-    <text x="72" y="440">health · scenarios · simulation (REST + WS /simulation/{id}/stream) · metrics · ml · datasets · patients · procedures · vessels · monitoring</text>
+    <text x="72" y="440">health · scenarios · simulation (REST + WS /simulation/{id}/stream) · ward (REST + WS /ward/stream) · metrics · ml · datasets · patients · vessels · monitoring</text>
 
     <rect x="60" y="465" width="300" height="96" rx="8" fill="#fff" stroke="#4c8c4a"/>
     <text x="72" y="490" font-weight="600">clinical scenario builder</text><text x="72" y="512">SQLite vessel + lesion +</text><text x="72" y="532">deployed stent → ScenarioConfig</text>
@@ -56,12 +56,12 @@
     <rect x="1025" y="465" width="250" height="96" rx="8" fill="#fff" stroke="#4c8c4a"/>
     <text x="1037" y="490" font-weight="600">progression</text><text x="1037" y="512">schedule, one step per</text><text x="1037" y="532">heartbeat, trend (hysteresis)</text>
     <rect x="1290" y="465" width="250" height="96" rx="8" fill="#fff" stroke="#4c8c4a"/>
-    <text x="1302" y="490" font-weight="600">comparison</text><text x="1302" y="512">ratio vs reference;</text><text x="1302" y="532">thresholds 1.08 / 3.25</text>
+    <text x="1302" y="490" font-weight="600">comparison</text><text x="1302" y="512">ratio vs reference; ward alarm engine;</text><text x="1302" y="532">thresholds 1.08 / 3.25</text>
 
     <rect x="60" y="575" width="420" height="96" rx="8" fill="#fff" stroke="#4c8c4a"/>
-    <text x="72" y="600" font-weight="600">stream service</text><text x="72" y="622">continuous replay (whole cardiac cycles), frame</text><text x="72" y="642">building, ML per window, throttled SQLite writes,</text><text x="72" y="662">stop on disconnect</text>
+    <text x="72" y="600" font-weight="600">session runner</text><text x="72" y="622">continuous replay (whole cardiac cycles), frame</text><text x="72" y="642">building, ML per window, throttled SQLite writes,</text><text x="72" y="662">stop on disconnect</text>
     <rect x="495" y="575" width="320" height="96" rx="8" fill="#fff" stroke="#4c8c4a"/>
-    <text x="507" y="600" font-weight="600">inference service</text><text x="507" y="622">InferenceService singleton:</text><text x="507" y="642">frozen Random Forest, 17 features</text>
+    <text x="507" y="600" font-weight="600">inference service</text><text x="507" y="622">InferenceService singleton + ML batcher:</text><text x="507" y="642">one predict_proba per ward tick</text>
     <rect x="830" y="575" width="340" height="96" rx="8" fill="#fff" stroke="#4c8c4a"/>
     <text x="842" y="600" font-weight="600">repositories (sqlite3, no ORM)</text><text x="842" y="622">patient · procedure · vessel ·</text><text x="842" y="642">monitoring (measurements,</text><text x="842" y="662">predictions, events)</text>
     <rect x="1185" y="575" width="355" height="96" rx="8" fill="#fff" stroke="#4c8c4a"/>

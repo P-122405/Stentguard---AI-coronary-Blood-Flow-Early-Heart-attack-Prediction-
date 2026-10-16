@@ -49,7 +49,7 @@
     <rect x="60" y="480" width="300" height="70" rx="8" fill="#fff" stroke="#4a78b5"/>
     <text x="72" y="505" font-weight="600">4. Open WebSocket</text><text x="72" y="527">WS /simulation/{id}/stream</text>
     <rect x="420" y="470" width="380" height="250" rx="8" fill="#fff" stroke="#4c8c4a"/>
-    <text x="432" y="495" font-weight="600">5. stream service, every tick (25 Hz)</text>
+    <text x="432" y="495" font-weight="600">5. session runner, every tick (25 Hz)</text>
     <text x="432" y="520">• pick the sample for elapsed time</text>
     <text x="446" y="540">(whole-cycle loop / progression step)</text>
     <text x="432" y="562">• readings: pressure, flow, velocity,</text>

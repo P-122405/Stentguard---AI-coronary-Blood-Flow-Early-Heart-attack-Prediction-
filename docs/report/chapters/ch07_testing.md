@@ -78,25 +78,25 @@ Table 7.3 lists sample tests, chosen to cover each layer of the system, and the 
 
 *Table 7.3 Sample test cases, with expected and actual results.*
 
-| ID | Test name | What it checks | Input | Expected | Actual |
-|---|---|---|---|---|---|
-| S1 | test_zero_stenosis_has_exactly_zero_extra_resistance | Lesion resistance vanishes exactly at zero narrowing (simulation) | 0 % stenosis, default vessel | Extra resistance equal to zero | Pass |
-| S2 | test_apply_stent_reduces_stenosis_percentage | Stent substitution (simulation) | 75 % pre-stent narrowing, effectiveness 0.85 | Residual 11.25 %, below the input | Pass |
-| D1 | test_no_case_or_run_overlap_across_splits | No case or pair in two splits (datasets) | Seeded synthetic standalone runs and pairs | No overlap | Pass |
-| M1 | test_select_best_candidate_never_accesses_test_split | Selection never reads the test split (machine learning) | Medium dataset; test split fails when read | Selection completes | Pass |
-| B1 | test_status_thresholds (six parametrised cases) | Status bands at and either side of each threshold (backend) | Ratios 1.0, 1.08, 1.080001, 3.25, 3.250001, 50.0 | Within, within, deviating, deviating, significantly deviating, significantly deviating | Pass, all six |
-| B2 | test_overview_reports_the_physics_status_for_each_seeded_patient | Physics status and ratio of the seeded patients (backend) | Seeded database | Ratios 1.0266, 1.1001, 1.5515, 4.8520, 1.0594 with matching statuses | Pass |
-| B3 | test_patient_e_starts_within_range_and_crosses_both_thresholds_live | Patient E starts within range and crosses both thresholds live (backend) | Live stream of Patient E | Statuses within, deviating, significantly deviating; one warning and one critical event | Pass |
-| B4 | test_jump_at_a_step_switch_is_no_larger_than_the_largest_jump_inside_a_heartbeat | A switch never adds a larger jump than the in-beat jump (backend, two cases) | Patient E progression; pressure and velocity | Switch jump no larger than the in-beat jump | Pass, both cases |
-| B5 | test_connect_to_unknown_session_closes_with_4404 | Close code for an unknown session (backend) | Session identifier that does not exist | Close with code 4404 | Pass |
-| W1 | test_worsening_raises_a_new_critical_even_after_the_warning_was_acknowledged | A warning that is acknowledged and then worsens raises a new critical alarm (ward) | Ward with a patient moving from deviating to significantly deviating | The warning clears as escalated and a new critical alarm is raised | Pass |
-| W2 | test_acknowledged_alarm_stays_visible_while_the_condition_lasts | An acknowledged alarm stays active until its condition clears (ward) | Acknowledgement while the condition persists | Alarm still active and marked acknowledged | Pass |
-| W3 | test_ward_patients_are_scored_in_shared_batches | Ward windows are scored in shared batches, not one at a time (ward and batching) | Ward of seven patients, scoring recorded | At least one batch with two or more windows | Pass |
-| M2 | test_predict_many_equals_predict_for_the_same_windows | A batched call returns exactly the values of single calls (inference) | Real feature windows at three severities | Identical responses, row for row | Pass |
-| M3 | test_batched_scoring_through_the_batcher_equals_unbatched | Windows of one tick share one scoring call and return the same values as unbatched scoring | Seven windows submitted in one tick | One call, identical results | Pass |
-| M4 | test_a_patient_leaving_mid_run_does_not_disturb_the_others | A patient who leaves before its tick is not scored and does not affect the others (batching) | Three windows queued, one cancelled | Two results equal to unbatched; one call with three rows | Pass |
-| M5 | test_one_failing_window_does_not_drop_the_others | A failing window carries its own error and the other windows still get their results (batching) | Four windows, one that fails in the batch and alone | One error; the other three equal to unbatched | Pass |
-| F1 | shows the old and new status and when it happened, announced to screen readers | Alert banner states the change and is announced (frontend) | One status change | Text with both statuses and the time; alert role | Pass |
-| F2 | repeats the urgent tone only while a critical is unacknowledged and sound is not silenced (`alarmRules.test.ts`) | The sound rules of the ward view (frontend) | Sample alarms, silence state and time | Tone runs only for an unacknowledged critical with sound not silenced | Pass |
+| Test (ID) | What it checks (input) | Expected and result |
+|----------------|----------------|----------------|
+| test_zero_stenosis_has_exactly_zero_extra_resistance (S1) | Lesion resistance vanishes exactly at zero narrowing (simulation; input: 0 % stenosis, default vessel) | Extra resistance equal to zero: Pass |
+| test_apply_stent_reduces_stenosis_percentage (S2) | Stent substitution (simulation; input: 75 % pre-stent narrowing, effectiveness 0.85) | Residual 11.25 %, below the input: Pass |
+| test_no_case_or_run_overlap_across_splits (D1) | No case or pair in two splits (datasets; input: seeded synthetic standalone runs and pairs) | No overlap: Pass |
+| test_select_best_candidate_never_accesses_test_split (M1) | Selection never reads the test split (machine learning; input: medium dataset; test split fails when read) | Selection completes: Pass |
+| test_status_thresholds (six parametrised cases) (B1) | Status bands at and either side of each threshold (backend; input: ratios 1.0, 1.08, 1.080001, 3.25, 3.250001, 50.0) | Within, within, deviating, deviating, significantly deviating, significantly deviating: Pass, all six |
+| test_overview_reports_the_physics_status_for_each_seeded_patient (B2) | Physics status and ratio of the seeded patients (backend; input: seeded database) | Ratios 1.0266, 1.1001, 1.5515, 4.8520, 1.0594 with matching statuses: Pass |
+| test_patient_e_starts_within_range_and_crosses_both_thresholds_live (B3) | Patient E starts within range and crosses both thresholds live (backend; input: live stream of Patient E) | Statuses within, deviating, significantly deviating; one warning and one critical event: Pass |
+| test_jump_at_a_step_switch_is_no_larger_than_the_largest_jump_inside_a_heartbeat (B4) | A switch never adds a larger jump than the in-beat jump (backend, two cases; input: patient E progression; pressure and velocity) | Switch jump no larger than the in-beat jump: Pass, both cases |
+| test_connect_to_unknown_session_closes_with_4404 (B5) | Close code for an unknown session (backend; input: session identifier that does not exist) | Close with code 4404: Pass |
+| test_worsening_raises_a_new_critical_even_after_the_warning_was_acknowledged (W1) | A warning that is acknowledged and then worsens raises a new critical alarm (ward; input: ward with a patient moving from deviating to significantly deviating) | The warning clears as escalated and a new critical alarm is raised: Pass |
+| test_acknowledged_alarm_stays_visible_while_the_condition_lasts (W2) | An acknowledged alarm stays active until its condition clears (ward; input: acknowledgement while the condition persists) | Alarm still active and marked acknowledged: Pass |
+| test_ward_patients_are_scored_in_shared_batches (W3) | Ward windows are scored in shared batches, not one at a time (ward and batching; input: ward of seven patients, scoring recorded) | At least one batch with two or more windows: Pass |
+| test_predict_many_equals_predict_for_the_same_windows (M2) | A batched call returns exactly the values of single calls (inference; input: real feature windows at three severities) | Identical responses, row for row: Pass |
+| test_batched_scoring_through_the_batcher_equals_unbatched (M3) | Windows of one tick share one scoring call and return the same values as unbatched scoring (seven windows submitted in one tick) | One call, identical results: Pass |
+| test_a_patient_leaving_mid_run_does_not_disturb_the_others (M4) | A patient who leaves before its tick is not scored and does not affect the others (batching; input: three windows queued, one cancelled) | Two results equal to unbatched; one call with three rows: Pass |
+| test_one_failing_window_does_not_drop_the_others (M5) | A failing window carries its own error and the other windows still get their results (batching; input: four windows, one that fails in the batch and alone) | One error; the other three equal to unbatched: Pass |
+| shows the old and new status and when it happened, announced to screen readers (F1) | Alert banner states the change and is announced (frontend; input: one status change) | Text with both statuses and the time; alert role: Pass |
+| repeats the urgent tone only while a critical is unacknowledged and sound is not silenced (`alarmRules.test.ts`) (F2) | The sound rules of the ward view (frontend; input: sample alarms, silence state and time) | Tone runs only for an unacknowledged critical with sound not silenced: Pass |
 
 The tests named in W1 and W2 are in `tests/backend/test_ward.py`. The tests named in W3 and M2 to M5 are in `tests/backend/test_ml_batch.py`.
