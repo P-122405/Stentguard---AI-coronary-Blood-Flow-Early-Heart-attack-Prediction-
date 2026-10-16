@@ -32,14 +32,14 @@ Table 7.1 gives the number of tests in each area. The Python counts are the numb
 | Simulation (`tests/simulation`) | 171 | All passed |
 | Datasets (`tests/datasets`) | 387 | All passed |
 | Machine learning (`tests/ml`) | 304 | All passed |
-| Backend (`tests/backend`) | 824 | All passed |
+| Backend (`tests/backend`) | 825 | All passed |
 | Integration (`tests/integration`) | 50 | All passed |
 | Scaffold (`tests/test_scaffold.py`) | 2 | All passed |
-| Python total | 1,738 | All passed |
+| Python total | 1,739 | All passed |
 | Frontend (Vitest, 34 test files) | 466 | All passed |
 | Frontend type check (`tsc -b`) | — | Clean |
 
-The Python total of 1,738 is the sum of the six lines above it, and it is the figure that the README and the report use. The backend count of 824 includes the six batching tests of Section 7.4 and the ward tests, which are in the same folder. The frontend count includes the tests of the ward view and of the alarm rules and tones. The count of frontend test files rose from 27 to 34 with the redesign, and the count of backend tests from 794 to 824 with the ward and the batching.
+The Python total of 1,739 is the sum of the six lines above it, and it is the figure that the README and the report use. The backend count of 825 includes the six batching tests of Section 7.4 and the ward tests, which are in the same folder. The frontend count includes the tests of the ward view and of the alarm rules and tones. The count of frontend test files rose from 27 to 34 with the redesign, and the count of backend tests from 794 to 824 with the ward and the batching.
 
 ## 7.3 Verification runs
 
@@ -49,7 +49,7 @@ Table 7.2 lists the verification runs made for this report, each with what was r
 
 | Run | What was run | What was measured | Result |
 |---|---|---|---|
-| Python suites, 16 October | Each test folder run on its own: simulation, datasets, ML, backend, integration and scaffold | 1,738 passed, in the folder counts of Table 7.1 | Pass |
+| Python suites, 16 October | Each test folder run on its own: simulation, datasets, ML, backend, integration and scaffold | 1,739 passed, in the folder counts of Table 7.1 | Pass |
 | Frontend suite, 16 October | Ran the Vitest suite on Node.js 24.11.1 | 466 passed in 34 files | Pass |
 | Frontend type check, 16 October | Ran the TypeScript project check | No errors | Clean |
 | Layout and accessibility, 16 October | `capture.ts` on the patient list, Patient A, Patient D, Patient E at 00:30 (light and dark), the error state and the empty state, at 1920 × 1080 | No screen scrolled sideways or drew past the edge of the viewport; axe found 0 violations (0 serious or critical) | Pass |

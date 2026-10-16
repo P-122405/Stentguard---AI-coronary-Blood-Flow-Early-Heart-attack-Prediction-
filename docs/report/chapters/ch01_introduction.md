@@ -55,7 +55,7 @@ The objectives below are stated as they were achieved; each is developed in the 
 4. **A continuous, patient-linked monitor.** To record synthetic patients, vessels, lesions and stents in a database, derive each patient's simulation from those records, and stream it without a time limit beside a simulated healthy reference, with a per-frame comparison, a three-level status and alerts when the status changes (Chapter 4; Sections 5.4 and 5.5).
 5. **A simulated progression.** To let a stent's effectiveness decline along a prescribed, time-compressed schedule during monitoring, so that a change in narrowing, comparison status and classifier output can be demonstrated live, together with a trend estimate of the time to the next threshold (Section 5.6).
 6. **A ward view with alarms.** To monitor every stented patient at once on one screen, with a summary tile for each patient, a visible and audible alarm for each status change, acknowledgement and silencing of alarms by the user, and a record of every alarm in the event history. The alarm rules are stated in Section 5.8, and the ward is measured in Section 8.4.
-7. **Verification and reproducibility.** To support every component with automated tests and to record the dataset and model runs so that they can be reproduced (Chapter 7; Appendix D). At the time of writing, 1,738 Python tests and 466 frontend tests passed (Table 7.1).
+7. **Verification and reproducibility.** To support every component with automated tests and to record the dataset and model runs so that they can be reproduced (Chapter 7; Appendix D). At the time of writing, 1,739 Python tests and 466 frontend tests passed (Table 7.1).
 
 ## 1.5 Scope
 

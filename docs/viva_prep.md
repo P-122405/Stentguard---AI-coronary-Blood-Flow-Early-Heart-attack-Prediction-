@@ -17,7 +17,7 @@ A physics model of one vessel segment, a synthetic dataset generator, a Random F
 On the held-out test split, the classifier reaches an accuracy of 0.9225 and a macro-F1 of 0.9242 over 387 feature windows. The live demonstration moves one patient from within the healthy range to significantly deviating, with status changes at 24.65 s and 77.40 s.
 
 **Q5. How big is the software?**
-The automated tests number 1,738 for the Python code (backend, simulation, machine learning, integration and scaffold), and 466 for the frontend in 34 test files. All of them pass, and the frontend type check and production build are clean.
+The automated tests number 1,739 for the Python code (backend, simulation, machine learning, integration and scaffold), and 466 for the frontend in 34 test files. All of them pass, and the frontend type check and production build are clean.
 
 **Q6. How do you run it?**
 One command: `start.bat` on Windows, or `./start.sh` on Linux and macOS. The first run installs the packages, builds the frontend, generates the dataset, trains the model and seeds the demonstration patients, and it takes about 5 min 35 s. Later runs take about 6 s.
@@ -154,7 +154,7 @@ The physics model, the dataset generator and its leakage checks, the selection p
 ## Testing
 
 **Q46. How is the software tested?**
-In layers: simulation, dataset, machine learning, backend, integration and frontend. There are 1,738 Python tests in the backend, simulation and machine-learning code, and 400 frontend tests in 27 files. All pass.
+In layers: simulation, dataset, machine learning, backend, integration and frontend. There are 1,739 Python tests in the backend, simulation and machine-learning code, and 400 frontend tests in 27 files. All pass.
 
 **Q47. What do the tests check?**
 Behaviour the design states: for example that the dataset split never puts related runs in different splits, that the leakage check raises an error, that the 405 and 404 responses are unchanged, and that the progression step never exceeds one percentage point.
@@ -313,7 +313,7 @@ Do:
 - Progression: 152 steps, each at most one percentage point.
 - Stream rate: about 25 frames per second, paced to simulated time. Measured 24.7 and 24.8 per second.
 - Simulator call: 1.4 to 2.1 ms for a 10 s trajectory.
-- Python tests: 1,738 across six folders (simulation 171, datasets 387, ML 304, backend 824, integration 50, scaffold 2). Frontend tests: 466 in 34 files.
+- Python tests: 1,739 across six folders (simulation 171, datasets 387, ML 304, backend 825, integration 50, scaffold 2). Frontend tests: 466 in 34 files.
 - Ward, seven patients: 120 s runs, two before and two after batching. CPU 107-121% of one core before, 43-66% after; every window scored after batching, longest gap 1.2 s. Alarm timeline in Table 8.7 (16 October 2026 run).
 - First run: 5 min 35 s (measured before the fix). Second run: about 6 s.
 - Python 3.11 or newer; Node.js 24 for the frontend.

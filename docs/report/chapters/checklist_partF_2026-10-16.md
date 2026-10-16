@@ -4,7 +4,7 @@ Every number that is new or changed in the report on 16 October 2026, with its s
 
 | Where | Value | Source |
 |---|---|---|
-| Ch. 1, 3, 10, abstract | 1,738 Python tests, all passed | Table 7.1: per-folder pytest runs on 16 October 2026 (171, 387, 304, 824, 50, 2) |
+| Ch. 1, 3, 10, abstract | 1,739 Python tests, all passed | Table 7.1: per-folder pytest runs on 16 October 2026 (171, 387, 304, 824, 50, 2) |
 | Ch. 1, 3, 9, 10, abstract | 466 frontend tests in 34 files, all passed | Vitest run, 16 October 2026 |
 | Ch. 3, 4 | 39 routes: 37 HTTP, 2 WebSocket | OpenAPI schema (37 HTTP operations) and `@router.websocket` in `backend/app/api/` (simulation, ward) |
 | Ch. 3, 4 | Seven seeded patients, A to G | `scripts/seed_demo_patients.py` (`DEMO_PATIENTS`) |

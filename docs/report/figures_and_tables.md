@@ -59,7 +59,7 @@ Every figure and table in the report, with its caption, its source, and the chap
 | Table 5.7 | Alarm transitions of the ward engine | `backend/app/services/ward.py` (module docstring; `AlarmEngine.update`) | 5.8 |
 | Table 6.1 | Technologies, versions and reasons for choosing them | Table 3.1 sources | 6.1 |
 | Listings 6.1–6.14 | Excerpts of the source code, copied from the files named in Appendix D (6.12 batcher, 6.13 session runner publish loop, 6.14 alarm transitions) | source files | 6.2, 6.3 |
-| Table 7.1 | Automated test counts by area, final run on 16 October 2026 (Python 1,738; frontend 466 in 34 files) | pytest per folder; Vitest run | 7.2 |
+| Table 7.1 | Automated test counts by area, final run on 16 October 2026 (Python 1,739; frontend 466 in 34 files) | pytest per folder; Vitest run | 7.2 |
 | Table 7.2 | Verification runs, 16 and 13 October 2026 | Sections 7.3, 8.3, 8.4 | 7.3 |
 | Table 7.3 | Sample test cases, with expected and actual results | test files named in the table | 7.4 |
 | Table 8.1 | Candidate comparison on the validation split | `metrics.json` `candidates_val_metrics` | 8.1 |
