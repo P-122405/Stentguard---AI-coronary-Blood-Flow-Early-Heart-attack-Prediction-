@@ -221,7 +221,13 @@ against a healthy reference of the same vessel.
 ```bash
 python scripts/seed_demo_patients.py           # idempotent: running it twice creates nothing new
 python scripts/seed_demo_patients.py --reset   # removes only the seeded patients and their records
+python scripts/seed_demo_patients.py --clean-history  # backs up the database to backups/, then removes
+                                                      # all monitoring sessions, measurements, predictions
+                                                      # and events; the seeded patients are kept
 ```
+
+Run `--clean-history` before a demo to start with an empty history. It prints
+the row counts before and after, and the backup file it wrote.
 
 This creates five synthetic patients, each with a procedure, a 2.0 mm x
 40 mm LAD vessel, an 80% / 6 mm lesion and a **deployed** stent. Patients

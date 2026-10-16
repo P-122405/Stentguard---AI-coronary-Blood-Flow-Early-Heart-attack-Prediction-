@@ -31,6 +31,12 @@ D in a second browser tab, if time is short.
   `./start.sh` on Linux or macOS. The first run installs the environment,
   builds the dashboard, trains the model if it is missing, seeds the patients
   and starts the backend. Later runs skip the steps that are already done.
+- **Setup before the audience arrives (optional, with the app stopped):** run
+  `python scripts/seed_demo_patients.py --clean-history` from the repository
+  root. It backs up the database to `backups/`, then removes every monitoring
+  session, measurement, prediction and event, so the demo starts with an empty
+  history. The seven seeded patients and their procedures, vessels, lesions and
+  stents are kept. The command prints the row counts before and after.
 - **Screen:** The launcher prints one line for each step. Then the browser
   opens `http://127.0.0.1:8000`, which serves the dashboard and the API from
   one port. The seed step lists the patients it created; running it again

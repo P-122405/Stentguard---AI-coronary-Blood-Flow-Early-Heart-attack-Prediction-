@@ -4,6 +4,10 @@ Usage (from the repository root, venv active):
 
     python scripts/seed_demo_patients.py           # create (idempotent)
     python scripts/seed_demo_patients.py --reset   # remove only the demo patients
+    python scripts/seed_demo_patients.py --clean-history
+        # back up the database to backups/, then remove every monitoring session,
+        # measurement, prediction and event; patients, procedures, vessels, lesions
+        # and stents are kept
 
 Each demo patient gets a procedure, one vessel (2.0 mm radius, 40 mm --
 the simulator's defaults), an 80% / 6 mm lesion and a *deployed* stent.
@@ -47,6 +51,7 @@ import argparse
 import sqlite3
 import sys
 from dataclasses import dataclass
+from datetime import datetime
 from pathlib import Path
 
 if __package__ in (None, ""):
@@ -258,11 +263,74 @@ def reset_demo_patients(connection: sqlite3.Connection) -> int:
     return len(demo_rows)
 
 
+# Monitoring history, children first so every delete respects the foreign keys.
+HISTORY_TABLES: tuple[str, ...] = ("events", "predictions", "measurements", "monitoring_sessions")
+# Every table --clean-history reports on: the patient records it keeps, then the history it removes.
+REPORTED_TABLES: tuple[str, ...] = ("patients", "procedures", "vessels", "lesions", "stents") + HISTORY_TABLES
+BACKUP_DIR = Path(__file__).resolve().parent.parent / "backups"
+
+
+def count_rows(connection: sqlite3.Connection) -> dict[str, int]:
+    return {table: connection.execute(f"SELECT COUNT(*) FROM {table}").fetchone()[0] for table in REPORTED_TABLES}
+
+
+def clean_history(connection: sqlite3.Connection) -> dict[str, int]:
+    """Delete every monitoring session and its measurements, predictions and
+    events. Patients, procedures, vessels, lesions and stents are not touched.
+    Returns the number of rows removed from each history table."""
+    removed: dict[str, int] = {}
+    with connection:
+        for table in HISTORY_TABLES:
+            removed[table] = connection.execute(f"DELETE FROM {table}").rowcount
+    return removed
+
+
+def backup_database(db_path: Path, backup_dir: Path = BACKUP_DIR) -> Path:
+    """Copy the database to `backup_dir` with SQLite's own backup API (safe while it is in use).
+    The copy is named after the database and the time, so earlier backups are never overwritten."""
+    backup_dir.mkdir(parents=True, exist_ok=True)
+    stamp = datetime.now().strftime("%Y%m%d-%H%M%S")
+    target = backup_dir / f"{db_path.stem}-before-clean-history-{stamp}{db_path.suffix}"
+    source = sqlite3.connect(db_path)
+    try:
+        destination = sqlite3.connect(target)
+        try:
+            source.backup(destination)
+        finally:
+            destination.close()
+    finally:
+        source.close()
+    return target
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     parser.add_argument("--reset", action="store_true", help="remove only the seeded patients, then exit")
+    parser.add_argument(
+        "--clean-history",
+        action="store_true",
+        help="back up the database, then remove all monitoring sessions, measurements, predictions and events",
+    )
     parser.add_argument("--db", type=Path, default=DB_PATH, help=f"SQLite database (default: {DB_PATH})")
     args = parser.parse_args(argv)
+    if args.reset and args.clean_history:
+        parser.error("--reset and --clean-history cannot be combined")
+
+    if args.clean_history:
+        backup = backup_database(args.db)
+        print(f"Backed up {args.db} to {backup}")
+        connection = init_db(args.db)
+        try:
+            before = count_rows(connection)
+            removed = clean_history(connection)
+            after = count_rows(connection)
+        finally:
+            connection.close()
+        print("Row counts (before -> after):")
+        for table in REPORTED_TABLES:
+            print(f"  {table:<20} {before[table]:>7} -> {after[table]}")
+        print("Removed history: " + ", ".join(f"{table} {removed[table]}" for table in HISTORY_TABLES))
+        return 0
 
     connection = init_db(args.db)
     try:
