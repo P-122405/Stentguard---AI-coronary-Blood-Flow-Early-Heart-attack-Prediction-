@@ -217,6 +217,16 @@ from the 2026-10-13 run.
 - **Screen:** The sound stops and the alarm stays, marked acknowledged. The analysis opens with the note that the ward owns the session; Stop and Pause are disabled.
 - **Say:** "Acknowledging stops the sound, not the alarm. This view joins the ward's own session, so leaving it does not stop the ward."
 
+**Timeline from the measured seven-patient run** (300 s, times from ward start; the run's own events are in the database):
+- 0.1 s: Patient D critical ("Significantly deviating at ward start"); Patients B and C warnings ("Deviating at ward start").
+- 8.5 s: Patient G warning, from within the healthy range to deviating.
+- 24.7 s: Patient E warning.
+- 46.2 s: Patient F warning (its stent declines slowly, so it alarms later than G and E, but well before 300 s).
+- 57.4 s: Patient G escalates to critical (warning cleared as "escalated").
+- 60.5 s: the presenter acknowledges Patient D's critical alarm. Its sound stops; the alarm stays.
+- 77.6 s: Patient E escalates to critical.
+- 300 s: the ward stops. Patient F is still a warning at the end: it never reached significantly deviating in that time.
+
 **W4. Stop the ward.**
 - **Do:** Click **All patients**, then **Ward**, then **Stop ward**.
 - **Say:** "The ward stops every patient's session together."

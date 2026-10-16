@@ -253,7 +253,7 @@ A warning is a change the user should notice once. A critical alarm is a conditi
 No, and the project says so on screen and in the limitations. The alarms are threshold rules on synthetic patients, with no hysteresis, delay or persistence filter, and no clinical validation. A real alarm system needs that validation, a design that avoids alarm fatigue, and regulatory review, none of which this prototype has.
 
 **H15. How do you know the ward keeps up with seven patients?**
-I do not, yet. I measured five seeded patients: two runs used 18% and 34% of one CPU core over about two minutes, and each patient's ML window kept advancing. Seven patients and the effect of batching ML scoring were not measured, and the limitations section states that.
+I measured it. In a 300 s run with all seven patients, each with a stream open, the server used 98% of one CPU core on average. Every patient scored a new window about every 0.8 s, and the longest gap was 1.4 s. The ward viewer alone used 86% of a core. Scoring has no batching, so there was nothing to switch off. The limitations section gives these numbers and the one thing I could not explain, the earlier five-patient figures.
 
 ## Demo failure recovery
 
@@ -313,7 +313,8 @@ Do:
 - Progression: 152 steps, each at most one percentage point.
 - Stream rate: about 25 frames per second, paced to simulated time. Measured 24.7 and 24.8 per second.
 - Simulator call: 1.4 to 2.1 ms for a 10 s trajectory.
-- Python tests: 1,708 (backend, simulation and ML). Frontend tests: 400 in 27 files.
+- Python tests: 1,732 across six folders (simulation 171, datasets 387, ML 304, backend 818, integration 50, scaffold 2). Frontend tests: 466 in 34 files.
+- Ward, seven patients: 300 s run, 8 alarms raised (3 at start, 5 within 78 s), 2 escalations to critical, 1 acknowledged; CPU 98% of one core with streams open, 86% for the ward viewer alone; ML window every 0.8 s, longest gap 1.4 s.
 - First run: 5 min 35 s (measured before the fix). Second run: about 6 s.
 - Python 3.11 or newer; Node.js 24 for the frontend.
 - Database: SQLite, nine tables.
