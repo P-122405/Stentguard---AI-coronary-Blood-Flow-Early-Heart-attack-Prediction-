@@ -28,6 +28,7 @@ train/val/test split, and never imports the dataset loader.
 """
 from __future__ import annotations
 
+from collections.abc import Sequence
 from dataclasses import dataclass
 
 from sklearn.ensemble import RandomForestClassifier
@@ -66,7 +67,20 @@ class InferenceService:
         never refits, never mutates ``self.model``, never accesses a
         dataset split."""
         row = request.as_ordered_row()
-        probabilities = self.model.predict_proba(row)[0]
+        return self._response_for(self.model.predict_proba(row)[0])
+
+    def predict_many(self, requests: Sequence[InferenceRequest]) -> list[InferenceResponse]:
+        """Score several already-validated requests in ONE ``predict_proba``
+        call. Each result is the one ``predict`` returns for that request:
+        a forest scores every row independently, so batching changes the
+        cost of the call, never its values. Returns one response per
+        request, in order."""
+        if not requests:
+            return []
+        rows = [row for request in requests for row in request.as_ordered_row()]
+        return [self._response_for(probabilities) for probabilities in self.model.predict_proba(rows)]
+
+    def _response_for(self, probabilities) -> InferenceResponse:
         class_index = int(probabilities.argmax())
         predicted_class = str(self.model.classes_[class_index])
         confidence = float(probabilities[class_index])

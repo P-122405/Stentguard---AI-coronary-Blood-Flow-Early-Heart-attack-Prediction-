@@ -169,6 +169,7 @@ from backend.app.services.progression import (
 )
 from backend.app.schemas.inference import CANONICAL_CLASS_LABELS, InferenceRequest
 from backend.app.services.inference import InferenceService, get_inference_service
+from backend.app.services.ml_batch import get_ward_ml_batcher
 from backend.app.services.monitoring_repository import MonitoringRepository, get_monitoring_repository
 from backend.app.services.simulation_session import (
     SessionNotFoundError,
@@ -402,14 +403,20 @@ def _score_progression_step(
     streamed spans two beats, which may belong to two steps up to
     `MAX_STEP_PP` apart; it is scored as the step active at its end.)
     Runs in the ML worker thread."""
+    windows = _step_windows(step, run_id)
+    if not windows:
+        return _safe_latest_ml_prediction([], 0.0, inference_service)
+    return _safe_latest_ml_prediction(windows, windows[0]["window_end_s"], inference_service)
+
+
+def _step_windows(step: ProgressionStep, run_id: str) -> list[dict[str, Any]]:
+    """The step's feature windows, extracted once and cached on the step. Runs in a worker thread."""
     if step.windows is None:
         try:
             step.windows = extract_features_from_result(step.result, run_id=run_id)
         except ValueError:
             step.windows = []
-    if not step.windows:
-        return _safe_latest_ml_prediction([], 0.0, inference_service)
-    return _safe_latest_ml_prediction(step.windows, step.windows[0]["window_end_s"], inference_service)
+    return step.windows
 
 
 def _progression_frame(plan: ProgressionPlan, k: int) -> ProgressionFrame:
@@ -476,6 +483,38 @@ def _safe_latest_ml_prediction(
         return _latest_ml_prediction(windows, elapsed_s, service), True
     except Exception:
         return None, False
+
+
+async def _ward_ml_score(
+    windows: list[dict[str, Any]], elapsed_s: float, service: InferenceService | None
+) -> tuple[MLPredictionFrame | None, bool]:
+    """Ward patients' ML scoring. Same result as `_safe_latest_ml_prediction`, but the
+    prediction is made by the shared ward batcher, together with the other ward patients'
+    windows that complete in the same tick. Never raises (a failing window is reported as
+    unavailable, like the single-patient path)."""
+    if service is None:
+        return None, False
+    completed = [w for w in windows if w["window_end_s"] <= elapsed_s]
+    if not completed:
+        return None, True
+    try:
+        latest = completed[-1]
+        request = InferenceRequest(features=tuple(float(latest[name]) for name in MODEL_FEATURE_COLUMNS))
+        response = await get_ward_ml_batcher().score(service, request)
+    except Exception:
+        return None, False
+    return MLPredictionFrame(flow_state=response.flow_state, confidence=response.confidence), True
+
+
+async def _ward_progression_score(
+    step: ProgressionStep, run_id: str, service: InferenceService | None
+) -> tuple[MLPredictionFrame | None, bool]:
+    """`_score_progression_step` for a ward patient: the step's windows come from the
+    worker thread (cached per step), then the step's first window goes to the shared batcher."""
+    if service is None:
+        return None, False
+    windows = await asyncio.to_thread(_step_windows, step, run_id)
+    return await _ward_ml_score(windows, windows[0]["window_end_s"] if windows else 0.0, service)
 
 
 def _readings(
@@ -921,6 +960,8 @@ class SessionRunner:
         ml_cached: tuple[MLPredictionFrame | None, bool] = (None, True)
         ml_task: asyncio.Task | None = None
         ml_task_key: object = object()
+        # A ward patient's windows are scored by the shared ward batcher; a single-patient session scores its own.
+        ward_batched = self.ward_owned
 
         # Real-time monitoring layer: `session.monitoring_session_id` is
         # already resolved in-memory (Core monitoring integration) -- a
@@ -1017,20 +1058,26 @@ class SessionRunner:
                         ml_cached = _safe_latest_ml_prediction(windows, ml_lookup_elapsed, inference_service)
                         ml_cache_key = None
                     elif plan is None:
-                        ml_task = asyncio.ensure_future(
-                            asyncio.to_thread(_safe_latest_ml_prediction, windows, ml_lookup_elapsed, inference_service)
+                        scoring = (
+                            _ward_ml_score(windows, ml_lookup_elapsed, inference_service)
+                            if ward_batched
+                            else asyncio.to_thread(_safe_latest_ml_prediction, windows, ml_lookup_elapsed, inference_service)
                         )
+                        ml_task = asyncio.ensure_future(scoring)
                         ml_task_key = window_index
                     else:
                         window_end_s = (
                             DEFAULT_WARMUP_CYCLES + DEFAULT_WINDOW_CYCLES + window_index * DEFAULT_STEP_CYCLES
                         ) * plan.period_s
                         scored_step = plan.steps[plan.step_index_at(window_end_s)]
-                        ml_task = asyncio.ensure_future(
-                            asyncio.to_thread(
+                        scoring = (
+                            _ward_progression_score(scored_step, session.session_id, inference_service)
+                            if ward_batched
+                            else asyncio.to_thread(
                                 _score_progression_step, scored_step, session.session_id, inference_service
                             )
                         )
+                        ml_task = asyncio.ensure_future(scoring)
                         ml_task_key = window_index
                 frame = _build_frame(
                     frame_session,
