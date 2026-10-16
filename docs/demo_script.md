@@ -225,13 +225,13 @@ from the 2026-10-13 run.
 - **Screen:** The sound stops and the alarm stays, marked acknowledged. The analysis opens with the note that the ward owns the session; Stop and Pause are disabled.
 - **Say:** "Acknowledging stops the sound, not the alarm. This view joins the ward's own session, so leaving it does not stop the ward."
 
-**Timeline of the reference ward run** (times from ward start). A 120 s run on 16 October 2026 recorded the same alarms in the same order, each within 0.5 s of these times (Table 8.7 of the report):
-- 0.1 s: Patient D critical ("Significantly deviating at ward start"); Patients B and C warnings ("Deviating at ward start").
-- 8.5 s: Patient G warning, from within the healthy range to deviating.
-- 24.7 s: Patient E warning.
-- 46.2 s: Patient F warning (its stent declines slowly, so it alarms later than G and E, but well before 300 s).
-- 57.4 s: Patient G escalates to critical (warning cleared as "escalated").
-- 60.5 s: the presenter acknowledges Patient D's critical alarm. Its sound stops; the alarm stays.
+**Timeline of the reference ward run** (times from ward start, from `docs/report/measurements/ward_reference_300s.json`, the 300 s run of 16 October 2026 with the acknowledgement at about 60 s; Table 8.7 of the report):
+- 0.4 s: Patient D critical ("Significantly deviating at ward start"); Patients B and C warnings ("Deviating at ward start").
+- 9.0 s: Patient G warning, from within the healthy range to deviating.
+- 24.8 s: Patient E warning.
+- 46.4 s: Patient F warning (its stent declines slowly, so it alarms later than G and E, but well before 300 s).
+- 57.6 s: Patient G escalates to critical (warning cleared as "escalated").
+- 61.4 s: the presenter acknowledges Patient D's critical alarm. Its sound stops; the alarm stays.
 - 77.6 s: Patient E escalates to critical.
 - 300 s: the ward stops. Patient F is still a warning at the end: it never reached significantly deviating in that time.
 

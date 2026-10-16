@@ -68,7 +68,7 @@ Every figure and table in the report, with its caption, its source, and the chap
 | Table 8.4 | Per-class results computed from Table 8.3 | arithmetic on Table 8.3 | 8.1 |
 | Table 8.5 | Four-patient comparison (Patients A–D) and Patient E's start | 13 October streamed runs; 16 October companion figures for A and D | 8.2 |
 | Table 8.6 | Patient E timeline, 150 s run of 13 October | `docs/report/measurements/demo_stream_run.py` | 8.3 |
-| Table 8.7 | Ward alarm timeline: reference times (brief) and the 120 s run of 16 October | ward alarm events; `docs/report/measurements/ward_measure_120s.py` | 8.4.1 |
+| Table 8.7 | Ward alarm timeline of the 300 s reference run of 16 October 2026 | `docs/report/measurements/ward_reference_300s.json`; `ward_reference_run.py` | 8.4.1 |
 | Table 8.8 | Ward load over 120 s, four runs (two before and two after batching) | `docs/report/measurements/ward_measure_120s_*.json` | 8.4.3 |
 | Table 9.1 | Limitations summary by area | `docs/limitations.md` | 9.1 |
 | Table A.1 | Routes served by the backend, including the ward | `backend/app/api/*.py` | App. A |
@@ -77,9 +77,9 @@ Every figure and table in the report, with its caption, its source, and the chap
 
 Table 7.2 and Table 7.3 were renumbered on 16 October 2026: the verification runs are Table 7.2 and the sample tests Table 7.3.
 
-### Reference values for the ward timeline (Table 8.7)
+### Source of the ward timeline (Table 8.7)
 
-The reference column of Table 8.7 is the timeline given with the project brief: D critical at start; B and C warnings at start; G warning 8.5 s; E warning 24.7 s; F warning 46.2 s; G critical 57.4 s; E critical 77.6 s. Its source is not in the repository. The 120 s run of 16 October 2026 agrees within 0.5 s, and the report gives both. [TODO: attach the run that produced the reference times, if one exists.]
+Table 8.7 is read from the saved 300 s reference run, `docs/report/measurements/ward_reference_300s.json`, which was produced by `docs/report/measurements/ward_reference_run.py`. The times are the ones the application recorded in the events table.
 
 ### Measured values for Table 8.8
 

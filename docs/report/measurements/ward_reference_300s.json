@@ -1,0 +1,166 @@
+{
+  "label": "reference ward run, 300 s, seven patients, one viewer",
+  "ward_started_at": "2026-10-16T06:15:17.736253+00:00",
+  "run_seconds": 300.0,
+  "acknowledged_patient_d_critical_at_s": 60.01,
+  "cpu_percent_of_one_core": 59.1,
+  "frames_seen_by_viewer": 1118,
+  "patients": {
+    "Patient A - well-deployed stent": {
+      "ml_windows": 370,
+      "mean_gap_s": 0.802,
+      "max_gap_s": 1.638
+    },
+    "Patient B - typical stent result": {
+      "ml_windows": 370,
+      "mean_gap_s": 0.802,
+      "max_gap_s": 1.638
+    },
+    "Patient C - under-expanded stent": {
+      "ml_windows": 370,
+      "mean_gap_s": 0.802,
+      "max_gap_s": 1.692
+    },
+    "Patient D - failing stent": {
+      "ml_windows": 370,
+      "mean_gap_s": 0.802,
+      "max_gap_s": 1.842
+    },
+    "Patient E - progressive restenosis": {
+      "ml_windows": 370,
+      "mean_gap_s": 0.802,
+      "max_gap_s": 1.83
+    },
+    "Patient F - slow restenosis": {
+      "ml_windows": 370,
+      "mean_gap_s": 0.802,
+      "max_gap_s": 1.842
+    },
+    "Patient G - rapid failure": {
+      "ml_windows": 370,
+      "mean_gap_s": 0.803,
+      "max_gap_s": 1.842
+    }
+  },
+  "alarm_timeline": [
+    {
+      "t_s": 0.39,
+      "event": "ward_alarm_raised",
+      "patient": "Patient B - typical stent result",
+      "level": "warning",
+      "message": "warning alarm for Patient B - typical stent result: Deviating at ward start (simulated)"
+    },
+    {
+      "t_s": 0.4,
+      "event": "ward_alarm_raised",
+      "patient": "Patient C - under-expanded stent",
+      "level": "warning",
+      "message": "warning alarm for Patient C - under-expanded stent: Deviating at ward start (simulated)"
+    },
+    {
+      "t_s": 0.41,
+      "event": "ward_alarm_raised",
+      "patient": "Patient D - failing stent",
+      "level": "critical",
+      "message": "critical alarm for Patient D - failing stent: Significantly deviating at ward start (simulated)"
+    },
+    {
+      "t_s": 8.98,
+      "event": "ward_alarm_raised",
+      "patient": "Patient G - rapid failure",
+      "level": "warning",
+      "message": "warning alarm for Patient G - rapid failure: from within healthy range to deviating (simulated)"
+    },
+    {
+      "t_s": 24.79,
+      "event": "ward_alarm_raised",
+      "patient": "Patient E - progressive restenosis",
+      "level": "warning",
+      "message": "warning alarm for Patient E - progressive restenosis: from within healthy range to deviating (simulated)"
+    },
+    {
+      "t_s": 46.35,
+      "event": "ward_alarm_raised",
+      "patient": "Patient F - slow restenosis",
+      "level": "warning",
+      "message": "warning alarm for Patient F - slow restenosis: from within healthy range to deviating (simulated)"
+    },
+    {
+      "t_s": 57.6,
+      "event": "ward_alarm_cleared",
+      "patient": "Patient G - rapid failure",
+      "level": "info",
+      "message": "warning alarm for Patient G - rapid failure cleared: escalated"
+    },
+    {
+      "t_s": 57.61,
+      "event": "ward_alarm_raised",
+      "patient": "Patient G - rapid failure",
+      "level": "critical",
+      "message": "critical alarm for Patient G - rapid failure: from deviating to significantly deviating (simulated)"
+    },
+    {
+      "t_s": 61.44,
+      "event": "ward_alarm_acknowledged",
+      "patient": "Patient D - failing stent",
+      "level": "critical",
+      "message": "critical alarm acknowledged by a user"
+    },
+    {
+      "t_s": 77.58,
+      "event": "ward_alarm_cleared",
+      "patient": "Patient E - progressive restenosis",
+      "level": "info",
+      "message": "warning alarm for Patient E - progressive restenosis cleared: escalated"
+    },
+    {
+      "t_s": 77.59,
+      "event": "ward_alarm_raised",
+      "patient": "Patient E - progressive restenosis",
+      "level": "critical",
+      "message": "critical alarm for Patient E - progressive restenosis: from deviating to significantly deviating (simulated)"
+    },
+    {
+      "t_s": 300.86,
+      "event": "ward_alarm_cleared",
+      "patient": "Patient B - typical stent result",
+      "level": "info",
+      "message": "warning alarm for Patient B - typical stent result cleared: ward stopped"
+    },
+    {
+      "t_s": 300.87,
+      "event": "ward_alarm_cleared",
+      "patient": "Patient C - under-expanded stent",
+      "level": "info",
+      "message": "warning alarm for Patient C - under-expanded stent cleared: ward stopped"
+    },
+    {
+      "t_s": 300.88,
+      "event": "ward_alarm_cleared",
+      "patient": "Patient D - failing stent",
+      "level": "info",
+      "message": "critical alarm for Patient D - failing stent cleared: ward stopped"
+    },
+    {
+      "t_s": 300.88,
+      "event": "ward_alarm_cleared",
+      "patient": "Patient F - slow restenosis",
+      "level": "info",
+      "message": "warning alarm for Patient F - slow restenosis cleared: ward stopped"
+    },
+    {
+      "t_s": 300.89,
+      "event": "ward_alarm_cleared",
+      "patient": "Patient G - rapid failure",
+      "level": "info",
+      "message": "critical alarm for Patient G - rapid failure cleared: ward stopped"
+    },
+    {
+      "t_s": 300.9,
+      "event": "ward_alarm_cleared",
+      "patient": "Patient E - progressive restenosis",
+      "level": "info",
+      "message": "critical alarm for Patient E - progressive restenosis cleared: ward stopped"
+    }
+  ]
+}

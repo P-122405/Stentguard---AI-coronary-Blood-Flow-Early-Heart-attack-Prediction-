@@ -77,6 +77,7 @@ This appendix records, for each section of the report, the repository files that
 | `docs/report/measurements/switch_jump.py` | Largest jump at a progression switch against the largest jump inside a beat |
 | `docs/report/measurements/demo_stream_run.py` | Streams one seeded demonstration patient through the application and records frames, events and predictions (Chapters 7 and 8) |
 | `docs/report/measurements/capture_frame.py` | Captures one real StreamFrame, used for the API reference example |
+| `docs/report/measurements/ward_reference_run.py`; `ward_reference_300s.json` | The reference ward run of 16 October 2026: seven patients for 300 s, Patient D's critical alarm acknowledged at 60 s, the alarm timeline read from the events table, the processor load and the prediction gaps (Section 8.4.1; Table 8.7) |
 | `docs/report/measurements/ward_measure_120s.py` | Runs the ward with seven patients and one viewer for 120 s and records processor time, windows scored per patient, and the gaps between predictions (Section 8.4.3) |
 | `docs/report/measurements/ward_measure_120s_baseline.json`, `ward_measure_120s_baseline_run2.json` | Results of the script on the code before batching (runs 1 and 2 of Table 8.8) |
 | `docs/report/measurements/ward_measure_120s_batched.json`, `ward_measure_120s_batched_run2.json` | Results of the script on the code after batching (runs 3 and 4 of Table 8.8) |

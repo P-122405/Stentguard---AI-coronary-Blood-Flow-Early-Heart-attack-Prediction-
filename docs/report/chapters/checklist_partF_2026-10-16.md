@@ -23,7 +23,7 @@ Every number that is new or changed in the report on 16 October 2026, with its s
 | Ch. 8 | Patient E 01:21: 52.3 %, lumen 22.7 %, ratio 3.75, moderate 99.7 %, trend +0.1228/s | `fig_06b` |
 | Ch. 8 | Second banner: 77.40 s | `fig_06` banner text |
 | Ch. 8 | Patient E 02:02: 60.0 %, ratio 6.71, lumen 16.0 %, moderate 100 %, trend +0.0223/s | `fig_07b` |
-| Ch. 8 | Ward timeline (reference): D 0 s; B, C 0 s; G 8.5 s; E 24.7 s; F 46.2 s; G critical 57.4 s; E critical 77.6 s | project brief (source not in repository; [TODO] attach run) |
+| Ch. 8, 10 | Ward timeline, 300 s reference run: B 0.39, C 0.40, D 0.41 (critical); G warning 8.98; E warning 24.79; F warning 46.35; G critical 57.61 (warning cleared 57.60); D critical acknowledged 61.44; E critical 77.59 (warning cleared 77.58); all cleared 300.86 to 300.90 s | `docs/report/measurements/ward_reference_300s.json` (`alarm_timeline`), written by `ward_reference_run.py` on 16 October 2026 |
 | Ch. 8, 10 | Ward timeline (measured, 120 s run 16 October): D 0.49; B 0.48; C 0.49; G 8.93; E 25.02; F 46.62; G critical 57.79; E critical 77.75; all cleared 120.8–120.9 s | events table, `ward_alarm_*` rows, measured from `started_at` of the run |
 | Ch. 8 | Load before batching: CPU 121.1 % and 107.3 %; windows 97–103 and 145; mean gap 1.12–1.20 s and 0.80–0.81 s; longest 2.11 s and 1.52 s | `ward_measure_120s_baseline.json`, `ward_measure_120s_baseline_run2.json` |
 | Ch. 8, 10 | Load after batching: CPU 66.0 % and 43.3 %; windows 146; mean gap 0.80 s; longest 1.18 s and 1.20 s | `ward_measure_120s_batched.json`, `ward_measure_120s_batched_run2.json` |
@@ -35,5 +35,5 @@ Every number that is new or changed in the report on 16 October 2026, with its s
 
 Open items:
 
-- [TODO] The source of the reference ward timeline (brief values) is not in the repository. The report states the values and their agreement with the measured run.
+- The reference ward timeline is now the saved 300 s run (`ward_reference_300s.json`); the brief's values are no longer used.
 - The batching before-and-after comparison rests on two runs per version. The before runs disagree on skipped windows (97–103 against 145 per patient), so the gap comparison holds only for run 1 and is stated that way in the report.

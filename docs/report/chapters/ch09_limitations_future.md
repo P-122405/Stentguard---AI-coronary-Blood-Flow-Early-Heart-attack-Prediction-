@@ -52,7 +52,7 @@ This chapter states what the project cannot show. Section 9.1 groups the limitat
 
 **The processor load grows with the number of patients.** The batching of Section 6.3.11 reduced the load for seven patients from between 107 % and 121 % of one core before the change to between 43 % and 66 % after it (Table 8.8). The report measured seven patients only. Each further patient adds a runner that computes a frame 25 times a second, and the load is expected to grow with that number, so a ward larger than the one in the demonstration has not been measured and would need its own measurement.
 
-**The ward's timing follows the read rate of the ward summary.** The ward reads each patient's latest frame every 0.25 s, so an alarm is raised on the first read after the status changes. The measured alarm times of Table 8.7 agree with the reference times to within 0.5 s, and a finer timing would require a different design.
+**The ward's timing follows the read rate of the ward summary.** The ward reads each patient's latest frame every 0.25 s, so an alarm is raised on the first read after the status changes. A finer timing of the alarms would require a different design.
 
 ### 9.1.7 The blood-flow animation
 

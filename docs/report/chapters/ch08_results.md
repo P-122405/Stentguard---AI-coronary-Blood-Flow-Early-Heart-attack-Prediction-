@@ -183,23 +183,26 @@ The ward monitors all seven patients at once, with one tile for each patient and
 
 ### 8.4.1 Alarm timeline
 
-Table 8.7 gives the alarm timeline of a full ward run. The reference column gives the times supplied with the project brief. The measured column gives the times recorded in the events table by a 120 s run of the ward on 16 October 2026, measured from the moment the ward started. The measured run raised the same alarms as the reference timeline, in the same order.
+Table 8.7 gives the alarm timeline of the reference ward run: seven patients monitored for 300 s, one ward viewer connected, and the critical alarm of Patient D acknowledged at 60 s of the run. The run is saved, with the script that produced it, in `docs/report/measurements/ward_reference_300s.json` and `ward_reference_run.py`. The times are read back from the events table that the application wrote during the run, measured from the moment the ward started (run started 16 October 2026).
 
-*Table 8.7 Ward alarm timeline, seconds from ward start.*
+*Table 8.7 Ward alarm timeline of the reference run, seconds from ward start.*
 
-| Patient | Alarm | Reference time (s) | Measured, 16 October run (s) | Cause |
-|-----------|------------|-------------|-----------------|-----------------|
-| D, failing stent | Critical raised | 0 | 0.49 | Significantly deviating at ward start |
-| B, typical stent | Warning raised | 0 | 0.48 | Deviating at ward start |
-| C, under-expanded stent | Warning raised | 0 | 0.49 | Deviating at ward start |
-| G, rapid failure | Warning raised | 8.5 | 8.93 | From within healthy range to deviating |
-| E, progressive restenosis | Warning raised | 24.7 | 25.02 | From within healthy range to deviating |
-| F, slow restenosis | Warning raised | 46.2 | 46.62 | From within healthy range to deviating |
-| G, rapid failure | Warning cleared (escalated); critical raised | 57.4 | 57.78 and 57.79 | From deviating to significantly deviating |
-| E, progressive restenosis | Warning cleared (escalated); critical raised | 77.6 | 77.74 and 77.75 | From deviating to significantly deviating |
-| All | All cleared | — | 120.8 to 120.9 | Ward stopped |
+| Patient | Event | Time (s) | Recorded cause |
+|---|---|---|---|
+| D, failing stent | Critical alarm raised | 0.41 | Significantly deviating at ward start |
+| B, typical stent | Warning raised | 0.39 | Deviating at ward start |
+| C, under-expanded stent | Warning raised | 0.40 | Deviating at ward start |
+| G, rapid failure | Warning raised | 8.98 | From within healthy range to deviating |
+| E, progressive restenosis | Warning raised | 24.79 | From within healthy range to deviating |
+| F, slow restenosis | Warning raised | 46.35 | From within healthy range to deviating |
+| G, rapid failure | Warning cleared (escalated) | 57.60 | Warning replaced by a critical alarm |
+| G, rapid failure | Critical alarm raised | 57.61 | From deviating to significantly deviating |
+| D, failing stent | Critical alarm acknowledged | 61.44 | Acknowledged by a user (requested at 60.0 s of the run) |
+| E, progressive restenosis | Warning cleared (escalated) | 77.58 | Warning replaced by a critical alarm |
+| E, progressive restenosis | Critical alarm raised | 77.59 | From deviating to significantly deviating |
+| All seven | Alarms cleared | 300.86 to 300.90 | Ward stopped |
 
-The measured times agree with the reference times to within 0.5 s. The difference has two sources. The ward reads each patient's latest frame every 0.25 s, so an alarm is raised on the first read after the status changes, and the stream itself is paced against the wall clock. The two sets of times therefore agree to the scale of the ward's own tick, and not to the scale of a single frame. The alarm order, the causes and the number of alarms are the same in both.
+The run's timer starts about 1.4 s after the ward starts, because the viewer connects in between, so the acknowledgement requested at 60.0 s of the run is recorded at 61.44 s from ward start. The alarm order, the causes and the escalations follow the rules of Section 5.8 exactly. The timing of each alarm is read at the ward's 0.25 s tick, so an alarm appears up to one tick after the status it reports (Section 9.1.6).
 
 Fig. 8.10 shows the ward about 30 seconds after it started, with all seven tiles and an alarm bar of five active alarms: the critical alarm for Patient D and the warnings for Patients B and C, raised at start, and the warnings for Patients G and E, raised later. The critical alarm for Patient D is still unacknowledged at this moment. Each tile shows the status, the narrowing, the classifier's class and the trend, and each sparkline shows the pressure-drop ratio over the last minute.
 
@@ -240,7 +243,7 @@ The batched code cut the processor load in both runs for which the comparison is
 
 The before-batching runs do not agree with each other. In run 1 some windows were skipped, because a window was not scored while the previous scoring thread was still busy, and the windows per patient were 97 to 103 with gaps of up to 2.1 s. In run 2 the same code scored every window, and its gaps matched the batched runs. The skipping therefore depends on the load on the machine and not on the code alone. The batching removes the cause of the skipping, since a tick scores all the windows of the ward in one call, but the measurements here do not show that the skipping occurred on every run. The claim in this report is the reduction in processor load, which all four runs show. The reduction in the longest prediction gap is shown only by run 1.
 
-The four runs are the complete set made for this report. The processor load is expected to grow with the number of patients, as Section 9.1 notes. The report measures seven patients only.
+The four runs are the complete set made for this report. A fifth, longer run was made for the reference timeline: seven patients for 300 s, with the acknowledgement of Patient D's critical alarm at 60 s. It recorded a processor load of 59.1 % of one core, 370 windows per patient, a mean gap of 0.80 s between predictions and a longest gap of 1.84 s, which is longer than the longest gaps of the 120 s batched runs (1.18 s and 1.20 s). The longer run is the source of the timeline in Table 8.7, and it is saved with its script in `docs/report/measurements/ward_reference_300s.json`. The processor load is expected to grow with the number of patients, as Section 9.1 notes. The report measures seven patients only.
 
 ## 8.5 Discussion: the healthy and mild boundary
 
