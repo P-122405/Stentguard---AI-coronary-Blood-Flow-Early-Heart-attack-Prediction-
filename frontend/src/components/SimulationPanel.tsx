@@ -381,7 +381,7 @@ export function SimulationPanel({ attachRequest = null, onAttachHandled }: Simul
     setNotice(`Monitoring started for ${entry.label}.`);
     simulation.startExisting(
       started.data.simulation_session_id,
-      `Clinical: ${entry.vessel_name ?? "vessel"}`,
+      entry.vessel_name ?? "Vessel",
       started.data.ws_url
     );
   }
@@ -768,7 +768,7 @@ export function SimulationPanel({ attachRequest = null, onAttachHandled }: Simul
               <dd data-testid="session-id">{simulation.sessionId}</dd>
             </div>
             <div className="session-meta-item">
-              <dt>Monitoring</dt>
+              <dt>Vessel</dt>
               <dd>{simulation.scenarioId}</dd>
             </div>
           </dl>
