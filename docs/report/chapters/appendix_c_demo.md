@@ -5,7 +5,7 @@ This appendix gives the steps for presenting the monitoring dashboard live, in a
 ## C.1 Part 1: start and seed (before the audience arrives)
 
 1. **Start the application.** Run the start script for the platform (Section B.1). The launcher prints one line for each step, and the browser opens the dashboard at http://127.0.0.1:8000. The first run takes several minutes, and later runs are quick.
-2. **Check the dashboard.** The disclaimer banner, the status strip and the Patients list with seven cards should be visible. Each card shows a status badge, with the ratio against the healthy reference: within healthy range for Patients A, E, F and G at their start, deviating for Patient B, deviating for Patient C, and significantly deviating for Patient D. Patients E, F and G carry a PROGRESSIVE tag. If the status strip says the model is not loaded, start any patient once: the model loads on the first monitoring run.
+2. **Check the dashboard.** The disclaimer banner, the status strip and the Patients list with seven cards should be visible. Each card shows a status badge, with the ratio against the healthy reference: within healthy range for Patients A, E, F and G at their start, deviating for Patient B, deviating for Patient C, and significantly deviating for Patient D. Patients E, F and G carry a PROGRESSIVE tag. The status strip should read "model loaded" at once, because the model loads when the server starts.
 
 Say: seven synthetic patients, all with the same 80 % lesion and a deployed stent. Patients A to D differ in how well the stent opened the artery, and Patients E, F and G have stents that re-narrow during monitoring, each at its own speed. Nothing shown is a real patient or a measurement.
 

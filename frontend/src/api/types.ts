@@ -23,6 +23,8 @@
 export interface HealthResponse {
   status: string;
   model_service_loaded: boolean;
+  /** Why the model could not be loaded at startup; null when it is loaded. */
+  model_error?: string | null;
 }
 
 export interface ModelInfo {

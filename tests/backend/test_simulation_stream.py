@@ -509,6 +509,7 @@ def test_ml_prediction_uses_the_frozen_production_model(client, fast_scenario, m
         return real_load(*args, **kwargs)
 
     monkeypatch.setattr(inference_module, "load_inference_service", _spy)
+    inference_module.reset_inference_service_cache()  # the startup load is not part of this test
 
     session_id = _start(client)
     with client.websocket_connect(f"/simulation/{session_id}/stream") as ws:

@@ -34,3 +34,12 @@ class HealthResponse(BaseModel):
         ),
         examples=[True],
     )
+    model_error: str | None = Field(
+        default=None,
+        description=(
+            "Why the frozen model could not be loaded at startup, or null when it is "
+            "loaded. The text names the exception type and message, without the "
+            "repository path."
+        ),
+        examples=[None],
+    )

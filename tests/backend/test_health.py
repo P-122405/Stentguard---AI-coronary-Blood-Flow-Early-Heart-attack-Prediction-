@@ -62,7 +62,7 @@ def test_health_endpoint_returns_200(client):
 
 def test_health_response_has_exactly_the_expected_fields(client):
     body = client.get("/health").json()
-    assert set(body.keys()) == {"status", "model_service_loaded"}
+    assert set(body.keys()) == {"status", "model_service_loaded", "model_error"}
 
 
 def test_health_status_is_ok(client):
@@ -81,11 +81,29 @@ def test_model_service_loaded_is_false_before_any_ml_request(client):
     assert body["model_service_loaded"] is False
 
 
-def test_checking_health_does_not_itself_load_the_model(client):
-    client.get("/health")
-    client.get("/health")
-    client.get("/health")
-    assert not is_inference_service_loaded()
+def test_model_is_loaded_at_startup_before_any_request():
+    with TestClient(app) as started:
+        assert is_inference_service_loaded()
+        body = started.get("/health").json()
+    assert body["model_service_loaded"] is True
+    assert body["model_error"] is None
+
+
+def test_startup_load_failure_still_starts_and_reports_the_error(monkeypatch):
+    def _missing_artifact(*args, **kwargs):
+        raise FileNotFoundError(f"model artifact not found under {_REPO_ROOT}/models/random_forest_v1")
+
+    monkeypatch.setattr(service_module, "load_inference_service", _missing_artifact)
+    with TestClient(app) as started:
+        response = started.get("/health")
+    assert response.status_code == 200
+    body = response.json()
+    assert body["status"] == "ok"
+    assert body["model_service_loaded"] is False
+    assert body["model_error"].startswith("FileNotFoundError: ")
+    assert "model artifact not found" in body["model_error"]
+    assert str(_REPO_ROOT) not in body["model_error"]
+    assert "<repo>" in body["model_error"]
 
 
 def test_model_service_loaded_becomes_true_after_a_predict_request(client):
@@ -134,9 +152,11 @@ def test_health_endpoint_never_calls_fit(client, monkeypatch):
     assert response.status_code == 200
 
 
-def test_health_endpoint_never_loads_the_model(client, monkeypatch):
+def test_health_endpoint_only_reads_the_flag_and_never_calls_the_loader(client, monkeypatch):
+    reset_inference_service_cache()
+
     def _forbidden(*args, **kwargs):
-        raise AssertionError("GET /health must never load the inference service")
+        raise AssertionError("GET /health must never call the inference loader")
 
     monkeypatch.setattr(service_module, "load_inference_service", _forbidden)
     response = client.get("/health")
@@ -293,7 +313,7 @@ def test_openapi_documents_the_health_response_schema(client):
     schemas = openapi["components"]["schemas"]
     assert "HealthResponse" in schemas
     props = schemas["HealthResponse"]["properties"]
-    assert set(props) == {"status", "model_service_loaded"}
+    assert set(props) == {"status", "model_service_loaded", "model_error"}
 
 
 def test_openapi_summary_and_description_are_present(client):

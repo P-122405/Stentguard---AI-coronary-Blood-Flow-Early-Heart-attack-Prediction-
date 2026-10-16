@@ -300,6 +300,7 @@ def test_metrics_never_loads_the_ml_model(client, monkeypatch):
         raise AssertionError("GET /metrics must never load the ML model")
 
     monkeypatch.setattr(inference_module, "load_inference_service", _forbidden)
+    reset_inference_service_cache()  # the startup load is not part of this test
     session_id = _start(client)
     response = client.get(f"/metrics/{session_id}")
     assert response.status_code == 200

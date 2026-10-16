@@ -308,12 +308,12 @@ def test_lifespan_validates_the_real_scenario_registry_successfully():
         pass  # must not raise -- the real config/scenarios/ is valid
 
 
-def test_health_still_reports_model_not_loaded_after_scenario_validation_at_startup(client):
-    # The lifespan hook validates scenarios but must never touch the
-    # ML inference singleton.
-    assert not is_inference_service_loaded()
+def test_health_reports_the_model_loaded_at_startup_after_scenario_validation(client):
+    # The lifespan hook validates scenarios, then loads the frozen model once.
+    assert is_inference_service_loaded()
     body = client.get("/health").json()
-    assert body["model_service_loaded"] is False
+    assert body["model_service_loaded"] is True
+    assert body["model_error"] is None
 
 
 def test_malformed_scenario_fails_application_startup(tmp_path, monkeypatch):

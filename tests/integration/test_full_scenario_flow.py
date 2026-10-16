@@ -120,10 +120,10 @@ def _start(client, scenario_id: str = FAST_SCENARIO_ID) -> str:
 # --------------------------------------------------------------------------
 
 
-def test_health_is_ok_and_does_not_force_a_model_load(client):
+def test_health_is_ok_and_reports_the_model_loaded_at_startup(client):
     response = client.get("/health")
     assert response.status_code == 200
-    assert response.json() == {"status": "ok", "model_service_loaded": False}
+    assert response.json() == {"status": "ok", "model_service_loaded": True, "model_error": None}
 
 
 def test_full_scenario_flow_start_stream_metrics_stop(client, fast_scenario):

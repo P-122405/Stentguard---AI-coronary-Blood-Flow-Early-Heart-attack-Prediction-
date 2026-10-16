@@ -51,8 +51,8 @@ D in a second browser tab, if time is short.
   `http://127.0.0.1:8000`.
 - **Screen:** The disclaimer banner, the status strip (model
   `random_forest_v1`, dataset `0.1.0`), and the **Patients** list with seven
-  cards. The status strip reports the model as not loaded until the first
-  monitoring run; if it does, start any patient once and return to the list. Each card has a status badge — **✓ within healthy range (1.03x)**,
+  cards. The model is loaded when the server starts, so the status strip reads
+  "model loaded" at once; if it ever reports a load error, it gives the reason. Each card has a status badge — **✓ within healthy range (1.03x)**,
   **! deviating (1.10x)**, **! deviating (1.55x)**, **!! significantly
   deviating (4.85x)**, and for Patient E **✓ within healthy range
   (1.06x)** under a **PROGRESSIVE** tag and the line "Simulated progression

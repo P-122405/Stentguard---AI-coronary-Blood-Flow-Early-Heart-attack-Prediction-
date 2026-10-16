@@ -257,7 +257,7 @@ The comparison and monitoring panels hold their technical figures behind a colla
 
 Each part of the dashboard has its own loading, error and empty states, so that a waiting, failed or empty part is never shown as a blank panel. The patient list shows a skeleton of the cards while it loads, a message with a retry control when the overview cannot be loaded (Fig. 4.5), and a message when there are no patients. The status strip at the top of the page reports whether the backend is reachable, whether the model is loaded and which dataset it was trained on, and each of these has its own retry. A patient that is not found, a stream that stops, and a start that is refused each show a message that names the problem and offers the action that resolves it. The event timeline shows a short message when no event has been recorded yet.
 
-The status strip reports the model as not loaded when the backend has not yet scored a window in the current process, because the readiness check does not load the model itself. The warning text states that monitoring cannot run until the model is available, and the retry control rechecks the status.
+The model is loaded once, when the server starts, so the status strip reports it loaded from the first render. If that load fails, the server still starts, the status strip shows the reason that `GET /health` returns in `model_error`, and the retry control rechecks the status.
 
 ### 4.6.7 Blood-flow animation
 

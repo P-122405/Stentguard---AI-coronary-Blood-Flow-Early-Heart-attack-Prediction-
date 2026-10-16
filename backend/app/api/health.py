@@ -15,7 +15,7 @@ from __future__ import annotations
 from fastapi import APIRouter
 
 from backend.app.schemas.health import HealthResponse
-from backend.app.services.inference import is_inference_service_loaded
+from backend.app.services.inference import is_inference_service_loaded, model_startup_error
 
 router = APIRouter(tags=["health"])
 
@@ -27,11 +27,15 @@ router = APIRouter(tags=["health"])
     description=(
         "Liveness: a 200 response means the backend process is up and can "
         "handle HTTP requests. Readiness: `model_service_loaded` reports "
-        "whether the frozen Phase 4 model has already been loaded by a prior "
-        "request. This endpoint never itself loads, trains, refits, "
+        "whether the frozen Phase 4 model is loaded. The model is loaded at startup; "
+        "if that load failed, `model_error` gives the reason. This endpoint never itself loads, trains, refits, "
         "evaluates, or otherwise touches the model, any dataset, or any "
         "artifact on disk -- it only reads an already-computed in-memory flag."
     ),
 )
 def health() -> HealthResponse:
-    return HealthResponse(status="ok", model_service_loaded=is_inference_service_loaded())
+    return HealthResponse(
+        status="ok",
+        model_service_loaded=is_inference_service_loaded(),
+        model_error=model_startup_error(),
+    )

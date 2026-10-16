@@ -62,6 +62,7 @@ from backend.app.api.ward import router as ward_router
 from backend.app.core.db import get_connection
 from backend.app.core.settings import get_settings
 from backend.app.schemas.inference import InferenceRequestError
+from backend.app.services.inference import load_model_at_startup
 from backend.app.services.scenario_registry import get_scenario_registry
 
 
@@ -86,6 +87,9 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     logging.basicConfig(level=get_settings().log_level)
     get_scenario_registry()
     get_connection()
+    # Load the frozen model now, so GET /health reports it loaded as soon as the
+    # server answers. A failure is logged and reported by /health; the server still starts.
+    load_model_at_startup()
     yield
 
 

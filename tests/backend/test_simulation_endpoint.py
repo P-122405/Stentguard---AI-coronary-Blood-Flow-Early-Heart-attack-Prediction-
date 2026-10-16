@@ -211,6 +211,7 @@ def test_simulation_endpoints_never_call_the_ml_persistence_layer(client, monkey
         raise AssertionError("simulation session endpoints must never touch the ML model")
 
     monkeypatch.setattr(persistence_module, "load_model", _forbidden)
+    reset_inference_service_cache()  # the startup load is not part of this test
     session_id = _start(client).json()["session_id"]
     client.post(f"/simulation/{session_id}/stop")
     assert not is_inference_service_loaded()
@@ -265,6 +266,7 @@ def test_simulation_endpoints_do_not_touch_ml_or_dataset_artifacts(client):
 
 
 def test_health_unaffected_by_simulation_session_activity(client):
+    reset_inference_service_cache()  # the startup load is not part of this test
     _start(client)
     _start(client, "stented")
     assert not is_inference_service_loaded()

@@ -28,8 +28,10 @@ train/val/test split, and never imports the dataset loader.
 """
 from __future__ import annotations
 
+import logging
 from collections.abc import Sequence
 from dataclasses import dataclass
+from pathlib import Path
 
 from sklearn.ensemble import RandomForestClassifier
 
@@ -39,6 +41,9 @@ from backend.app.schemas.inference import (
     InferenceResponse,
 )
 from ml.stentguard_ml.persistence import DEFAULT_MODEL_VERSION, ModelManifest, load_model
+
+logger = logging.getLogger(__name__)
+_REPO_ROOT = Path(__file__).resolve().parents[3]
 
 # The canonical production dataset version this service's model was
 # trained against (Phase 4 Step 5/7's own frozen result -- see
@@ -148,3 +153,29 @@ def is_inference_service_loaded() -> bool:
     readiness signal relies on exactly this: a liveness/readiness
     probe must never have the side effect of loading a model)."""
     return _service_singleton is not None
+
+
+_startup_error: str | None = None
+
+
+def load_model_at_startup() -> str | None:
+    """Load the production model once, when the server starts. Returns
+    None on success. On failure it logs the error and returns a short
+    description (the exception type and its message, with the repository
+    path removed), so the server still starts and ``GET /health`` can say
+    why the model is not available. Never raises."""
+    global _startup_error
+    try:
+        get_inference_service()
+    except Exception as exc:  # the server must start even if the artifact is missing or broken
+        message = str(exc).replace(str(_REPO_ROOT), "<repo>")
+        _startup_error = f"{type(exc).__name__}: {message}"
+        logger.error("the model did not load at startup: %s", _startup_error)
+    else:
+        _startup_error = None
+    return _startup_error
+
+
+def model_startup_error() -> str | None:
+    """The startup load error, or None when the model is loaded (or no load has failed)."""
+    return None if is_inference_service_loaded() else _startup_error

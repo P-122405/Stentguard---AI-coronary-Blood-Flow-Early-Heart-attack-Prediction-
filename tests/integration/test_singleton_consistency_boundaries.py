@@ -154,6 +154,7 @@ def test_opening_the_ws_stream_alone_loads_the_model_and_health_reflects_it(clie
     directly -- must.
     """
     artifacts_before = _snapshot_frozen_artifacts()
+    reset_inference_service_cache()  # the startup load is not part of this test
 
     session_id = _start(client)
     assert client.get("/health").json()["model_service_loaded"] is False, (

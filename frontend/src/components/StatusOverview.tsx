@@ -80,6 +80,7 @@ export function StatusOverview() {
           {health.status === "success" && !health.data.model_service_loaded && (
             <span className="status-row-value state-message" role="alert" data-testid="model-not-loaded">
               <span>Model not loaded. Monitoring cannot run until the model is available.</span>
+              {health.data.model_error && <span className="status-row-detail">Reason: {health.data.model_error}</span>}
               <button type="button" className="btn" onClick={health.retry} data-testid="health-retry">
                 Retry
               </button>

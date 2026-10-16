@@ -84,7 +84,7 @@ The ratios of the physics come from the model's equations and agree with the val
 
 Patient A is the reference case for a well-deployed stent. Its narrowing after the stent is 4 %, the pressure drop is 1.03 times the healthy reference, and the status is within the healthy range. The classifier agrees, with a healthy class at 0.89 confidence. Fig. 8.3 shows the patient list, where this status appears as a badge on each card. Fig. 8.4 shows Patient A's monitoring view. The vessel drawings lie below the part of the page that Fig. 8.4a shows; the comparison view in Fig. 8.4b reports a 92.2 % lumen area and a stable trend.
 
-Fig. 8.3 is the patient list. Each card shows the physics status as a coloured badge with the pressure-drop ratio, and Patient E carries a PROGRESSIVE tag, which marks it as the patient whose stent declines during monitoring. The list is shown after the model has been loaded by a first monitoring run, because the status strip reports the model as not loaded until then (Section 4.6.6).
+Fig. 8.3 is the patient list. Each card shows the physics status as a coloured badge with the pressure-drop ratio, and Patient E carries a PROGRESSIVE tag, which marks it as the patient whose stent declines during monitoring. The model is loaded when the server starts, so the status strip reads "model loaded" from the first render (Section 4.6.6).
 
 ![Fig. 8.3](../figures/fig_01_patient_list.png)
 
