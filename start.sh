@@ -39,9 +39,23 @@ echo "============================================================"
 # ------------------------------------------------------------- 1. Python
 echo ""
 echo "[1/5] Python environment"
-if [ -x "$VENV_PY" ] && [ -f ".venv/.stentguard-installed" ]; then
-    echo "      Found .venv with packages installed - skipping creation and install."
+# The marker holds the SHA-256 of the requirements-lock.txt that was installed. A missing marker,
+# or one written for an older lock file, means the packages are not confirmed for this lock file.
+if command -v sha256sum >/dev/null 2>&1; then
+    LOCK_HASH=$(sha256sum requirements-lock.txt | awk '{print $1}')
 else
+    LOCK_HASH=$(shasum -a 256 requirements-lock.txt | awk '{print $1}')
+fi
+if [ -z "$LOCK_HASH" ]; then
+    echo "      [FAILED] Could not read the hash of requirements-lock.txt."
+    fail
+fi
+if [ -x "$VENV_PY" ] && [ "$(cat .venv/.stentguard-installed 2>/dev/null)" = "$LOCK_HASH" ]; then
+    echo "      Found .venv with the packages from requirements-lock.txt - skipping installation."
+else
+    if [ -x "$VENV_PY" ]; then
+        echo "      Found .venv, but its packages are not confirmed for this requirements-lock.txt - installing..."
+    fi
     if [ ! -x "$VENV_PY" ]; then
         PY_CMD=""
         for candidate in python3.11 python3 python; do
@@ -65,7 +79,7 @@ else
     "$VENV_PY" -m pip install -r requirements-lock.txt || {
         echo "      [FAILED] pip could not install requirements-lock.txt. The message above says which package.";
         fail; }
-    touch ".venv/.stentguard-installed"
+    echo "$LOCK_HASH" > ".venv/.stentguard-installed"
     echo "      Python packages installed."
 fi
 

@@ -28,13 +28,23 @@ echo ============================================================
 rem ---------------------------------------------------------------- 1. Python
 echo.
 echo [1/5] Python environment
+rem The marker holds the SHA-256 of the requirements-lock.txt that was installed. A missing marker,
+rem or one written for an older lock file, means the packages are not confirmed for this lock file.
+set "LOCK_HASH="
+for /f "delims=" %%H in ('powershell -NoProfile -Command "(Get-FileHash -Algorithm SHA256 requirements-lock.txt).Hash"') do set "LOCK_HASH=%%H"
+if not defined LOCK_HASH (
+    echo       [FAILED] Could not read the hash of requirements-lock.txt.
+    goto :fail
+)
 if exist "%VENV_PY%" (
-    echo       Found .venv - skipping creation and install.
-    if not exist ".venv\.stentguard-installed" (
-        echo       The packages were not confirmed installed last time; installing again...
-        goto :install_packages
+    set "INSTALLED_HASH="
+    if exist ".venv\.stentguard-installed" set /p INSTALLED_HASH=<".venv\.stentguard-installed"
+    if "!INSTALLED_HASH!"=="!LOCK_HASH!" (
+        echo       Found .venv with the packages from requirements-lock.txt - skipping installation.
+        goto :after_python
     )
-    goto :after_python
+    echo       Found .venv, but its packages are not confirmed for this requirements-lock.txt - installing...
+    goto :install_packages
 )
 
 call :find_python
@@ -58,7 +68,7 @@ if errorlevel 1 (
     echo       [FAILED] pip could not install requirements-lock.txt. The message above says which package.
     goto :fail
 )
-> ".venv\.stentguard-installed" echo installed
+> ".venv\.stentguard-installed" echo %LOCK_HASH%
 echo       Python packages installed.
 
 :after_python
