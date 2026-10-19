@@ -151,6 +151,7 @@ describe("deviationTrend", () => {
     const points = Array.from({ length: 601 }, (_, t) => point(t, "deviating", 10 + t * 0.05));
     const trend = deviationTrend(points);
     expect(trend?.pctPerMin).toBeCloseTo(3, 5);
+    expect(trend?.spanS).toBe(60);
     expect(trend?.r2).toBeCloseTo(1, 6);
   });
 });
@@ -189,7 +190,7 @@ describe("insight rules: each triggers when true and stays silent when not", () 
   it("rising deviation: triggers on a steady climb of more than 2% a minute over a minute or more", () => {
     const points = Array.from({ length: 181 }, (_, t) => point(t, "deviating", 10 + t * 0.1));
     const line = ruleRisingDeviation(input({ points }));
-    expect(line?.text).toBe("Deviation rising steadily over the last 3 min (+6.0%/min)");
+    expect(line?.text).toBe("Deviation rising steadily over the last minute (+6.0%/min)");
   });
 
   it("rising deviation: silent when flat, falling, too slow, too short, or noisy", () => {

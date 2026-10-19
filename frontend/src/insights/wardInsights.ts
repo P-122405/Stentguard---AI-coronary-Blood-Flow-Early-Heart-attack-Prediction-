@@ -6,8 +6,7 @@
 import type { WardAlarmView, WardPatient } from "../api/wardTypes";
 import { formatElapsed } from "../alarms/alarmRules";
 import { badgeFor, deviationPct } from "../wardStatus";
-import { linearFit } from "./fit";
-import { RISING_MIN_SPAN_S, RISING_PCT_PER_MIN, STEADY_MIN_R2 } from "./patientInsights";
+import { isRising, risingFit } from "./rising";
 
 export interface StatusCounts {
   critical: number;
@@ -59,20 +58,16 @@ export interface FastestRising {
 }
 
 /**
- * The patient whose deviation is rising fastest over the summary's last minute, if it is rising steadily
- * (same thresholds as the patient rule). Null when no patient qualifies.
+ * The patient whose deviation is rising fastest, by the shared rule (insights/rising.ts): the same
+ * window (the last minute), the same thresholds and the same fit as the patient insight. Null when none qualifies.
  */
 export function fastestRising(patients: ReadonlyArray<WardPatient>): FastestRising | null {
   let best: FastestRising | null = null;
   for (const patient of patients) {
-    const series = patient.ratio_history
-      .map((p) => ({ t: p.t, v: (p.ratio - 1) * 100 }))
-      .filter((p) => Number.isFinite(p.v));
-    const fit = linearFit(series);
-    if (fit === null || fit.spanS < RISING_MIN_SPAN_S / 3) continue;
-    const pctPerMin = fit.slope * 60;
-    if (pctPerMin < RISING_PCT_PER_MIN || fit.r2 < STEADY_MIN_R2) continue;
-    if (best === null || pctPerMin > best.pctPerMin) best = { patient, pctPerMin };
+    const series = patient.ratio_history.map((p) => ({ t: p.t, v: (p.ratio - 1) * 100 }));
+    const rate = risingFit(series);
+    if (!isRising(rate)) continue;
+    if (best === null || rate.pctPerMin > best.pctPerMin) best = { patient, pctPerMin: rate.pctPerMin };
   }
   return best;
 }

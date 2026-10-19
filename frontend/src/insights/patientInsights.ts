@@ -12,18 +12,12 @@ import type { SeriesPoint } from "../api/historyTypes";
 import type { WardAlarmView } from "../api/wardTypes";
 import { formatElapsed } from "../alarms/alarmRules";
 import { badgeFor, deviationPct } from "../wardStatus";
-import { linearFit } from "./fit";
+import { isRising, risingFit } from "./rising";
 
 /** A gap between two points longer than this is a pause in the stream, not time in a status. */
 export const MAX_GAP_S = 5;
 /** The spacing of the newest sample, used for the last point's share of time. */
 const LAST_POINT_S = 0.25;
-
-/** Rising-deviation rule: how far back to look, how steep counts as rising, and how straight the rise must be. */
-export const RISING_WINDOW_S = 600;
-export const RISING_MIN_SPAN_S = 60;
-export const RISING_PCT_PER_MIN = 2;
-export const STEADY_MIN_R2 = 0.6;
 
 /** The ML-disagreement rule: how many comparable points before it speaks, and how often disagreement must occur. */
 export const ML_MIN_COMPARABLE = 40;
@@ -124,19 +118,14 @@ export function mlAgreement(points: ReadonlyArray<SeriesPoint>): MlAgreement {
   return { comparable, agree, agreePct, disagreePct: 100 - agreePct };
 }
 
-/** How the deviation has been moving over the last few minutes: percent per minute, and how straight it is. */
+/** The shared rising fit over the deviation of these points (the same window and rule as the ward strip). */
 export function deviationTrend(points: ReadonlyArray<SeriesPoint>): { pctPerMin: number; r2: number; spanS: number } | null {
-  if (points.length === 0) return null;
-  const newest = points[points.length - 1].t;
   const series: Array<{ t: number; v: number }> = [];
   for (const point of points) {
-    if (newest - point.t > RISING_WINDOW_S) continue;
     const v = deviationPct(point.pressure_drop_ratio);
     if (v !== null) series.push({ t: point.t, v });
   }
-  const fit = linearFit(series);
-  if (fit === null) return null;
-  return { pctPerMin: fit.slope * 60, r2: fit.r2, spanS: fit.spanS };
+  return risingFit(series);
 }
 
 /** One insight line: what it says, and how urgent it is (higher first). */
@@ -190,16 +179,14 @@ export function ruleDoctorNotPaged(input: PatientInsightInput): Insight | null {
   return { id: "doctor-not-notified", urgency: 95, text: "No doctor has been notified about the active critical alarm" };
 }
 
-/** "Deviation rising steadily over the last 10 min (+X%/min)": a fast, straight rise over at least a minute. */
+/** "Deviation rising steadily over the last minute (+X%/min)": the shared rule (insights/rising.ts). */
 export function ruleRisingDeviation(input: PatientInsightInput): Insight | null {
   const trend = deviationTrend(input.points);
-  if (trend === null || trend.spanS < RISING_MIN_SPAN_S) return null;
-  if (trend.pctPerMin < RISING_PCT_PER_MIN || trend.r2 < STEADY_MIN_R2) return null;
-  const minutes = Math.max(1, Math.round(Math.min(trend.spanS, RISING_WINDOW_S) / 60));
+  if (!isRising(trend)) return null;
   return {
     id: "rising",
     urgency: 70,
-    text: `Deviation rising steadily over the last ${minutes} min (+${trend.pctPerMin.toFixed(1)}%/min)`,
+    text: `Deviation rising steadily over the last minute (+${trend.pctPerMin.toFixed(1)}%/min)`,
   };
 }
 
