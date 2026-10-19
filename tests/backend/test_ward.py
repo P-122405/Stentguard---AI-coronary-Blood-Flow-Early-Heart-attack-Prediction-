@@ -183,6 +183,7 @@ def test_ward_start_monitors_every_stented_patient_and_stop_ends_them(seeded_cli
     assert {p["name"][:9] for p in snapshot["patients"]} == {"Patient A", "Patient B", "Patient C", "Patient D", "Patient E", "Patient F", "Patient G"}
     for patient in snapshot["patients"]:
         assert patient["status"] is not None
+        assert patient["stent_model"]
         assert len(patient["ratio_history"]) <= 60
 
     stopped = seeded_client.post("/ward/stop").json()

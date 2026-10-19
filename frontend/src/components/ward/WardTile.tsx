@@ -1,73 +1,87 @@
 /**
- * One patient in the ward grid. The whole tile is one button that opens that patient's
- * analysis, so it is keyboard operable without nested interactive controls. Every value
- * shown is read from the ward summary; the tile computes no physics.
+ * One patient card in the ward grid. The whole card is one button that opens that patient's
+ * analysis, so it is keyboard operable without nested interactive controls. Every value shown
+ * is read from the ward summary; the card computes no physics (see wardStatus.ts for the
+ * display arithmetic).
+ *
+ * Reading order, top to bottom: who (name, ID, stent), how far from healthy (the deviation,
+ * the largest number on the card), and how it has moved over the last minute (the sparkline).
  */
-import type { WardPatient, WardRatioPoint } from "../../api/wardTypes";
-import { LEVEL_LABEL, isUnacknowledged, tileStatusText } from "../../alarms/alarmRules";
+import type { WardPatient } from "../../api/wardTypes";
+import { isUnacknowledged, tileStatusText } from "../../alarms/alarmRules";
+import { BADGE_LABEL, badgeFor, deviationPct, formatDeviation, sparklineGeometry } from "../../wardStatus";
 
 export interface WardTileProps {
   patient: WardPatient;
   onOpen: () => void;
 }
 
-/** The pressure drop ratio over the last minute, drawn as a plain SVG line. Display only. */
-export function Sparkline({ points }: { points: WardRatioPoint[] }) {
-  if (points.length < 2) return null;
-  const values = points.map((p) => p.ratio);
-  const min = Math.min(...values);
-  const span = Math.max(...values) - min || 1;
-  const coords = points
-    .map((p, i) => {
-      const x = (i / (points.length - 1)) * 100;
-      const y = 22 - ((p.ratio - min) / span) * 20;
-      return `${x.toFixed(2)},${y.toFixed(2)}`;
-    })
-    .join(" ");
+/** Deviation from the healthy reference over the last minute, drawn as a plain SVG line with its 0% baseline. */
+export function Sparkline({ deviations }: { deviations: number[] }) {
+  const geometry = sparklineGeometry(deviations);
+  if (geometry === null) return null;
   return (
     <svg className="ward-sparkline" viewBox="0 0 100 24" preserveAspectRatio="none" aria-hidden="true" focusable="false">
-      <polyline points={coords} fill="none" stroke="currentColor" strokeWidth="1.5" vectorEffect="non-scaling-stroke" />
+      <line className="ward-sparkline-baseline" x1="0" x2="100" y1={geometry.baselineY} y2={geometry.baselineY} />
+      <polyline
+        className="ward-sparkline-line"
+        points={geometry.line}
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="1.75"
+        vectorEffect="non-scaling-stroke"
+      />
     </svg>
   );
 }
 
 export function WardTile({ patient, onOpen }: WardTileProps) {
   const alarm = patient.alarm;
-  const narrowing = patient.narrowing_pct === null ? "--" : `${patient.narrowing_pct.toFixed(0)}% narrowing`;
-  const flow = patient.ml?.flow_state ?? "--";
-  const trend = patient.trend?.direction
-    ? `Trend: ${patient.trend.direction}${
-        patient.trend.seconds_to_next_threshold !== null
-          ? `, about ${Math.round(patient.trend.seconds_to_next_threshold)} s to next threshold`
-          : ""
-      }`
-    : "No trend yet";
+  const badge = badgeFor(patient.status);
+  const deviation = deviationPct(patient.pressure_drop_ratio);
+  const deviations = patient.ratio_history.map((point) => (point.ratio - 1) * 100);
+  const trend = patient.trend?.direction ? `Trend: ${patient.trend.direction}` : "No trend yet";
   return (
     <button
       type="button"
       className="ward-tile"
+      data-badge={badge}
       data-alarm={alarm?.level ?? "none"}
       data-unacknowledged={isUnacknowledged(alarm) ? "true" : "false"}
       data-testid={`ward-tile-${patient.patient_id}`}
       onClick={onOpen}
     >
       <span className="ward-tile-top">
-        <span className="ward-tile-name">{patient.name}</span>
-        {alarm && (
-          <span className="ward-tile-alarm" data-level={alarm.level}>
-            {LEVEL_LABEL[alarm.level]}
-            {alarm.acknowledged ? ", acknowledged" : ""}
+        <span className="ward-tile-id">
+          <span className="ward-tile-name">{patient.name}</span>
+          <span className="ward-tile-patient-id" title={patient.patient_id}>
+            ID {patient.patient_id.slice(0, 8)}
           </span>
-        )}
+        </span>
+        <span className="ward-tile-badge" data-badge={badge} data-testid={`ward-tile-badge-${patient.patient_id}`}>
+          {BADGE_LABEL[badge]}
+        </span>
       </span>
-      <span className="ward-tile-status">{tileStatusText(patient)}</span>
-      <span className="ward-tile-metrics">
-        <span>{narrowing}</span>
-        <span>Flow: {flow}</span>
+
+      <span className="ward-tile-stent">{patient.stent_model ?? "No stent recorded"}</span>
+
+      <span className="ward-tile-deviation">
+        <span className="ward-tile-deviation-value" data-testid={`ward-tile-deviation-${patient.patient_id}`}>
+          {formatDeviation(deviation)}
+        </span>
+        <span className="ward-tile-deviation-label">vs healthy reference</span>
       </span>
-      <span className="ward-tile-trend">{trend}</span>
-      <Sparkline points={patient.ratio_history} />
-      <span className="ward-tile-open">Open analysis</span>
+
+      <Sparkline deviations={deviations} />
+
+      <span className="ward-tile-foot">
+        <span className="ward-tile-trend">
+          {patient.status === null ? tileStatusText(patient) : trend}
+        </span>
+        {alarm?.acknowledged && <span className="ward-tile-acked">Alarm acknowledged</span>}
+        {alarm?.doctor_notified_at && <span className="ward-chip">Doctor notified</span>}
+        <span className="ward-tile-open">Open analysis</span>
+      </span>
     </button>
   );
 }
