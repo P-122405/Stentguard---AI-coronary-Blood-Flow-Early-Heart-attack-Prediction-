@@ -124,7 +124,9 @@ import bisect
 from collections import deque
 import json
 import math
+import time
 from dataclasses import dataclass, field
+from datetime import datetime, timezone
 from typing import Any
 
 from fastapi import WebSocket, WebSocketDisconnect
@@ -223,6 +225,108 @@ STATUS_THRESHOLDS = (WITHIN_HEALTHY_RANGE_MAX_RATIO, DEVIATING_MAX_RATIO)
 
 
 _runners: dict[str, "SessionRunner"] = {}
+
+# Patient detail history, kept per session at three resolutions (see SessionRunner):
+#   samples: about 4 a second (HISTORY_INTERVAL_S) for the newest HISTORY_FULL_RES_S seconds;
+#   coarse:  one point per simulated second for the rest of HISTORY_WINDOW_S;
+#   beats:   one aggregate per cardiac cycle (mean, min and max) for the whole HISTORY_WINDOW_S.
+# Memory is bounded by these windows, not by the length of the run.
+HISTORY_INTERVAL_S = 0.25
+HISTORY_FULL_RES_S = 300.0
+HISTORY_WINDOW_S = 1800.0
+
+# Values averaged when samples are folded into a coarse point.
+_MEAN_KEYS = (
+    "patient_pressure_drop_mmhg",
+    "reference_pressure_drop_mmhg",
+    "pressure_drop_ratio",
+    "patient_flow_ml_s",
+    "reference_flow_ml_s",
+    "patient_velocity_m_s",
+    "reference_velocity_m_s",
+)
+# Quantities summarised per beat: mean, min and max of each.
+BEAT_QUANTITIES = (
+    "patient_pressure_drop_mmhg",
+    "reference_pressure_drop_mmhg",
+    "patient_flow_ml_s",
+    "reference_flow_ml_s",
+    "patient_velocity_m_s",
+    "reference_velocity_m_s",
+)
+
+
+def history_point_from_frame(frame: dict[str, Any], wall_time: float) -> dict[str, Any] | None:
+    """The values the patient detail view plots, copied from one published frame (no arithmetic
+    here). `wall_time` (seconds since the epoch) is the frame's publish time: the same clock the
+    live points and the alarms use. `None` when the frame has no comparison (no reference)."""
+    comparison = frame.get("comparison")
+    if comparison is None:
+        return None
+    reference = frame.get("reference") or {}
+    return {
+        "t": frame["t"],
+        "at": datetime.fromtimestamp(wall_time, timezone.utc).isoformat(),
+        "patient_pressure_drop_mmhg": comparison["patient_pressure_drop_mmhg"],
+        "reference_pressure_drop_mmhg": comparison["reference_pressure_drop_mmhg"],
+        "pressure_drop_ratio": comparison["pressure_drop_ratio"],
+        "status": comparison["status"],
+        "ml_flow_state": comparison.get("ml_flow_state"),
+        "ml_agrees_with_status": comparison.get("ml_agrees_with_status"),
+        "patient_flow_ml_s": frame["flow"]["proximal"],
+        "reference_flow_ml_s": (reference.get("flow") or {}).get("proximal"),
+        "patient_velocity_m_s": (frame.get("velocity") or {}).get("stenosis_m_s"),
+        "reference_velocity_m_s": (reference.get("velocity") or {}).get("stenosis_m_s"),
+    }
+
+
+def _mean(values: list[float | None]) -> float | None:
+    present = [v for v in values if v is not None]
+    return sum(present) / len(present) if present else None
+
+
+def _mean_point(points: list[dict[str, Any]]) -> dict[str, Any]:
+    """Several samples folded into one point: means of the numbers, the last status and time."""
+    last = points[-1]
+    agreed = [p["ml_agrees_with_status"] for p in points if p["ml_agrees_with_status"] is not None]
+    out: dict[str, Any] = {
+        "t": points[0]["t"],
+        "at": last["at"],
+        "status": last["status"],
+        "ml_flow_state": last["ml_flow_state"],
+        "ml_agrees_with_status": agreed[-1] if agreed else None,
+    }
+    for key in _MEAN_KEYS:
+        out[key] = _mean([p[key] for p in points])
+    return out
+
+
+def _beat_summary(index: int, period: float, points: list[dict[str, Any]]) -> dict[str, Any]:
+    """One cardiac cycle, summarised from the frames published during it."""
+    out: dict[str, Any] = {
+        "index": index,
+        "t": index * period + period / 2,
+        "at": points[-1]["at"],
+        "period_s": period,
+        "sample_count": len(points),
+        "status": points[-1]["status"],
+        "pressure_drop_ratio_mean": _mean([p["pressure_drop_ratio"] for p in points]),
+    }
+    for key in BEAT_QUANTITIES:
+        values = [p[key] for p in points if p[key] is not None]
+        out[f"{key}_mean"] = sum(values) / len(values) if values else None
+        out[f"{key}_min"] = min(values) if values else None
+        out[f"{key}_max"] = max(values) if values else None
+    return out
+
+
+def history_for(session_id: str) -> dict[str, list[dict[str, Any]]]:
+    """The session's buffered points and beats, oldest first. Both empty when no runner exists for it.
+    Never creates a runner."""
+    runner = _runners.get(session_id)
+    if runner is None:
+        return {"points": [], "beats": []}
+    return {"points": runner.history_points(), "beats": list(runner.beats)}
 
 
 def reset_stream_state() -> None:
@@ -833,6 +937,16 @@ class SessionRunner:
         self._task: asyncio.Task | None = None
         # The most recent published frame, for the ward summary (None until the first frame).
         self.latest: dict[str, Any] | None = None
+        # The patient detail history (see HISTORY_INTERVAL_S and the beat summaries above).
+        self._samples: deque[dict[str, Any]] = deque()
+        self._coarse: deque[dict[str, Any]] = deque()
+        self._coarse_open: list[dict[str, Any]] = []
+        self.beats: deque[dict[str, Any]] = deque()
+        self.latest_beat: dict[str, Any] | None = None
+        self._beat_open: dict[str, Any] | None = None
+        self._beat_period_s: float | None = None
+        self._beat_period_known = False
+        self._last_sample_t: float | None = None
 
     @property
     def finished(self) -> bool:
@@ -886,9 +1000,76 @@ class SessionRunner:
         self._wake.set()
 
     async def _publish(self, payload: dict[str, Any]) -> None:
+        now = time.time()
+        # The one clock for this frame: live points, history and alarms all read this publish time.
+        payload["published_at"] = datetime.fromtimestamp(now, timezone.utc).isoformat()
         self.latest = payload
+        self._record_frame(payload, now)
+        payload["beat"] = self.latest_beat
         for queue in tuple(self._subscribers):
             queue.put_nowait(payload)
+
+    def _record_frame(self, frame: dict[str, Any], now: float) -> None:
+        point = history_point_from_frame(frame, now)
+        if point is None:
+            return
+        self._accumulate_beat(point)
+        t = point["t"]
+        if self._last_sample_t is not None and 0 <= t - self._last_sample_t < HISTORY_INTERVAL_S:
+            return
+        self._last_sample_t = t
+        self._add_sample(point)
+
+    def _beat_period(self) -> float | None:
+        """Seconds per cardiac cycle, from the session's heart rate. Read once; None if the session is unknown."""
+        if not self._beat_period_known:
+            self._beat_period_known = True
+            if self.store is not None:
+                try:
+                    heart_rate = self.store.get(self.session_id).result.scenario.heart_rate_bpm
+                    self._beat_period_s = 60.0 / float(heart_rate)
+                except Exception:
+                    self._beat_period_s = None
+        return self._beat_period_s
+
+    def _accumulate_beat(self, point: dict[str, Any]) -> None:
+        period = self._beat_period()
+        if period is None or period <= 0:
+            return
+        index = math.floor(point["t"] / period + 1e-9)
+        if self._beat_open is not None and self._beat_open["index"] != index:
+            finished = _beat_summary(self._beat_open["index"], period, self._beat_open["points"])
+            self.beats.append(finished)
+            self.latest_beat = finished
+            self._beat_open = None
+            while self.beats and point["t"] - self.beats[0]["t"] > HISTORY_WINDOW_S:
+                self.beats.popleft()
+        if self._beat_open is None:
+            self._beat_open = {"index": index, "points": []}
+        self._beat_open["points"].append(point)
+
+    def _add_sample(self, point: dict[str, Any]) -> None:
+        self._samples.append(point)
+        newest = point["t"]
+        while self._samples and newest - self._samples[0]["t"] > HISTORY_FULL_RES_S:
+            self._compact(self._samples.popleft())
+        while self._coarse and newest - self._coarse[0]["t"] > HISTORY_WINDOW_S:
+            self._coarse.popleft()
+
+    def _compact(self, sample: dict[str, Any]) -> None:
+        """Folds a sample that has left the full-resolution window into one point per simulated second."""
+        if self._coarse_open and math.floor(self._coarse_open[0]["t"]) != math.floor(sample["t"]):
+            self._coarse.append(_mean_point(self._coarse_open))
+            self._coarse_open = []
+        self._coarse_open.append(sample)
+
+    def history_points(self) -> list[dict[str, Any]]:
+        """Coarse points, then the open coarse second, then full-resolution samples. Oldest first."""
+        out = list(self._coarse)
+        if self._coarse_open:
+            out.append(_mean_point(self._coarse_open))
+        out.extend(self._samples)
+        return out
 
     def _close_subscribers(self) -> None:
         for queue in tuple(self._subscribers):

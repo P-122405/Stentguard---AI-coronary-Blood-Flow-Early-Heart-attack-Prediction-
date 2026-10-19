@@ -30,7 +30,12 @@ export function parseWardSnapshot(data: unknown): WardSnapshot | null {
   return null;
 }
 
-export function useWardStream(): { snapshot: WardSnapshot | null; connection: WardConnection } {
+/**
+ * `enabled: false` opens no socket. The app opens one ward stream and passes it down, so the
+ * ward view and the patient detail view share it rather than each opening their own.
+ */
+export function useWardStream(options: { enabled?: boolean } = {}): { snapshot: WardSnapshot | null; connection: WardConnection } {
+  const enabled = options.enabled ?? true;
   const [snapshot, setSnapshot] = useState<WardSnapshot | null>(null);
   const [connection, setConnection] = useState<WardConnection>("connecting");
 
@@ -64,13 +69,14 @@ export function useWardStream(): { snapshot: WardSnapshot | null; connection: Wa
       socket.onclose = () => scheduleRetry();
     }
 
+    if (!enabled) return;
     connect();
     return () => {
       cancelled = true;
       if (retryTimer !== null) clearTimeout(retryTimer);
       socket?.close();
     };
-  }, []);
+  }, [enabled]);
 
   return { snapshot, connection };
 }

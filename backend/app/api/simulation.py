@@ -17,8 +17,9 @@ frontend, auth, database, deployment, monitoring, Phase 6.
 """
 from __future__ import annotations
 
-from fastapi import APIRouter, Depends, HTTPException, WebSocket
+from fastapi import APIRouter, Depends, HTTPException, Query, WebSocket
 
+from backend.app.schemas.history import SimulationBeatPoint, SimulationHistoryPoint, SimulationHistoryResponse
 from backend.app.schemas.scenario import ScenarioConfig
 from backend.app.schemas.simulation import (
     SimulationStartRequest,
@@ -31,7 +32,12 @@ from backend.app.services.simulation_session import (
     SimulationSessionStore,
     get_session_store,
 )
-from backend.app.services.simulation_stream import stream_session
+from backend.app.services.simulation_stream import (
+    HISTORY_INTERVAL_S,
+    HISTORY_WINDOW_S,
+    history_for,
+    stream_session,
+)
 
 router = APIRouter(prefix="/simulation", tags=["simulation"])
 
@@ -97,6 +103,45 @@ def stop_simulation(
         raise HTTPException(status_code=404, detail=f"unknown session id: {session_id!r}")
 
     return SimulationStopResponse(session_id=session.session_id, status=session.status)
+
+
+@router.get(
+    "/{session_id}/history",
+    response_model=SimulationHistoryResponse,
+    summary="The session's rolling history (about 4 samples a second, the last 30 minutes), oldest first",
+    responses={404: {"description": "No such simulation session."}},
+)
+async def get_history(
+    session_id: str,
+    window_s: float = Query(default=HISTORY_WINDOW_S, gt=0, le=HISTORY_WINDOW_S),
+    max_points: int = Query(default=4000, ge=10, le=8000),
+    sim_store: SimulationSessionStore = Depends(get_session_store),
+) -> SimulationHistoryResponse:
+    """The points within `window_s` of the newest one, oldest first: full-resolution samples for the newest
+    5 minutes, one point per second before that, and one aggregate per cardiac cycle (beats). Points are
+    thinned to at most `max_points` only if there are more (the newest is always kept). No value is changed."""
+    try:
+        sim_store.get(session_id)
+    except SessionNotFoundError:
+        raise HTTPException(status_code=404, detail=f"no simulation session {session_id!r}")
+    held = history_for(session_id)
+    points = held["points"]
+    beats = held["beats"]
+    if points:
+        newest = points[-1]["t"]
+        points = [p for p in points if newest - p["t"] <= window_s]
+    if beats:
+        newest_beat = beats[-1]["t"]
+        beats = [b for b in beats if newest_beat - b["t"] <= window_s]
+    stride = max(1, -(-len(points) // max_points))
+    thinned = points[::-1][::stride][::-1]
+    return SimulationHistoryResponse(
+        session_id=session_id,
+        sample_interval_s=HISTORY_INTERVAL_S,
+        window_s=window_s,
+        points=[SimulationHistoryPoint(**point) for point in thinned],
+        beats=[SimulationBeatPoint(**beat) for beat in beats],
+    )
 
 
 @router.websocket("/{session_id}/stream")

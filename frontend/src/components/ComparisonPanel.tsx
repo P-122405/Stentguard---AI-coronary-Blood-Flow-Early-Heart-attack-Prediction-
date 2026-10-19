@@ -21,6 +21,7 @@
  * (backend/app/services/comparison.py).
  */
 import type { ComparisonFrame, ComparisonStatus, ComparisonSummary, ProgressionFrame, TrendFrame } from "../api/types";
+import { LIMITATION_ANCHOR_ID, MethodDisagreementNote } from "./MethodDisagreement";
 
 export const STATUS_TONE: Record<ComparisonStatus, string> = {
   "within healthy range": "ok",
@@ -62,14 +63,7 @@ export function StatusIcon({ status }: { status: ComparisonStatus }) {
   );
 }
 
-const ML_LEVEL: Record<string, number> = { healthy: 0, mild: 1, moderate: 2, severe: 2 };
-const STATUS_LEVEL: Record<ComparisonStatus, number> = {
-  "within healthy range": 0,
-  deviating: 1,
-  "significantly deviating": 2,
-};
-
-export const LIMITATION_ANCHOR_ID = "limitation-class-boundary";
+export { LIMITATION_ANCHOR_ID };
 
 /** `t` seconds -> "MM:SS" (or "H:MM:SS" past an hour). */
 export function formatElapsed(t: number): string {
@@ -106,14 +100,6 @@ function progressionText(progression: ProgressionFrame): string {
     ? `${(progression.fraction_complete * 100).toFixed(0)}% of the way to ${progression.final_effectiveness.toFixed(2)}`
     : `final value reached, holding`;
   return `stent effectiveness ${progression.effectiveness.toFixed(3)}, narrowing ${progression.residual_stenosis_pct.toFixed(1)}% -- ${state}`;
-}
-
-/** Which class boundary a physics/ML disagreement sits at, for the neutral note. */
-function disagreementBoundary(status: ComparisonStatus, mlClass: string | null): string {
-  const levels = [STATUS_LEVEL[status], mlClass !== null ? (ML_LEVEL[mlClass] ?? -1) : -1].sort();
-  if (levels[0] === 0 && levels[1] === 1) return "near the healthy/mild boundary";
-  if (levels[0] === 1 && levels[1] === 2) return "near the mild/moderate boundary";
-  return "when a value lies close to a class boundary";
 }
 
 interface Row {
@@ -241,15 +227,7 @@ export function ComparisonPanel({ comparison, active }: ComparisonPanelProps) {
             </table>
           </div>
 
-          {comparison.ml_agrees_with_status === false && (
-            <p className="method-disagreement" role="note" data-testid="method-disagreement">
-              The two methods disagree: the physics comparison says <strong>{comparison.status}</strong>, the ML
-              classifier says <strong>{comparison.ml_flow_state}</strong>. This happens{" "}
-              {disagreementBoundary(comparison.status, comparison.ml_flow_state)}, where the threshold and the classifier
-              can fall on different sides. Both results are shown.{" "}
-              <a href={`#${LIMITATION_ANCHOR_ID}`}>See the known limitation.</a>
-            </p>
-          )}
+          <MethodDisagreementNote comparison={comparison} />
 
           <details className="limitation-note" id={LIMITATION_ANCHOR_ID} data-testid="limitation-note">
             <summary>Known limitation: the two methods near a class boundary</summary>
