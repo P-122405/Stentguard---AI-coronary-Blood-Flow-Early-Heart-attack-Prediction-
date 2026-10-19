@@ -30,8 +30,11 @@ export interface WardAlarmView {
   level: WardAlarmLevel;
   raised_at: string;
   cause: string;
+  metric: string;
+  value_pct: number | null;
   acknowledged: boolean;
   acknowledged_at: string | null;
+  doctor_notified_at: string | null;
   cleared_at: string | null;
   clear_reason: string | null;
 }
@@ -41,6 +44,7 @@ export interface WardPatient {
   name: string;
   monitoring_session_id: string;
   simulation_session_id: string;
+  stent_model: string | null;
   elapsed_s: number | null;
   status: string | null;
   pressure_drop_ratio: number | null;
@@ -51,12 +55,23 @@ export interface WardPatient {
   ratio_history: WardRatioPoint[];
 }
 
+export interface WardThresholds {
+  warning_deviation_pct: number;
+  critical_deviation_pct: number;
+  /** Narrowing equivalent of the warning threshold, for labels only (the simulator's synthetic bins). */
+  warning_narrowing_pct: number;
+  critical_narrowing_pct: number;
+  clear_after_s: number;
+}
+
 export interface WardSnapshot {
   running: boolean;
   disclaimer: string;
   generated_at: string;
+  thresholds: WardThresholds;
   patients: WardPatient[];
   alarms: WardAlarmView[];
+  log: WardAlarmView[];
 }
 
 export interface WardStatus {
@@ -68,5 +83,9 @@ export interface WardStatus {
 }
 
 export interface WardAcknowledgeResponse {
+  alarm: WardAlarmView;
+}
+
+export interface WardNotifyDoctorResponse {
   alarm: WardAlarmView;
 }

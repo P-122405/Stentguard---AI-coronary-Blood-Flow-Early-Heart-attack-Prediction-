@@ -9,7 +9,12 @@ import asyncio
 from fastapi import APIRouter, Depends, HTTPException, WebSocket, WebSocketDisconnect
 
 from backend.app.api.monitoring import start_monitoring_session
-from backend.app.schemas.ward import WardAcknowledgeResponse, WardSnapshot, WardStatus
+from backend.app.schemas.ward import (
+    WardAcknowledgeResponse,
+    WardNotifyDoctorResponse,
+    WardSnapshot,
+    WardStatus,
+)
 from backend.app.services.monitoring_repository import MonitoringRepository, get_monitoring_repository
 from backend.app.services.patient_overview import build_patient_overview
 from backend.app.services.patient_repository import PatientRepository, get_patient_repository
@@ -89,6 +94,20 @@ async def acknowledge_alarm(alarm_id: str) -> WardAcknowledgeResponse:
     except LookupError:
         raise HTTPException(status_code=404, detail=f"no active alarm with id {alarm_id!r}")
     return WardAcknowledgeResponse(alarm=alarm)
+
+
+@router.post(
+    "/ward/alarms/{alarm_id}/notify-doctor",
+    response_model=WardNotifyDoctorResponse,
+    summary="Log that a doctor was notified about an active ward alarm (no message is sent)",
+    responses={404: {"description": "No active alarm with this id."}},
+)
+async def notify_doctor(alarm_id: str) -> WardNotifyDoctorResponse:
+    try:
+        alarm = get_ward_monitor().notify_doctor(alarm_id)
+    except LookupError:
+        raise HTTPException(status_code=404, detail=f"no active alarm with id {alarm_id!r}")
+    return WardNotifyDoctorResponse(alarm=alarm)
 
 
 @router.websocket("/ward/stream")

@@ -36,6 +36,16 @@ class WardTrend(BaseModel):
     seconds_to_next_threshold: float | None = None
 
 
+class WardThresholds(BaseModel):
+    """The alarm thresholds in use, from config/alarm_thresholds.json, sent so the view can show them."""
+
+    warning_deviation_pct: float
+    critical_deviation_pct: float
+    warning_narrowing_pct: float
+    critical_narrowing_pct: float
+    clear_after_s: float
+
+
 class WardAlarmView(BaseModel):
     id: str
     patient_id: str
@@ -43,8 +53,12 @@ class WardAlarmView(BaseModel):
     level: AlarmLevel
     raised_at: str
     cause: str
+    # The metric the alarm is about, and its deviation (percent above healthy) when it was raised.
+    metric: str = "Pressure drop vs healthy reference"
+    value_pct: float | None = None
     acknowledged: bool
     acknowledged_at: str | None = None
+    doctor_notified_at: str | None = None
     cleared_at: str | None = None
     clear_reason: str | None = None
 
@@ -54,6 +68,8 @@ class WardPatient(BaseModel):
     name: str
     monitoring_session_id: str
     simulation_session_id: str
+    # The deployed stent's model (from the patient overview); None when the vessel has no stent record.
+    stent_model: str | None = None
     # None until the patient's first frame has been produced.
     elapsed_s: float | None = None
     status: str | None = None
@@ -65,12 +81,19 @@ class WardPatient(BaseModel):
     ratio_history: list[WardRatioPoint] = Field(default_factory=list, max_length=WARD_SPARKLINE_MAX_POINTS)
 
 
+WARD_LOG_MAX_ENTRIES = 200
+
+
 class WardSnapshot(BaseModel):
     running: bool
     disclaimer: str = WARD_DISCLAIMER
     generated_at: str
+    thresholds: WardThresholds
     patients: list[WardPatient]
+    # Active alarms only (the alarm bar and the critical banner).
     alarms: list[WardAlarmView]
+    # The most recent alarms of this run, newest first, including resolved ones; at most WARD_LOG_MAX_ENTRIES.
+    log: list[WardAlarmView] = Field(default_factory=list, max_length=WARD_LOG_MAX_ENTRIES)
 
 
 class WardStatus(BaseModel):
@@ -82,4 +105,8 @@ class WardStatus(BaseModel):
 
 
 class WardAcknowledgeResponse(BaseModel):
+    alarm: WardAlarmView
+
+
+class WardNotifyDoctorResponse(BaseModel):
     alarm: WardAlarmView

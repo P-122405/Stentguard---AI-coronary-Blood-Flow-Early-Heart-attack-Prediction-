@@ -15,6 +15,12 @@ Alarm rules (decisions, kept here so they are easy to find):
   for the remaining condition (so critical to deviating clears the critical and raises a warning).
 - Returning to the healthy range clears the alarm as "returned to healthy range".
 - An acknowledged alarm stays on screen while its condition lasts; it only stops the sound.
+- Hysteresis: escalation acts at once, but an improvement (a milder state) must hold for
+  `clear_after_s` simulated seconds before the alarm clears or drops a level. A patient
+  hovering at a threshold therefore does not flicker between states. The thresholds and
+  the hold come from config/alarm_thresholds.json.
+- A doctor can be notified about an active alarm. Nothing is sent: it is logged with a timestamp.
+- The alarm log keeps the last WARD_LOG_MAX_ENTRIES alarms of the run, newest first.
 """
 
 from __future__ import annotations
@@ -32,16 +38,18 @@ from typing import Any
 from backend.app.schemas.monitoring import PatientOverviewEntry
 from backend.app.schemas.ward import (
     WARD_DISCLAIMER,
+    WARD_LOG_MAX_ENTRIES,
     WARD_SPARKLINE_MAX_POINTS,
     WardAlarmView,
-
     WardMLClass,
     WardPatient,
     WardRatioPoint,
     WardSnapshot,
     WardStatus,
+    WardThresholds,
     WardTrend,
 )
+from backend.app.services.alarm_thresholds import ALARM_THRESHOLDS
 from backend.app.services.monitoring_repository import MonitoringRepository
 from backend.app.services.simulation_session import SimulationSessionStore
 from backend.app.services.simulation_stream import runner_for
@@ -56,10 +64,21 @@ LEVEL_RANK = {"warning": 1, "critical": 2}
 EVENT_RAISED = "ward_alarm_raised"
 EVENT_ACKNOWLEDGED = "ward_alarm_acknowledged"
 EVENT_CLEARED = "ward_alarm_cleared"
+EVENT_DOCTOR_NOTIFIED = "ward_doctor_notified"
 
 
 def _now_iso() -> str:
     return datetime.now(timezone.utc).isoformat()
+
+
+def _thresholds() -> WardThresholds:
+    return WardThresholds(
+        warning_deviation_pct=ALARM_THRESHOLDS.warning_deviation_pct,
+        critical_deviation_pct=ALARM_THRESHOLDS.critical_deviation_pct,
+        warning_narrowing_pct=ALARM_THRESHOLDS.warning_narrowing_pct,
+        critical_narrowing_pct=ALARM_THRESHOLDS.critical_narrowing_pct,
+        clear_after_s=ALARM_THRESHOLDS.clear_after_s,
+    )
 
 
 @dataclass
@@ -71,8 +90,10 @@ class Alarm:
     raised_at: str
     cause: str
     monitoring_session_id: str | None
+    value_pct: float | None = None
     acknowledged: bool = False
     acknowledged_at: str | None = None
+    doctor_notified_at: str | None = None
     cleared_at: str | None = None
     clear_reason: str | None = None
 
@@ -84,8 +105,10 @@ class Alarm:
             level=self.level,
             raised_at=self.raised_at,
             cause=self.cause,
+            value_pct=self.value_pct,
             acknowledged=self.acknowledged,
             acknowledged_at=self.acknowledged_at,
+            doctor_notified_at=self.doctor_notified_at,
             cleared_at=self.cleared_at,
             clear_reason=self.clear_reason,
         )
@@ -98,11 +121,14 @@ class AlarmEngine:
     """Pure alarm logic: decides when to raise, escalate, acknowledge and clear.
     Each change is passed to `sink` (event type and a message) so it can be recorded."""
 
-    def __init__(self, sink: AlarmSink | None = None) -> None:
+    def __init__(self, sink: AlarmSink | None = None, clear_after_s: float = ALARM_THRESHOLDS.clear_after_s) -> None:
         self._sink = sink
+        self._clear_after_s = clear_after_s
         self._active: dict[str, Alarm] = {}
         self._last_status: dict[str, str] = {}
-        self.history: list[Alarm] = []
+        # Per patient: the milder status an improvement is holding at, and the simulated time it began.
+        self._improving: dict[str, tuple[str, float]] = {}
+        self.history: deque[Alarm] = deque(maxlen=WARD_LOG_MAX_ENTRIES)
 
     def active_for(self, patient_id: str) -> Alarm | None:
         return self._active.get(patient_id)
@@ -110,19 +136,52 @@ class AlarmEngine:
     def active_alarms(self) -> list[Alarm]:
         return sorted(self._active.values(), key=lambda a: (-LEVEL_RANK[a.level], a.raised_at))
 
+    def log(self) -> list[Alarm]:
+        """Every alarm of this run still in the log, newest first (active and resolved)."""
+        return list(reversed(self.history))
+
     def update(
         self,
         patient_id: str,
         patient_name: str,
         status: str,
         monitoring_session_id: str | None,
+        at_s: float | None = None,
+        deviation_pct: float | None = None,
     ) -> None:
-        """Feed one patient's current comparison status."""
+        """Feed one patient's current comparison status.
+
+        `at_s` is the reading's simulated time, used for the hysteresis hold. `deviation_pct` is
+        the deviation at this reading, recorded on a new alarm. Without `at_s` nothing is held."""
         previous = self._last_status.get(patient_id)
         self._last_status[patient_id] = status
         desired = LEVEL_FOR_STATUS.get(status)
         active = self._active.get(patient_id)
+        desired_rank = LEVEL_RANK[desired] if desired is not None else 0
+        active_rank = LEVEL_RANK[active.level] if active is not None else 0
 
+        if desired_rank < active_rank and at_s is not None and self._clear_after_s > 0:
+            # An improvement: the milder state has to hold before the alarm clears or drops a level.
+            held = self._improving.get(patient_id)
+            if held is None or held[0] != status:
+                self._improving[patient_id] = (status, at_s)
+                return
+            if at_s - held[1] < self._clear_after_s:
+                return
+        self._improving.pop(patient_id, None)
+        self._apply(patient_id, patient_name, desired, status, previous, monitoring_session_id, deviation_pct)
+
+    def _apply(
+        self,
+        patient_id: str,
+        patient_name: str,
+        desired: str | None,
+        status: str,
+        previous: str | None,
+        monitoring_session_id: str | None,
+        deviation_pct: float | None,
+    ) -> None:
+        active = self._active.get(patient_id)
         if desired is None:
             if active is not None:
                 self._clear(active, "returned to healthy range")
@@ -138,7 +197,21 @@ class AlarmEngine:
         if active is not None:
             worse = LEVEL_RANK[desired] > LEVEL_RANK[active.level]
             self._clear(active, "escalated" if worse else "improved")
-        self._raise(patient_id, patient_name, desired, cause, monitoring_session_id)
+        self._raise(patient_id, patient_name, desired, cause, monitoring_session_id, deviation_pct)
+
+    def notify_doctor(self, alarm_id: str) -> Alarm:
+        """Logs that a doctor was notified about an active alarm. No message is sent."""
+        for alarm in self._active.values():
+            if alarm.id == alarm_id:
+                if alarm.doctor_notified_at is None:
+                    alarm.doctor_notified_at = _now_iso()
+                    self._emit(
+                        alarm,
+                        EVENT_DOCTOR_NOTIFIED,
+                        f"{alarm.level} alarm for {alarm.patient_name}: doctor notified (simulated, no message sent)",
+                    )
+                return alarm
+        raise LookupError(alarm_id)
 
     def acknowledge(self, alarm_id: str) -> Alarm:
         for alarm in self._active.values():
@@ -161,6 +234,7 @@ class AlarmEngine:
         level: str,
         cause: str,
         monitoring_session_id: str | None,
+        deviation_pct: float | None,
     ) -> Alarm:
         alarm = Alarm(
             id=str(uuid.uuid4()),
@@ -170,6 +244,7 @@ class AlarmEngine:
             raised_at=_now_iso(),
             cause=cause,
             monitoring_session_id=monitoring_session_id,
+            value_pct=deviation_pct,
         )
         self._active[patient_id] = alarm
         self.history.append(alarm)
@@ -193,6 +268,7 @@ class _Member:
     name: str
     monitoring_session_id: str
     simulation_session_id: str
+    stent_model: str | None
     ratio_points: deque[tuple[float, float]] = field(default_factory=deque)
 
 
@@ -300,6 +376,7 @@ class WardMonitor:
                         name=entry.label,
                         monitoring_session_id=row["session_id"],
                         simulation_session_id=simulation_session_id,
+                        stent_model=entry.stent_model,
                     )
                 )
         except Exception:
@@ -355,6 +432,11 @@ class WardMonitor:
         self.version += 1
         return alarm.view()
 
+    def notify_doctor(self, alarm_id: str) -> WardAlarmView:
+        alarm = self._engine.notify_doctor(alarm_id)
+        self.version += 1
+        return alarm.view()
+
     # -- summary -----------------------------------------------------------
 
     async def _tick_loop(self) -> None:
@@ -373,10 +455,17 @@ class WardMonitor:
             runner = runner_for(member.simulation_session_id, self._store)
             frame = runner.latest
             fields = _frame_fields(frame)
-            if fields.get("status") is not None:
-                self._engine.update(member.patient_id, member.name, fields["status"], member.monitoring_session_id)
             ratio = fields.get("pressure_drop_ratio")
             t = fields.get("elapsed_s")
+            if fields.get("status") is not None:
+                self._engine.update(
+                    member.patient_id,
+                    member.name,
+                    fields["status"],
+                    member.monitoring_session_id,
+                    at_s=t,
+                    deviation_pct=None if ratio is None else (ratio - 1) * 100,
+                )
             if ratio is not None and t is not None:
                 member.ratio_points.append((t, ratio))
                 while member.ratio_points and t - member.ratio_points[0][0] > SPARKLINE_WINDOW_S:
@@ -392,6 +481,7 @@ class WardMonitor:
                     name=member.name,
                     monitoring_session_id=member.monitoring_session_id,
                     simulation_session_id=member.simulation_session_id,
+                    stent_model=member.stent_model,
                     alarm=alarm.view() if alarm is not None else None,
                     ratio_history=points,
                     **{k: v for k, v in fields.items()},
@@ -401,15 +491,24 @@ class WardMonitor:
             running=self.running,
             disclaimer=WARD_DISCLAIMER,
             generated_at=_now_iso(),
+            thresholds=_thresholds(),
             patients=patients,
             alarms=[a.view() for a in self._engine.active_alarms()],
+            log=[a.view() for a in self._engine.log()],
         )
         self.version += 1
 
     def snapshot(self) -> WardSnapshot:
         if self._snapshot is not None:
             return self._snapshot
-        return WardSnapshot(running=self.running, generated_at=_now_iso(), patients=[], alarms=[])
+        return WardSnapshot(
+            running=self.running,
+            generated_at=_now_iso(),
+            thresholds=_thresholds(),
+            patients=[],
+            alarms=[],
+            log=[],
+        )
 
     def status(self) -> WardStatus:
         return WardStatus(

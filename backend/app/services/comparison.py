@@ -38,6 +38,7 @@ from __future__ import annotations
 from typing import Literal
 
 from backend.app.schemas.simulation import ComparisonSummary
+from backend.app.services.alarm_thresholds import ALARM_THRESHOLDS
 from simulation.stentguard_sim.results import SimulationResult
 from simulation.stentguard_sim.units import m_to_mm
 
@@ -58,9 +59,10 @@ STATUS_LEVELS: tuple[StatusLevel, ...] = (
 # pressure-drop ratio -- see the module docstring for where they come
 # from. A ratio <= WITHIN_HEALTHY_RANGE_MAX_RATIO is "within healthy
 # range"; <= DEVIATING_MAX_RATIO is "deviating"; above it, "significantly
-# deviating".
-WITHIN_HEALTHY_RANGE_MAX_RATIO = 1.08
-DEVIATING_MAX_RATIO = 3.25
+# deviating". The values come from config/alarm_thresholds.json (8% and 225%
+# deviation, i.e. ratios 1.08 and 3.25); see alarm_thresholds.py.
+WITHIN_HEALTHY_RANGE_MAX_RATIO = ALARM_THRESHOLDS.within_healthy_range_max_ratio
+DEVIATING_MAX_RATIO = ALARM_THRESHOLDS.deviating_max_ratio
 
 _M2_TO_MM2 = 1e6
 

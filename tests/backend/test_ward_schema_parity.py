@@ -22,6 +22,8 @@ MODELS = {
     "WardSnapshot": schemas.WardSnapshot,
     "WardStatus": schemas.WardStatus,
     "WardAcknowledgeResponse": schemas.WardAcknowledgeResponse,
+    "WardNotifyDoctorResponse": schemas.WardNotifyDoctorResponse,
+    "WardThresholds": schemas.WardThresholds,
 }
 
 

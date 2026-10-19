@@ -1,0 +1,8 @@
+{
+  "_comment": "Synthetic, non-clinical alarm thresholds for the simulated ward. Deviation is the patient's pressure drop above the healthy reference, in percent. clear_after_s is simulated seconds an improvement must hold before an alarm clears or drops a level (hysteresis).",
+  "warning_deviation_pct": 8,
+  "critical_deviation_pct": 225,
+  "warning_narrowing_pct": 10,
+  "critical_narrowing_pct": 50,
+  "clear_after_s": 10
+}

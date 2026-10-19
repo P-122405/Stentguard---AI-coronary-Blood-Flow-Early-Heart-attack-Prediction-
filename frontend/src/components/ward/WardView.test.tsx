@@ -31,6 +31,7 @@ const api = vi.hoisted(() => ({
   startWard: vi.fn(),
   stopWard: vi.fn(),
   acknowledgeWardAlarm: vi.fn(),
+  notifyWardDoctor: vi.fn(),
 }));
 
 vi.mock("../../api/wardClient", async () => {
@@ -53,8 +54,11 @@ function alarm(overrides: Partial<WardAlarmView> = {}): WardAlarmView {
     level: "critical",
     raised_at: "2026-10-16T10:00:00+00:00",
     cause: "Significantly deviating at ward start",
+    metric: "Pressure drop vs healthy reference",
+    value_pct: 385,
     acknowledged: false,
     acknowledged_at: null,
+    doctor_notified_at: null,
     cleared_at: null,
     clear_reason: null,
     ...overrides,
@@ -67,6 +71,7 @@ function patient(name: string, overrides: Partial<WardPatient> = {}): WardPatien
     name,
     monitoring_session_id: `m-${name}`,
     simulation_session_id: `s-${name}`,
+    stent_model: "Test stent",
     elapsed_s: 12,
     status: "within healthy range",
     pressure_drop_ratio: 0.1,
@@ -87,8 +92,10 @@ function snapshot(overrides: Partial<WardSnapshot> = {}): WardSnapshot {
     running: true,
     disclaimer: WARD_DISCLAIMER,
     generated_at: "2026-10-16T10:00:00+00:00",
+    thresholds: { warning_deviation_pct: 8, critical_deviation_pct: 225, warning_narrowing_pct: 10, critical_narrowing_pct: 50, clear_after_s: 10 },
     patients: [patient("Patient A"), patient("Patient D", { status: "significantly deviating", alarm: alarm() })],
     alarms: [],
+    log: [],
     ...overrides,
   };
 }
@@ -143,24 +150,51 @@ describe("WardView", () => {
     expect(disabledOf(screen.getByTestId("ward-stop"))).toBe(false);
   });
 
-  it("lists active alarms in the alarm bar and acknowledges one through the API", async () => {
+  it("pins a critical alarm to the banner and acknowledges it through the API", async () => {
     const acknowledged = alarm({ acknowledged: true, acknowledged_at: "2026-10-16T10:00:05+00:00" });
     api.acknowledgeWardAlarm.mockResolvedValue({ ok: true, data: { alarm: acknowledged } } satisfies ApiResult<WardAcknowledgeResponse>);
     renderWard();
     act(() => MockWebSocket.latest().emitOpen());
-    push(snapshot({ alarms: [alarm()] }));
+    push(snapshot({ alarms: [alarm()], log: [alarm()] }));
 
-    const bar = screen.getByTestId("ward-alarm-bar");
-    expect(within(bar).getByText("Critical")).toBeTruthy();
-    fireEvent.click(within(bar).getByRole("button", { name: "Acknowledge critical alarm for Patient D" }));
+    const banner = screen.getByTestId("ward-critical-banner");
+    expect(within(banner).getByText("1 critical alarm")).toBeTruthy();
+    fireEvent.click(within(banner).getByRole("button", { name: "Acknowledge critical alarm for Patient D" }));
     expect(api.acknowledgeWardAlarm).toHaveBeenCalledWith("alarm-1");
   });
 
-  it("shows no alarms when the bar is empty", () => {
+  it("puts warnings in the alarm bar, not the critical banner", () => {
+    renderWard();
+    act(() => MockWebSocket.latest().emitOpen());
+    push(snapshot({ alarms: [alarm({ id: "w", level: "warning", patient_name: "Patient A", cause: "deviating" })] }));
+    expect(screen.queryByTestId("ward-critical-banner")).toBeNull();
+    expect(within(screen.getByTestId("ward-alarm-bar")).getByText("Patient A", { exact: false })).toBeTruthy();
+  });
+
+  it("shows no warnings when the warning bar is empty", () => {
     renderWard();
     act(() => MockWebSocket.latest().emitOpen());
     push(snapshot({ patients: [patient("Patient A")], alarms: [] }));
-    expect(screen.getByTestId("ward-no-alarms").textContent).toBe("No active alarms.");
+    expect(screen.getByTestId("ward-no-alarms").textContent).toBe("No active warnings.");
+    expect(screen.queryByTestId("ward-critical-banner")).toBeNull();
+  });
+
+  it("logs a doctor notification through the API", async () => {
+    api.notifyWardDoctor.mockResolvedValue({ ok: true, data: { alarm: alarm({ doctor_notified_at: "2026-10-16T10:00:09+00:00" }) } });
+    renderWard();
+    act(() => MockWebSocket.latest().emitOpen());
+    push(snapshot({ alarms: [alarm()] }));
+    fireEvent.click(screen.getByRole("button", { name: "Notify doctor about the critical alarm for Patient D" }));
+    expect(api.notifyWardDoctor).toHaveBeenCalledWith("alarm-1");
+  });
+
+  it("shows the thresholds in use, from the summary", () => {
+    renderWard();
+    act(() => MockWebSocket.latest().emitOpen());
+    push(snapshot());
+    const text = screen.getByTestId("ward-thresholds").textContent ?? "";
+    expect(text).toContain("Warning above +8%");
+    expect(text).toContain("critical above +225%");
   });
 
   it("opens a patient's analysis with the ids of the ward's running session when its tile is clicked", () => {
@@ -227,16 +261,38 @@ describe("WardView", () => {
     expect(sound.setUrgentRepeating).toHaveBeenLastCalledWith(false);
   });
 
-  it("silences sound for two minutes but keeps the alarm on screen", () => {
+  it("mutes sound on a toggle but keeps the alarm on screen, and unmutes it again", () => {
     renderWard();
     act(() => MockWebSocket.latest().emitOpen());
     fireEvent.click(screen.getByTestId("ward-enable-sound"));
     push(snapshot({ alarms: [alarm()] }));
+    expect(sound.setUrgentRepeating).toHaveBeenLastCalledWith(true);
 
-    fireEvent.click(screen.getByTestId("ward-silence"));
+    fireEvent.click(screen.getByTestId("ward-mute"));
     expect(sound.setUrgentRepeating).toHaveBeenLastCalledWith(false);
-    expect(screen.getByTestId("ward-silence-countdown").textContent).toContain("left");
-    expect(screen.getByTestId("ward-alarm-bar").textContent).toContain("Critical");
+    expect(screen.getByTestId("ward-muted-note").textContent).toContain("Alarms stay on screen");
+    expect(screen.getByTestId("ward-critical-banner").textContent).toContain("Patient D");
+
+    fireEvent.click(screen.getByTestId("ward-mute"));
+    expect(sound.setUrgentRepeating).toHaveBeenLastCalledWith(true);
+  });
+
+  it("does not chime for a new warning while muted", () => {
+    renderWard();
+    act(() => MockWebSocket.latest().emitOpen());
+    fireEvent.click(screen.getByTestId("ward-enable-sound"));
+    fireEvent.click(screen.getByTestId("ward-mute"));
+    push(snapshot({ alarms: [alarm({ id: "w", level: "warning", patient_name: "Patient A", cause: "deviating" })] }));
+    expect(sound.playChime).not.toHaveBeenCalled();
+  });
+
+  it("starts with an unlock button for the sound, and Start ward also unlocks it", () => {
+    renderWard();
+    act(() => MockWebSocket.latest().emitOpen());
+    expect(screen.getByTestId("ward-enable-sound").textContent).toBe("Sound off – click to enable");
+    api.startWard.mockResolvedValue({ ok: true, data: { running: true, disclaimer: "", started_at: null, patient_count: 0, viewers: 1 } });
+    fireEvent.click(screen.getByTestId("ward-start"));
+    expect(sound.enable).toHaveBeenCalledOnce();
   });
 
   it("announces a new alarm to assistive technology", () => {
