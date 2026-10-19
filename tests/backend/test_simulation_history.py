@@ -95,6 +95,21 @@ def test_every_frame_gets_the_one_publish_clock_and_no_beat_without_a_session():
     assert frame["beat"] is None
 
 
+def test_a_coarse_point_pairs_its_simulated_time_with_the_publish_time_of_its_first_sample():
+    from backend.app.services.simulation_stream import _mean_point
+
+    samples = [
+        {"t": 10.0, "at": "2026-10-19T10:00:10.100+00:00", "status": "deviating", "ml_flow_state": None,
+         "ml_agrees_with_status": None, **{k: 1.0 for k in simulation_stream._MEAN_KEYS}},
+        {"t": 10.25, "at": "2026-10-19T10:00:10.350+00:00", "status": "deviating", "ml_flow_state": None,
+         "ml_agrees_with_status": None, **{k: 3.0 for k in simulation_stream._MEAN_KEYS}},
+    ]
+    point = _mean_point(samples)
+    assert point["t"] == 10.0
+    assert point["at"] == "2026-10-19T10:00:10.100+00:00"
+    assert point["pressure_drop_ratio"] == 2.0
+
+
 def test_samples_are_full_resolution_for_five_minutes_then_one_point_a_second():
     runner = SessionRunner("s-tiers", store=None)  # type: ignore[arg-type]
     total_s = 700.0

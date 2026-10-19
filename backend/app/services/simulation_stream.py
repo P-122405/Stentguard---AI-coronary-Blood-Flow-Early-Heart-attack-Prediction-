@@ -290,8 +290,10 @@ def _mean_point(points: list[dict[str, Any]]) -> dict[str, Any]:
     last = points[-1]
     agreed = [p["ml_agrees_with_status"] for p in points if p["ml_agrees_with_status"] is not None]
     out: dict[str, Any] = {
+        # Both times come from the first sample, so a point's simulated time and its publish time describe
+        # the same moment. The alarm markers rely on that pairing.
         "t": points[0]["t"],
-        "at": last["at"],
+        "at": points[0]["at"],
         "status": last["status"],
         "ml_flow_state": last["ml_flow_state"],
         "ml_agrees_with_status": agreed[-1] if agreed else None,
