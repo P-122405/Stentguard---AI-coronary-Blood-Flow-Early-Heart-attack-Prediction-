@@ -414,5 +414,7 @@
       "seconds_to_next_threshold": 84.5
     }
   },
-  "ml_window_index": 2
+  "ml_window_index": 2,
+  "published_at": null,
+  "beat": null
 }

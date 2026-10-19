@@ -29,7 +29,7 @@ the full reasoning.
 from __future__ import annotations
 
 from enum import Enum
-from typing import Literal
+from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -197,6 +197,12 @@ class StreamFrame(BaseModel):
     (`backend.app.services.comparison`). Additive; `None` exactly when
     `reference` is `None`."""
     ml_window_index: int | None = None
+    published_at: str | None = None
+    """The backend's publish time for this frame (ISO 8601, UTC). Live points, history and alarms share this clock;
+    set by `SessionRunner._publish`."""
+    beat: dict[str, Any] | None = None
+    """The most recently completed cardiac cycle (per-beat mean, min and max), or None before the first one completes.
+    Set by `SessionRunner._publish`; the same beat repeats on frames until the next cycle completes."""
     """Monitoring redesign: index of the feature window the current
     `ml_prediction` was scored on, counted over the whole continuous
     session (increases by one per cardiac cycle once windows start).

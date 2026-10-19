@@ -20,6 +20,8 @@
  * so typing it here would still be speculative.
  */
 
+import type { BeatPoint } from "./historyTypes";
+
 export interface HealthResponse {
   status: string;
   model_service_loaded: boolean;
@@ -218,6 +220,10 @@ export interface VesselGeometryPayload {
  * a separate one-time message). */
 export interface StreamFrame {
   t: number;
+  /** The backend's publish time for this frame (ISO 8601). Live points, history and alarms share this clock. */
+  published_at?: string | null;
+  /** The most recently completed cardiac cycle (see BeatPoint); the same beat repeats on frames until the next finishes. */
+  beat?: BeatPoint | null;
   pressure: PressureReading;
   flow: FlowReading;
   geometry: GeometrySummary;

@@ -152,7 +152,7 @@ def test_connect_and_receive_a_frame(client, fast_scenario):
         frame = ws.receive_json()
         assert set(frame.keys()) == {
         "t", "pressure", "flow", "geometry", "ml_prediction", "ml_available", "vessel_geometry",
-        "velocity", "reference", "comparison", "ml_window_index",
+        "velocity", "reference", "comparison", "ml_window_index", "published_at", "beat",
     }
         assert frame["t"] > 0.0
         ws.send_json({"action": "stop"})
