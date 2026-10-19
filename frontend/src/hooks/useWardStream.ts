@@ -74,7 +74,12 @@ export function useWardStream(options: { enabled?: boolean } = {}): { snapshot: 
     return () => {
       cancelled = true;
       if (retryTimer !== null) clearTimeout(retryTimer);
-      socket?.close();
+      // A socket still connecting is closed once it opens: closing it early makes the browser log a warning.
+      if (socket !== null && socket.readyState === WebSocket.CONNECTING) {
+        socket.onopen = () => socket?.close();
+      } else {
+        socket?.close();
+      }
     };
   }, [enabled]);
 
